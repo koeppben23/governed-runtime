@@ -73,8 +73,8 @@ Expected output (truncated):
   N/N checks passed
 ```
 
-OpenCode's own `opencode doctor` does not emit a FlowGuard-specific status
-line — rely on `flowguard doctor` for FlowGuard-side verification.
+OpenCode's own diagnostics do not emit a FlowGuard-specific status line —
+rely on `flowguard doctor` for FlowGuard-side verification.
 
 ---
 
