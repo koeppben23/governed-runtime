@@ -2258,6 +2258,8 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Updated native OpenCode API packages and type baselines to 2.4.3; installed Desktop/CLI support is not certified by this update. Documentation now names 2.4.3 as the native API baseline while retaining the 2.2.5 CLI smoke pin and NOT_VERIFIED installed acceptance.
+
 - Record `v2.0.0-tp.3` as the current published Technical Preview in the
   `develop` README with a direct release link. The `develop` snapshot remains
   `2.0.0-tp.2` until the next release cut synchronizes version, lockfile and
