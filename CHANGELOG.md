@@ -2258,6 +2258,10 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Bump the development dependency group: `@types/node` 26.6.11,
+  `@vitest/coverage-v8` 5.1.2, `fast-check` 4.11.0, `knip` 6.48.0,
+  `typescript-eslint` 8.74.0 and `vitest` 5.1.2. No runtime, policy or threshold
+  change.
 - Updated native OpenCode API packages and type baselines to 2.4.3; installed Desktop/CLI support is not certified by this update. Documentation now names 2.4.3 as the native API baseline while retaining the 2.2.5 CLI smoke pin and NOT_VERIFIED installed acceptance.
 
 - Record `v2.0.0-tp.3` as the current published Technical Preview in the
