@@ -2258,6 +2258,10 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Bump the development dependency group: `@types/node` 26.6.11,
+  `@vitest/coverage-v8` 5.1.2, `fast-check` 4.11.0, `knip` 6.48.0,
+  `typescript-eslint` 8.74.0 and `vitest` 5.1.2. No runtime, policy or threshold
+  change.
 - Update `github/codeql-action` init and analyze to 4.39.5 together, and group
   future CodeQL action updates in Dependabot so every step stays on one
   version. No runtime, policy or threshold change.
