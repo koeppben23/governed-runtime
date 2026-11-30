@@ -62,7 +62,7 @@ jobs:
 
       - name: Initialize CodeQL
         # Keep init and analyze on the same pinned CodeQL action version.
-        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # github/codeql-action v4.39.3
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # github/codeql-action v4.39.5
         with:
           languages: typescript
           queries: security-extended
@@ -72,7 +72,7 @@ jobs:
         shell: bash
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # github/codeql-action v4.39.3
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # github/codeql-action v4.39.5
         with:
           category: '/language:typescript'
           # Upload SARIF so CodeQL findings appear as GitHub code-scanning alerts.
