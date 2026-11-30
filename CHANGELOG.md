@@ -1070,6 +1070,12 @@ last read` without a click, while a completion in another session left the
 
 ### Fixed
 
+- Run the native OpenCode API update integration suite without load-sensitive
+  PERF timing and measure PERF separately with the dedicated single-worker
+  command. The 2.4.3 API candidate had passed type, baseline and SDK contract
+  checks; a full-suite p99 of 171.56 ms against 150 ms blocked the candidate
+  before the review PR was created. The dedicated `integration-perf` gate, its
+  thresholds and the SDK acceptance checks are unchanged. Refs #1281.
 - Serialize duplicate native reviewer capture completions per child. Two
   concurrent settlements could release the shared result-integrity tails while
   the winner was verifying, leaving zero recorded invocations. The existing

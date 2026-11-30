@@ -70,7 +70,13 @@ jobs:
         run: npm run test:sdk-contract:all
       - name: Integration tests
         if: steps.resolve.outputs.needs_update == 'true'
-        run: npm run test:integration
+        run: npm run test:integration:no-perf
+      - name: Integration PERF tests
+        if: steps.resolve.outputs.needs_update == 'true'
+        run: npm run test:integration:perf
+        env:
+          FORCE_COLOR: 0
+          FLOWGUARD_PERF: '1'
       - name: Architecture
         if: steps.resolve.outputs.needs_update == 'true'
         run: npm run test:architecture

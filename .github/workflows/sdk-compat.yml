@@ -47,7 +47,7 @@ jobs:
         env:
           FORCE_COLOR: 0
       - name: Integration tests against latest
-        run: npm run test:integration
+        run: npm run test:integration:no-perf
         env:
           FORCE_COLOR: 0
       - name: Create issue on failure
