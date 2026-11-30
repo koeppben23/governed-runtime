@@ -276,7 +276,7 @@ Codex are technical previews.
 
 ### Installation
 
-**Host requirement:** FlowGuard `2.0.0-tp.x` requires **OpenCode V2**. The native API baseline is 2.2.7; the independently verified CLI smoke pin is 2.2.5. OpenCode 1.x — including 1.3.3 — is the V1 host line and is **not supported**. Check with `opencode --version` and upgrade before installing. Other 2.2.x builds are not independently verified, and the plugin cannot load on V1.
+**Host requirement:** FlowGuard `2.0.0-tp.x` requires **OpenCode V2**. The native API baseline is 2.3.2; the independently verified CLI smoke pin is 2.2.5. OpenCode 1.x — including 1.3.3 — is the V1 host line and is **not supported**. Check with `opencode --version` and upgrade before installing. Installed host acceptance remains NOT_VERIFIED, and the plugin cannot load on V1.
 
 FlowGuard is distributed as a pre-built proprietary release artifact via GitHub Releases.
 
@@ -296,7 +296,7 @@ FlowGuard is distributed as a pre-built proprietary release artifact via GitHub 
    npx --package ./flowguard-core-{version}.tgz flowguard doctor
    ```
 
-   `flowguard` is not a global command unless you installed the package globally; this guide does not require that. Always use the `npx --package ...` form, and add `--install-scope repo` if you installed with that scope. The command must exit 0 and report `Status: HEALTHY` or `Status: HEALTHY_WITH_WARNINGS`; `NOT_VERIFIED` or a non-zero exit means the installation is not verified.
+   `flowguard` is not a global command unless you installed the package globally; this guide does not require that. Always use the `npx --package ...` form, and add `--install-scope repo` if you installed with that scope. For non-interactive or CI use, add `--yes` to `npx`. The command must exit 0 and report `Status: HEALTHY` or `Status: HEALTHY_WITH_WARNINGS`; `NOT_VERIFIED` or a non-zero exit means the installation is not verified.
 
 4. **Reload the host.** OpenCode V2 watches plugin/config changes; run `/reload` to force rediscovery. Remaining installed Desktop/product and accessibility acceptance is tracked in #1196.
 

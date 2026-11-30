@@ -7,9 +7,9 @@ Release publication is tag-driven (`v*`): if no release tag has been published y
 
 - Node.js 20, 22, or 24 (the supported `engines` majors; odd-numbered majors are not supported)
 - npm 10.x (the supported `engines` range; npm 11 is outside it)
-- OpenCode V2 (native API baseline: 2.2.7; independently verified host smoke pin: 2.2.5; complete product acceptance remains NO-GO)
+- OpenCode V2 (native API baseline: 2.3.2; independently verified host smoke pin: 2.2.5; complete product acceptance remains NO-GO)
 
-> **OpenCode 1.x is not supported.** The `2.0.0-tp.x` line targets the V2 host API. OpenCode 1.3.3 and every other 1.x release are the V1 line; the plugin cannot load there, and `doctor` cannot verify V2 runtime load. Run `opencode --version` and upgrade to a 2.2.x build before continuing; the independently verified CLI smoke pin is 2.2.5, and other 2.2.x builds are not independently verified.
+> **OpenCode 1.x is not supported.** The `2.0.0-tp.x` line targets the V2 host API. OpenCode 1.3.3 and every other 1.x release are the V1 line; the plugin cannot load there, and `doctor` cannot verify V2 runtime load. Run `opencode --version` and upgrade to a supported V2 build before continuing; the native API baseline is 2.3.2, the independently verified CLI smoke pin is 2.2.5, and installed host acceptance remains NOT_VERIFIED.
 
 ## Installation Steps
 
@@ -209,12 +209,17 @@ a global install. A bare `flowguard doctor` therefore fails with "command not
 found" before step 2 has completed — and still fails afterwards unless you
 installed globally.
 
+For non-interactive or CI use, add `--yes` to `npx` (for example
+`npx --yes --package ...`); otherwise npx may prompt before installing the
+package. The project-bound examples below use this form.
+
 If you installed with `--install-scope repo`, pass the same flag to `doctor`.
 The command must exit 0 and report `Status: HEALTHY` or
 `Status: HEALTHY_WITH_WARNINGS`. Warnings do not fail the command; a
 `Status: NOT_VERIFIED` or a non-zero exit means the installation is not verified.
-The final line counts successful checks out of all actionable checks, for example
-`6/7 actionable checks passed`.
+The `N/M actionable checks passed` line counts successful checks out of all
+actionable checks, for example `36/38 actionable checks passed`; warning
+summaries and trust/context notes may follow it.
 
 `doctor --host opencode|claude-code|codex` reports host-specific installation files plus a projection-only trust/capability report. This report is diagnostic evidence only; it does not create a new runtime, approval, review, policy, or risk authority. File presence can mean `configured`, but it never proves native plugin load, active governance, trust approval, or review approval.
 
@@ -269,8 +274,8 @@ For teams that want FlowGuard integrated into their project workflow:
 ```json
 {
   "scripts": {
-    "flowguard:install": "npx --package ./vendor/flowguard-core-1.2.0 flowguard install --core-tarball ./vendor/flowguard-core-1.2.0",
-    "flowguard:doctor": "npx --package ./vendor/flowguard-core-1.2.0 flowguard doctor"
+    "flowguard:install": "npx --yes --package ./vendor/flowguard-core-{version}.tgz flowguard install --core-tarball ./vendor/flowguard-core-{version}.tgz",
+    "flowguard:doctor": "npx --yes --package ./vendor/flowguard-core-{version}.tgz flowguard doctor"
   }
 }
 ```
@@ -393,7 +398,7 @@ for ACP's experimental STDIN/STDOUT integration path.
 
 ```
 ERROR: --core-tarball is required.
-Usage: npx --package ./flowguard-core-1.2.0 flowguard install --core-tarball ./flowguard-core-1.2.0
+Usage: npx --package ./flowguard-core-{version}.tgz flowguard install --core-tarball ./flowguard-core-{version}.tgz
 Download from: https://github.com/koeppben23/governed-runtime/releases
 ```
 
@@ -405,8 +410,9 @@ Ensure you have downloaded `flowguard-core-{version}.tgz` from the releases page
 # Reinstall tools (requires --core-tarball again)
 npx --package ./flowguard-core-{version}.tgz flowguard install --core-tarball /path/to/flowguard-core-{version}.tgz --force
 
-# Check OpenCode config
-opencode doctor
+# Check the host version and plugin discovery
+opencode --version
+opencode plugin list
 ```
 
 ### Permission errors
