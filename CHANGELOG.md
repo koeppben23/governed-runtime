@@ -2258,6 +2258,9 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Update `github/codeql-action` init and analyze to 4.39.5 together, and group
+  future CodeQL action updates in Dependabot so every step stays on one
+  version. No runtime, policy or threshold change.
 - Correct the develop installation guide: current tarball names, `npx --yes`
   for non-interactive project scripts, and valid OpenCode V2 diagnostics. No
   artifact, runtime or threshold change.

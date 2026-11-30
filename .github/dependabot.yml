@@ -44,3 +44,7 @@ updates:
       - dependencies
       - github-actions
       - automated
+    groups:
+      codeql-action:
+        patterns:
+          - 'github/codeql-action*'
