@@ -226,11 +226,14 @@ For teams that want FlowGuard integrated into their project workflow:
 ```json
 {
   "scripts": {
-    "flowguard:install": "npx --package ./vendor/flowguard-core-1.2.0 flowguard install --core-tarball ./vendor/flowguard-core-1.2.0",
-    "flowguard:doctor": "npx --package ./vendor/flowguard-core-1.2.0 flowguard doctor"
+    "flowguard:install": "npx --yes --package ./vendor/flowguard-core-{version}.tgz flowguard install --core-tarball ./vendor/flowguard-core-{version}.tgz",
+    "flowguard:doctor": "npx --yes --package ./vendor/flowguard-core-{version}.tgz flowguard doctor"
   }
 }
 ```
+
+For non-interactive or CI use, the scripts above use `npx --yes`; without it npx
+can wait for an install prompt.
 
 Then run:
 
@@ -350,7 +353,7 @@ for ACP's experimental STDIN/STDOUT integration path.
 
 ```
 ERROR: --core-tarball is required.
-Usage: npx --package ./flowguard-core-1.2.0 flowguard install --core-tarball ./flowguard-core-1.2.0
+Usage: npx --package ./flowguard-core-{version}.tgz flowguard install --core-tarball ./flowguard-core-{version}.tgz
 Download from: https://github.com/koeppben23/governed-runtime/releases
 ```
 
@@ -362,8 +365,9 @@ Ensure you have downloaded `flowguard-core-{version}.tgz` from the releases page
 # Reinstall tools (requires --core-tarball again)
 npx --package ./flowguard-core-{version}.tgz flowguard install --core-tarball /path/to/flowguard-core-{version}.tgz --force
 
-# Check OpenCode config
-opencode doctor
+# Check the host version and plugin discovery
+opencode --version
+opencode plugin list
 ```
 
 ### Permission errors

@@ -2258,6 +2258,9 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Correct the develop installation guide: current tarball names, `npx --yes`
+  for non-interactive project scripts, and valid OpenCode V2 diagnostics. No
+  artifact, runtime or threshold change.
 - Updated native OpenCode API packages and type baselines to 2.4.3; installed Desktop/CLI support is not certified by this update. Documentation now names 2.4.3 as the native API baseline while retaining the 2.2.5 CLI smoke pin and NOT_VERIFIED installed acceptance.
 
 - Record `v2.0.0-tp.3` as the current published Technical Preview in the
