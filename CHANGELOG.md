@@ -34,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `npx --yes` for non-interactive installs, use valid OpenCode V2 diagnostic
   commands, and describe the actionable-check line accurately. No artifact,
   runtime or release change.
+- Remove the remaining invalid `opencode doctor` reference from the
+  multi-platform guide; OpenCode V2 exposes `opencode --version`,
+  `opencode plugin list` and `opencode debug` diagnostics. No artifact or
+  runtime change.
 
 ## [2.0.0-tp.3] - 2026-11-25
 
