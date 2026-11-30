@@ -565,7 +565,7 @@ The repository keeps the API baseline and the native CLI candidate separate:
 
 | Contract             | Authority                                    | Value                                         |
 | -------------------- | -------------------------------------------- | --------------------------------------------- |
-| Native API packages  | `.sdk-baselines/opencode/version.json`       | `@opencode/plugin` / `@opencode/client` 2.2.7 |
+| Native API packages  | `.sdk-baselines/opencode/version.json`       | `@opencode/plugin` / `@opencode/client` 2.4.3 |
 | Native CLI candidate | `.sdk-baselines/opencode/cli-candidate.json` | `@opencode/cli` 2.2.5                         |
 
 Check the installed host before a live session:
