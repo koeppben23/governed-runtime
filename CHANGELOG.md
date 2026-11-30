@@ -29,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   README and link directly to its GitHub Release. The release remains a
   prerelease, so GitHub's "latest" label and `/releases/latest` continue to
   point at the last non-prerelease release. No tag, artifact or version change.
+- Correct the installation guide against the published TP.3 artifact: align the
+  native API baseline with 2.3.2, replace stale 1.2.0 tarball examples, document
+  `npx --yes` for non-interactive installs, use valid OpenCode V2 diagnostic
+  commands, and describe the actionable-check line accurately. No artifact,
+  runtime or release change.
 
 ## [2.0.0-tp.3] - 2026-11-25
 

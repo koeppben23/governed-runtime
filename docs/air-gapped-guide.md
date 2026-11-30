@@ -169,7 +169,7 @@ The `--force` flag ensures all thin wrappers and managed artifacts are overwritt
 
 ```
 ERROR: --core-tarball is required.
-Usage: npx --package ./flowguard-core-1.2.0-tp.1 flowguard install --core-tarball ./flowguard-core-1.2.0-tp.1
+Usage: npx --package ./flowguard-core-{version}.tgz flowguard install --core-tarball ./flowguard-core-{version}.tgz
 Download from: https://github.com/koeppben23/governed-runtime/releases
 ```
 
