@@ -2258,6 +2258,9 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Bump the development dependency group: `@commitlint/cli` 21.3.0,
+  `eslint` 10.16.0, `flatted` 3.5.1, `knip` 6.51.1 and `prettier` 3.10.2.
+  No runtime, policy or threshold change.
 - Updated native OpenCode API packages and type baselines to 2.4.5; override
   the transitive `cross-spawn` dependency to 7.1.2 to clear the critical
   Windows command-injection advisories. Apply the time-boxed
