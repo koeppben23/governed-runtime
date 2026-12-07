@@ -10,12 +10,57 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/**
+ * A narrow, time-boxed audit exception. `url` covers one advisory; `urls`
+ * covers a package's complete advisory set and must list every reachable URL.
+ * @typedef {object} AuditException
+ * @property {string} id
+ * @property {string} [url]
+ * @property {readonly string[]} [urls]
+ * @property {string} [package]
+ * @property {string} expiresOn
+ * @property {string} reason
+ */
+
+/** @type {readonly AuditException[]} */
 export const AUDIT_EXCEPTIONS = Object.freeze([
   Object.freeze({
     id: 'GHSA-fc5q-39xc-vjpf',
     url: 'https://github.com/advisories/GHSA-fc5q-39xc-vjpf',
     expiresOn: '2026-12-17',
     reason: 'No patched picomatch release exists; npm audit suggests a breaking vitest downgrade.',
+  }),
+  Object.freeze({
+    id: 'tar-node20-advisories',
+    package: 'tar',
+    urls: Object.freeze([
+      'https://github.com/advisories/GHSA-25mm-r35j-6hgm',
+      'https://github.com/advisories/GHSA-3wwj-8j6r-q339',
+      'https://github.com/advisories/GHSA-4pf9-5fpx-xmr6',
+      'https://github.com/advisories/GHSA-6wwr-g865-f46r',
+      'https://github.com/advisories/GHSA-72fp-85cc-g945',
+      'https://github.com/advisories/GHSA-7c32-79xj-j3jp',
+      'https://github.com/advisories/GHSA-9239-v992-p74f',
+      'https://github.com/advisories/GHSA-98v3-7xjr-fg83',
+      'https://github.com/advisories/GHSA-9hmx-4f52-v64x',
+      'https://github.com/advisories/GHSA-ffhw-4r4q-5cwv',
+      'https://github.com/advisories/GHSA-gvrf-jx37-rjv5',
+      'https://github.com/advisories/GHSA-hqgx-p3r3-2cfg',
+      'https://github.com/advisories/GHSA-jmj2-9c5q-vw73',
+      'https://github.com/advisories/GHSA-mhqm-9wj8-w7r4',
+      'https://github.com/advisories/GHSA-mpg7-vg3p-wc3m',
+      'https://github.com/advisories/GHSA-p96f-8xj2-g85p',
+      'https://github.com/advisories/GHSA-qv2w-fc3h-pm27',
+      'https://github.com/advisories/GHSA-rgjp-p5j7-w36x',
+      'https://github.com/advisories/GHSA-wpwg-r92p-fjjh',
+      'https://github.com/advisories/GHSA-xm6h-2993-3ch9',
+    ]),
+    expiresOn: '2027-01-15',
+    reason:
+      'node-tar 8 is the first patched release and requires Node >=22; ' +
+      'FlowGuard supports Node 20. The vulnerable tar is a transitive OpenCode ' +
+      'SDK package-management dependency with no direct FlowGuard source import. ' +
+      'Time-boxed until the SDK updates tar or Node 20 support is revisited.',
   }),
 ]);
 
@@ -144,16 +189,25 @@ export function evaluateAudit(report, { now = new Date(), exceptions = AUDIT_EXC
   }
 
   const active = exceptions
-    .map((exception) => ({ exception, expiry: exceptionExpiry(exception) }))
+    .map((exception) => ({
+      exception,
+      expiry: exceptionExpiry(exception),
+      urls: new Set(exception.urls ?? [exception.url]),
+    }))
     .filter(({ expiry }) => expiry !== null && now <= expiry);
 
-  const used = active.find(({ exception }) =>
-    reachableByEntry.every(({ urls }) => urls.size === 1 && urls.has(exception.url)),
+  const used = active.find(({ exception, urls }) =>
+    reachableByEntry.every(
+      ({ name, urls: entryUrls }) =>
+        entryUrls.size > 0 &&
+        (exception.package === undefined || exception.package === name) &&
+        [...entryUrls].every((url) => urls.has(url)),
+    ),
   );
 
   if (!used) {
     const allUrls = new Set(reachableByEntry.flatMap(({ urls }) => [...urls]));
-    const matching = active.find(({ exception }) => allUrls.has(exception.url));
+    const matching = active.find(({ urls }) => [...allUrls].some((url) => urls.has(url)));
     if (!matching) {
       return {
         ok: false,
@@ -169,7 +223,11 @@ export function evaluateAudit(report, { now = new Date(), exceptions = AUDIT_EXC
       code: 'AUDIT_UNEXCEPTED_ADVISORY',
       message: 'A high advisory outside the active exception was reported.',
       advisories: reachableByEntry
-        .filter(({ urls }) => urls.size !== 1 || !urls.has(matching.exception.url))
+        .filter(
+          ({ name, urls }) =>
+            (matching.exception.package !== undefined && matching.exception.package !== name) ||
+            [...urls].some((url) => !matching.urls.has(url)),
+        )
         .flatMap(({ name, urls }) => [...urls].map((url) => ({ name, severity: 'high', url }))),
     };
   }
