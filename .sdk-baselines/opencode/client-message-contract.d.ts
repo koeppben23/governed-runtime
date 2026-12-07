@@ -62,6 +62,7 @@ export type SessionMessageToolStateRunning = {
     metadata: {
         [x: string]: JsonValue;
     };
+    data?: JsonValue;
 };
 
 export type SessionMessageToolStateCompleted = {

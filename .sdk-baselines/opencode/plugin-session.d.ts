@@ -89,6 +89,7 @@ export interface SessionHttpRequest {
     readonly model: Model.Ref;
     readonly kind: SessionRequestKind;
     request: Request;
+    response?: Response;
 }
 export interface SessionHttpResponse {
     readonly sessionID: Session.ID;
@@ -211,6 +212,6 @@ export interface SessionHooks {
     readonly retry: SessionRetry;
     readonly "experimental.idle": SessionIdle;
 }
-export type SessionDomain = Pick<SessionApi, "list" | "create" | "get" | "remove" | "switchAgent" | "switchModel" | "prompt" | "generate" | "command" | "compact" | "synthetic" | "interrupt" | "update" | "move" | "context"> & Pick<ExperimentalSessionApi, "wait" | "instructions"> & {
+export type SessionDomain = Pick<SessionApi, "list" | "create" | "get" | "remove" | "switchAgent" | "switchModel" | "prompt" | "generate" | "command" | "compact" | "synthetic" | "interrupt" | "update" | "move" | "context" | "form"> & Pick<ExperimentalSessionApi, "wait" | "instructions"> & {
     readonly hook: ModelHooks<SessionHooks>;
 };
