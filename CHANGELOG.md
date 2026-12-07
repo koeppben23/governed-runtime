@@ -2258,6 +2258,9 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Bump the development dependency group: `@commitlint/cli` 21.3.0,
+  `eslint` 10.16.0, `flatted` 3.5.1, `knip` 6.51.1 and `prettier` 3.10.2.
+  No runtime, policy or threshold change.
 - Bump the production dependency group: `jose` 6.2.19, the
   `@opentelemetry/auto-instrumentations-node` 0.84.1 and
   exporter/sdk 0.302.0/3.1.2 packages. No governance authority, evidence
