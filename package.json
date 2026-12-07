@@ -154,17 +154,17 @@
     "@opencode/plugin": "2.4.5",
     "@opentelemetry/api": "^1.10.0",
     "asn1js": "^4.1.0",
-    "jose": "^6.2.18",
+    "jose": "^6.2.19",
     "jsonc-parser": "^3.3.1",
     "pkijs": "^4.0.1",
     "zod": "^4.6.7"
   },
   "optionalDependencies": {
-    "@opentelemetry/auto-instrumentations-node": "^0.83.1",
-    "@opentelemetry/exporter-logs-otlp-http": "^0.301.2",
-    "@opentelemetry/exporter-trace-otlp-http": "^0.301.2",
-    "@opentelemetry/sdk-logs": "^3.1.1",
-    "@opentelemetry/sdk-node": "^0.301.2"
+    "@opentelemetry/auto-instrumentations-node": "^0.84.1",
+    "@opentelemetry/exporter-logs-otlp-http": "^0.302.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
+    "@opentelemetry/sdk-logs": "^3.1.2",
+    "@opentelemetry/sdk-node": "^0.302.0"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.4",
