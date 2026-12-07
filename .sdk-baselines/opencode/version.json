@@ -1,9 +1,9 @@
 {
   "platform": "opencode",
-  "updated": "2026-11-30T07:49:49.980Z",
+  "updated": "2026-12-07T07:15:22.163Z",
   "packages": {
-    "@opencode/plugin": "2.4.3",
-    "@opencode/client": "2.4.3"
+    "@opencode/plugin": "2.4.5",
+    "@opencode/client": "2.4.5"
   },
   "files": [
     {
@@ -12,7 +12,7 @@
     },
     {
       "label": "@opencode/plugin/dist/promise/plugin.d.ts",
-      "hash": "68c717abebc489214fe5e9eb6ad238e02e9be366e592e77757360cae7f434f83"
+      "hash": "057acfca7b88ad9410b9c40999f0f1cbfd542d95c5423a573b2f88e2568fe4ff"
     },
     {
       "label": "@opencode/plugin/dist/promise/tool.d.ts",
@@ -20,7 +20,7 @@
     },
     {
       "label": "@opencode/plugin/dist/promise/session.d.ts",
-      "hash": "2dd092bac5478cd0833f2ef39acd6947662d75c9b6a50b6cbf31325e16b9d6c2"
+      "hash": "a1c1136e568966f96ecdaf2ddb5dbe012af48f6604bc487d2b233d1e51ecbdce"
     },
     {
       "label": "@opencode/plugin/dist/promise/event.d.ts",
@@ -32,15 +32,15 @@
     },
     {
       "label": "@opencode/client#EventSubscribeOutput/V2Event",
-      "hash": "5bb49547b74728aa21ef42261ec086750cf2283afccd452fa485fb5318f9a29f"
+      "hash": "eaa07bd78b96ca818925aab71c66822d1629c57b656025ef5a91d2450a32bb57"
     },
     {
       "label": "@opencode/client#SessionMessageInfo/ToolContent",
-      "hash": "32a2ed3bbe0c3a17abe8da970db93b123337bce31728a0ad6c8e7a6571fd504a"
+      "hash": "1ba493592567e9ecef7be219524d85bc301b5d84e52a16ee73d436a3c64bf74b"
     },
     {
       "label": "@opencode/schema/dist/tool.d.ts",
-      "hash": "b052ca5ced171841587ce42140b55ee6f7a26a47d48cf0b3c7e76d57522ed574"
+      "hash": "ece92f21491ffdbb9214b309d534438850f5bff98f56d7eaa691085791969c52"
     }
   ]
 }

@@ -70,6 +70,11 @@ export interface Options<CMInput extends ValueSchema<any> = ValueSchema<any>, CM
         readonly description?: string;
         readonly input?: CMInput;
         readonly output?: CMOutput;
+        /**
+         * Safe to interrupt at a Code Mode suspend and run again on resume with the same key. Set it only for tools
+         * whose execution has no side effects, or whose repeated execution is harmless.
+         */
+        readonly idempotent?: boolean;
     };
     /** @deprecated Use `codemode.pinned` instead. Removed in the next minor. */
     readonly pinned?: boolean;
@@ -118,7 +123,41 @@ export type Info<Input extends ValueSchema<any> = ValueSchema<any>, Output exten
     readonly input: Input;
     readonly freeform?: Freeform;
     readonly description: string;
-    readonly execute: (input: InputValue<Input> | InputValue<CMInput>, context: Context) => Effect.Effect<Result<Output | CMOutput>, Error>;
+    /** A plain function, `Tool.idempotent(fn)` or `Tool.durable({ start, wait, cancel })`. */
+    readonly execute: Execute<InputValue<Input> | InputValue<CMInput>, Output | CMOutput>;
     readonly output?: Output;
     readonly options?: Options<CMInput, CMOutput>;
 };
+/** What a tool runs for a call. */
+export type Execute<Input = any, Output extends ValueSchema<any> | undefined = ValueSchema<any> | undefined> = (input: Input, context: Context) => Effect.Effect<Result<Output>, Error>;
+declare const IdempotentKey: unique symbol;
+declare const DurableKey: unique symbol;
+/** An execute safe to interrupt at a Code Mode suspend and run again on resume with the same key. */
+export type Idempotent<Input = any, Output extends ValueSchema<any> | undefined = ValueSchema<any> | undefined> = Execute<Input, Output> & {
+    readonly [IdempotentKey]: true;
+};
+/**
+ * The phases of a durable tool call. `start` begins the work and returns JSON data holding everything `wait` and
+ * `cancel` need, even in a fresh process; `wait` settles it; `cancel` stops it when the call is really aborted.
+ */
+export interface DurableOptions<Input = any, Output extends ValueSchema<any> | undefined = ValueSchema<any> | undefined, Data extends Schema.Json = Schema.Json> {
+    readonly start: (input: Input, context: Context) => Effect.Effect<Data, Error>;
+    readonly wait: (data: Data, context: Context) => Effect.Effect<Result<Output>, Error>;
+    readonly cancel: (data: Data, context: Context) => Effect.Effect<void, Error>;
+}
+/** An execute whose work survives a Code Mode suspend and reconnects through its JSON data. */
+export type Durable<Input = any, Output extends ValueSchema<any> | undefined = ValueSchema<any> | undefined, Data extends Schema.Json = Schema.Json> = Execute<Input, Output> & {
+    readonly [DurableKey]: DurableOptions<Input, Output, Data>;
+};
+/** Direct calls run `execute`; a Code Mode call may be interrupted at a suspend and run again on resume. */
+export declare const idempotent: <Input, Output extends ValueSchema<any> | undefined = ValueSchema<any> | undefined>(execute: Execute<Input, Output> & {
+    readonly [DurableKey]?: never;
+}) => Idempotent<Input, Output>;
+/**
+ * A direct call runs `start` then `wait` in the same process, and `cancel` when `wait` fails, dies or is interrupted
+ * after `start` returned. A Code Mode call runs the phases durably: a suspend detaches the work, and resume waits on it again.
+ */
+export declare const durable: <Input, Output extends ValueSchema<any> | undefined = ValueSchema<any> | undefined, Data extends Schema.Json = Schema.Json>(options: DurableOptions<Input, Output, Data>) => Durable<Input, Output, Data>;
+export declare const isIdempotent: (execute: unknown) => boolean;
+/** The phases of a durable execute, or undefined for any other. */
+export declare const durablePhases: (execute: unknown) => DurableOptions<unknown> | undefined;
