@@ -2258,7 +2258,10 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
-- Updated native OpenCode API packages and type baselines to 2.4.5; installed Desktop/CLI support is not certified by this update.
+- Updated native OpenCode API packages and type baselines to 2.4.5;
+  override the transitive `cross-spawn` dependency to 7.1.2 to clear the
+  critical Windows command-injection advisories. No FlowGuard runtime behavior
+  changed. installed Desktop/CLI support is not certified by this update.
 
 - Bump the development dependency group: `@types/node` 26.6.11,
   `@vitest/coverage-v8` 5.1.2, `fast-check` 4.11.0, `knip` 6.48.0,

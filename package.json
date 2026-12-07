@@ -193,6 +193,7 @@
   "overrides": {
     "@grpc/grpc-js": "1.14.5",
     "brace-expansion": "5.0.12",
+    "cross-spawn": "7.1.2",
     "qs": "6.16.0",
     "fast-uri": "3.1.9",
     "protobufjs": "7.6.5",
