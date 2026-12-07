@@ -2258,6 +2258,8 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Bump `actions/setup-node` to 7.2.0 across the workflows, keeping every
+  reference SHA-pinned. No runtime, policy or threshold change.
 - Bump the development dependency group: `@types/node` 26.6.11,
   `@vitest/coverage-v8` 5.1.2, `fast-check` 4.11.0, `knip` 6.48.0,
   `typescript-eslint` 8.74.0 and `vitest` 5.1.2. No runtime, policy or threshold
