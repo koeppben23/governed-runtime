@@ -2260,6 +2260,13 @@ stop`, reviewer child reported it could not complete the falsification).
 
 - Bump `actions/setup-node` to 7.2.0 across the workflows, keeping every
   reference SHA-pinned. No runtime, policy or threshold change.
+- Bump the development dependency group: `@commitlint/cli` 21.3.0,
+  `eslint` 10.16.0, `flatted` 3.5.1, `knip` 6.51.1 and `prettier` 3.10.2.
+  No runtime, policy or threshold change.
+- Bump the production dependency group: `jose` 6.2.19, the
+  `@opentelemetry/auto-instrumentations-node` 0.84.1 and
+  exporter/sdk 0.302.0/3.1.2 packages. No governance authority, evidence
+  format or transition contract changed.
 - Updated native OpenCode API packages and type baselines to 2.4.5; override
   the transitive `cross-spawn` dependency to 7.1.2 to clear the critical
   Windows command-injection advisories. Apply the time-boxed
