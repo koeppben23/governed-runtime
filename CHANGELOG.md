@@ -2258,6 +2258,15 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Updated native OpenCode API packages and type baselines to 2.4.5; override
+  the transitive `cross-spawn` dependency to 7.1.2 to clear the critical
+  Windows command-injection advisories. Apply the time-boxed
+  `tar-node20-advisories` high-advisory exception for the SDK's transitive
+  node-tar path: node-tar 8 is the first patched release and requires Node >=22,
+  while FlowGuard supports Node 20, and no FlowGuard source imports the
+  pacote/tar path directly. The exception expires 2027-01-15. No FlowGuard
+  runtime behavior changed; installed Desktop/CLI support is not certified.
+
 - Bump the development dependency group: `@types/node` 26.6.11,
   `@vitest/coverage-v8` 5.1.2, `fast-check` 4.11.0, `knip` 6.48.0,
   `typescript-eslint` 8.74.0 and `vitest` 5.1.2. No runtime, policy or threshold
