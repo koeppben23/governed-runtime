@@ -51,7 +51,7 @@ export function pendingDispatchCountInMemory(
     ([key, dispatch]) =>
       dispatch.rootSessionId === rootId && !memory.settledReviewerDispatches.has(key),
   ).length;
-}
+};
 
 export function pendingContinuationInMemory(
   memory: NativeDispatchMemory,
