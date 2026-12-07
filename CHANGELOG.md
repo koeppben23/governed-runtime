@@ -2258,6 +2258,8 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Bump `actions/setup-node` to 7.2.0 across the workflows, keeping every
+  reference SHA-pinned. No runtime, policy or threshold change.
 - Bump the development dependency group: `@commitlint/cli` 21.3.0,
   `eslint` 10.16.0, `flatted` 3.5.1, `knip` 6.51.1 and `prettier` 3.10.2.
   No runtime, policy or threshold change.
@@ -2273,7 +2275,6 @@ stop`, reviewer child reported it could not complete the falsification).
   while FlowGuard supports Node 20, and no FlowGuard source imports the
   pacote/tar path directly. The exception expires 2027-01-15. No FlowGuard
   runtime behavior changed; installed Desktop/CLI support is not certified.
-
 - Bump the development dependency group: `@types/node` 26.6.11,
   `@vitest/coverage-v8` 5.1.2, `fast-check` 4.11.0, `knip` 6.48.0,
   `typescript-eslint` 8.74.0 and `vitest` 5.1.2. No runtime, policy or threshold
