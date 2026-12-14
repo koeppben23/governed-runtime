@@ -28,6 +28,12 @@ export type Freeform = typeof Freeform.Type;
 export declare const FreeformFormat: Schema.Literals<("lark" | "regex" | "text")[]>;
 export declare const CallID: Schema.brand<Schema.String, "Tool.CallID">;
 export type CallID = typeof CallID.Type;
+declare const RegistrationError_base: Schema.Class<RegistrationError, Schema.TaggedStruct<"Tool.RegistrationError", {
+    readonly name: Schema.String;
+    readonly message: Schema.String;
+}>, import("effect/Cause").YieldableError>;
+export declare class RegistrationError extends RegistrationError_base {
+}
 export interface Context {
     readonly sessionID: Session.ID;
     readonly agent: Agent.ID;
