@@ -2258,6 +2258,8 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Updated native OpenCode API packages and type baselines to 2.5.1; installed Desktop/CLI support is not certified by this update.
+
 - Bump `actions/setup-node` to 7.2.0 across the workflows, keeping every
   reference SHA-pinned. No runtime, policy or threshold change.
 - Bump the development dependency group: `@commitlint/cli` 21.3.0,
@@ -2291,6 +2293,9 @@ stop`, reviewer child reported it could not complete the falsification).
 - Update `github/codeql-action` init and analyze to 4.39.5 together, and group
   future CodeQL action updates in Dependabot so every step stays on one
   version. No runtime, policy or threshold change.
+- Update `github/codeql-action` init and analyze to 4.39.6 together, keeping
+  both steps on the same SHA-pinned version. No runtime, policy or threshold
+  change.
 - Correct the develop installation guide: current tarball names, `npx --yes`
   for non-interactive project scripts, and valid OpenCode V2 diagnostics. No
   artifact, runtime or threshold change.
