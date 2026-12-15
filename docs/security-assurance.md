@@ -16,11 +16,13 @@ subject to triage under [SECURITY.md](../SECURITY.md).
 | Dependency review | `.github/workflows/ci.yml` / `dependency-review`             | The PR dependency diff is reviewed for high-severity advisories                                      | This job is advisory: it is PR-only and currently uses `continue-on-error: true`, so it is not a merge-blocking security gate |
 | Workflow hygiene  | `.github/workflows/ci.yml` / `actionlint`, `actions-pinning` | Workflow syntax is valid and action references follow the pinning policy                             | It does not prove that pinned actions are free of vulnerabilities                                                             |
 
-## Time-boxed dependency-audit exception
+## Time-boxed dependency-audit exceptions
 
 The `audit` job runs `scripts/security-audit.mjs`, not a blanket ignore. The
-script fails on every high or critical advisory except the single active,
-expiring exception below. A critical advisory is never covered.
+script fails on every high or critical advisory except the active, expiring
+exceptions below. A critical advisory is never covered.
+
+### picomatch exception
 
 | Field    | Value                                                                                                         |
 | -------- | ------------------------------------------------------------------------------------------------------------- |
@@ -31,28 +33,44 @@ expiring exception below. A critical advisory is never covered.
 | Reason   | No patched `picomatch` release exists; npm audit suggests a breaking `vitest` downgrade                       |
 | Removal  | Update `picomatch` to a patched release, regenerate the lockfile, remove this exception, and re-run the audit |
 
-The exception is intentionally narrow:
+### node-tar package exception
+
+| Field    | Value                                                                                                                                                                                               |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Advisory | `tar-node20-advisories` (all high advisories for `tar <= 8.0.1`; complete URL list in `scripts/security-audit.mjs`)                                                                                 |
+| Package  | `tar <= 8.0.1`                                                                                                                                                                                      |
+| Severity | High                                                                                                                                                                                                |
+| Expires  | **2027-01-15**                                                                                                                                                                                      |
+| Reason   | node-tar 8 is the first patched release and requires Node >=22, while FlowGuard supports Node 20; the vulnerable tar is a transitive OpenCode SDK dependency with no direct FlowGuard source import |
+| Removal  | Update the SDK transitive `tar` dependency to a patched release, regenerate the lockfile, remove this exception, and re-run the audit                                                               |
+
+The exceptions are intentionally narrow:
 
 - Any unrelated high advisory fails the job.
 - Any critical vulnerability entry fails, including one whose `via` is only a
   dependency string rather than an advisory object.
 - Every high vulnerability entry must be traceable through its `via` graph to
-  the allowed advisory; an unattributable high entry fails.
+  the listed advisory URLs; an unattributable high entry fails.
+- A package-scoped exception applies only to the named package and only when
+  every reachable high advisory URL is listed, including newly published ones.
 - An expired exception fails before the audit result is accepted.
 
-FlowGuard source does not import `picomatch` directly; it is pulled in
-transitively through tooling and the host SDK. CodeQL, Gitleaks, and dependency
-review remain active while this exception is in place. The exception must be
-removed when a patched release is available or on its expiry date, whichever
-comes first.
+FlowGuard source does not import `picomatch` or `tar` directly; both are pulled
+in transitively through tooling or the host SDK. CodeQL, Gitleaks, and
+dependency review remain active while these exceptions are in place. Each
+exception must be removed when a patched release is available or on its expiry
+date, whichever comes first.
 
 ### Risk acceptance
 
-This exception is a time-boxed security-policy risk acceptance, not a fix for
-the advisory. Repository owner: Benjamin Fuchs. Approval status: **approved on
-2026-11-17 for the period ending 2026-12-17** under the conditions above. The
-approval was explicitly confirmed in PR #1254 and is recorded here for audit
-traceability.
+These exceptions are time-boxed security-policy risk acceptances, not fixes for
+the advisories. Repository owner: Benjamin Fuchs. The `picomatch` exception was
+approved on 2026-11-17 for the period ending 2026-12-17, explicitly confirmed
+in PR #1254. The `tar-node20-advisories` exception was approved on 2026-12-07
+for the period ending 2027-01-15 in PR #1291; its advisory URL set was refreshed
+on 2026-12-15 for newly published node-tar advisories without changing the
+package, Node 20 rationale, expiry or critical-advisory prohibition. Both
+approvals are recorded here for audit traceability.
 
 ## CodeQL
 
