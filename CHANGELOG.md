@@ -2267,6 +2267,8 @@ stop`, reviewer child reported it could not complete the falsification).
   `@opentelemetry/auto-instrumentations-node` 0.84.1 and
   exporter/sdk 0.302.0/3.1.2 packages. No governance authority, evidence
   format or transition contract changed.
+- Bump `jose` to 6.3.1. No governance authority, evidence format or transition
+  contract changed.
 - Updated native OpenCode API packages and type baselines to 2.4.5; override
   the transitive `cross-spawn` dependency to 7.1.2 to clear the critical
   Windows command-injection advisories. Apply the time-boxed
