@@ -2275,6 +2275,12 @@ stop`, reviewer child reported it could not complete the falsification).
   while FlowGuard supports Node 20, and no FlowGuard source imports the
   pacote/tar path directly. The exception expires 2027-01-15. No FlowGuard
   runtime behavior changed; installed Desktop/CLI support is not certified.
+- Refresh the package-scoped `tar-node20-advisories` audit exception for two
+  newly published high node-tar advisories (`GHSA-343g-5v7x-x325` and
+  `GHSA-5qxq-cgm8-6j7r`) and drop `GHSA-p96f-8xj2-g85p`, which npm now reports
+  as moderate. The package, Node 20 rationale, expiry of 2027-01-15 and
+  critical-advisory prohibition are unchanged; no FlowGuard runtime behavior
+  changed.
 - Bump the development dependency group: `@types/node` 26.6.11,
   `@vitest/coverage-v8` 5.1.2, `fast-check` 4.11.0, `knip` 6.48.0,
   `typescript-eslint` 8.74.0 and `vitest` 5.1.2. No runtime, policy or threshold
