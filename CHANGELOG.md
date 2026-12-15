@@ -2258,6 +2258,8 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Updated native OpenCode API packages and type baselines to 2.5.1; installed Desktop/CLI support is not certified by this update.
+
 - Bump `actions/setup-node` to 7.2.0 across the workflows, keeping every
   reference SHA-pinned. No runtime, policy or threshold change.
 - Bump the development dependency group: `@commitlint/cli` 21.3.0,
