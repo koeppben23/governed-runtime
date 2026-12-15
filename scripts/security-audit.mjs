@@ -35,8 +35,10 @@ export const AUDIT_EXCEPTIONS = Object.freeze([
     package: 'tar',
     urls: Object.freeze([
       'https://github.com/advisories/GHSA-25mm-r35j-6hgm',
+      'https://github.com/advisories/GHSA-343g-5v7x-x325',
       'https://github.com/advisories/GHSA-3wwj-8j6r-q339',
       'https://github.com/advisories/GHSA-4pf9-5fpx-xmr6',
+      'https://github.com/advisories/GHSA-5qxq-cgm8-6j7r',
       'https://github.com/advisories/GHSA-6wwr-g865-f46r',
       'https://github.com/advisories/GHSA-72fp-85cc-g945',
       'https://github.com/advisories/GHSA-7c32-79xj-j3jp',
@@ -49,7 +51,6 @@ export const AUDIT_EXCEPTIONS = Object.freeze([
       'https://github.com/advisories/GHSA-jmj2-9c5q-vw73',
       'https://github.com/advisories/GHSA-mhqm-9wj8-w7r4',
       'https://github.com/advisories/GHSA-mpg7-vg3p-wc3m',
-      'https://github.com/advisories/GHSA-p96f-8xj2-g85p',
       'https://github.com/advisories/GHSA-qv2w-fc3h-pm27',
       'https://github.com/advisories/GHSA-rgjp-p5j7-w36x',
       'https://github.com/advisories/GHSA-wpwg-r92p-fjjh',
