@@ -26,19 +26,33 @@ import {
   TUI_PLUGIN_RELATIVE_PATH,
   GUI_PLUGIN_RELATIVE_PATH,
 } from './templates.js';
-import type { CliArgs, CliErrorCode, CliResult, FileOp, InstallContext } from './install-types.js';
+import type {
+  CliArgs,
+  CliError,
+  CliErrorCode,
+  CliResult,
+  FileOp,
+  InstallContext,
+} from './install-types.js';
 import type { ValidatedTarball } from './install-steps.js';
 
 function plannedOp(path: string, reason: string): FileOp {
   return { path, action: 'planned', reason: `dry-run: ${reason}` };
 }
 
-function failure(ctx: InstallContext, code: CliErrorCode, message: string): CliResult {
+function failure(
+  ctx: InstallContext,
+  code: CliErrorCode,
+  message: string,
+  recoveryContext?: CliError['recoveryContext'],
+): CliResult {
   return {
     target: ctx.target,
     ops: ctx.ops,
     errors: [message],
-    errorDetails: [{ code, message }],
+    errorDetails: [
+      { code, message, ...(recoveryContext !== undefined ? { recoveryContext } : {}) },
+    ],
     warnings: ctx.warnings,
     notices: ctx.notices,
   };
@@ -125,12 +139,16 @@ export async function previewInstall(args: CliArgs): Promise<CliResult> {
     if (plan === null) return resultFromContext(ctx);
     if (plan.transactionRecoveryRequired) {
       const force = existsSync(plan.cfgPath) ? ' --force' : '';
+      const command =
+        `flowguard install --host ${ctx.installPlatform} --install-scope ${args.installScope} ` +
+        `--core-tarball <path>${force}`;
       return failure(
         ctx,
         'TRANSACTION_RECOVERY_REQUIRED',
         'A pending dependency transaction requires recovery before installation. ' +
-          `Run flowguard install --install-scope ${args.installScope} --core-tarball <path>${force} ` +
-          'without --dry-run to recover it, then preview again.',
+          `Run this command without --dry-run to perform a real recovery install/repair: ${command}. ` +
+          'Then preview again with --dry-run.',
+        { host: ctx.installPlatform, scope: args.installScope },
       );
     }
     if (plan.kind === 'already-installed') {

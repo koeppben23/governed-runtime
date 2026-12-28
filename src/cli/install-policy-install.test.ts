@@ -415,41 +415,57 @@ describe('cli/install policy protection', () => {
       },
     );
 
-    it('recovers a valid pending transaction with existing config before a forced reinstall', async () => {
-      const tarball = await createMockTarball();
-      await install(repoArgs({ coreTarball: tarball, policyMode: 'regulated' }));
-      const configDir = path.join(await fs.realpath(tmpDir), '.opencode');
-      const pending = await writePendingJournal(configDir);
-      const result = await install(
-        repoArgs({
-          coreTarball: tarball,
-          policyMode: 'team',
-          policyModeExplicit: false,
-          force: true,
-        }),
-      );
-      expect(result.errors).toEqual([]);
-      expect(existsSync(pending.journalPath)).toBe(false);
-      expect(existsSync(pending.stagingRoot)).toBe(false);
-      const { readConfig } = await import('../adapters/persistence-config.js');
-      expect((await readConfig(tmpDir)).policy.defaultMode).toBe('regulated');
-    });
+    it.each(['opencode', 'claude-code', 'codex'] as const)(
+      'recovers a valid %s pending transaction with existing config before a forced reinstall',
+      async (platform) => {
+        const tarball = await createMockTarball();
+        const first = await install(
+          repoArgs({ coreTarball: tarball, installPlatform: platform, policyMode: 'regulated' }),
+        );
+        expect(first.errors).toEqual([]);
+        const configDir = resolveTarget('repo', platform);
+        const pending = await writePendingJournal(configDir);
+        const result = await install(
+          repoArgs({
+            coreTarball: tarball,
+            installPlatform: platform,
+            policyMode: 'team',
+            policyModeExplicit: false,
+            force: true,
+          }),
+        );
+        expect(result.errors).toEqual([]);
+        expect(existsSync(pending.journalPath)).toBe(false);
+        expect(existsSync(pending.stagingRoot)).toBe(false);
+        const stored = JSON.parse(
+          await fs.readFile(path.join(configDir, 'flowguard.json'), 'utf-8'),
+        ) as { policy: { defaultMode?: string } };
+        expect(stored.policy.defaultMode).toBe('regulated');
+      },
+    );
 
-    it('recovers a valid pending transaction before reporting ALREADY_INSTALLED', async () => {
-      const tarball = await createMockTarball();
-      await install(repoArgs({ coreTarball: tarball, policyMode: 'regulated' }));
-      const configDir = path.join(await fs.realpath(tmpDir), '.opencode');
-      const pending = await writePendingJournal(configDir);
-      const result = await install(
-        repoArgs({
-          coreTarball: tarball,
-          policyMode: 'team',
-          policyModeExplicit: false,
-        }),
-      );
-      expect(result.errorDetails?.some((e) => e.code === 'ALREADY_INSTALLED')).toBe(true);
-      expect(existsSync(pending.journalPath)).toBe(false);
-      expect(existsSync(pending.stagingRoot)).toBe(false);
-    });
+    it.each(['opencode', 'claude-code', 'codex'] as const)(
+      'recovers a valid %s pending transaction before reporting ALREADY_INSTALLED',
+      async (platform) => {
+        const tarball = await createMockTarball();
+        const first = await install(
+          repoArgs({ coreTarball: tarball, installPlatform: platform, policyMode: 'regulated' }),
+        );
+        expect(first.errors).toEqual([]);
+        const configDir = resolveTarget('repo', platform);
+        const pending = await writePendingJournal(configDir);
+        const result = await install(
+          repoArgs({
+            coreTarball: tarball,
+            installPlatform: platform,
+            policyMode: 'team',
+            policyModeExplicit: false,
+          }),
+        );
+        expect(result.errorDetails?.some((e) => e.code === 'ALREADY_INSTALLED')).toBe(true);
+        expect(existsSync(pending.journalPath)).toBe(false);
+        expect(existsSync(pending.stagingRoot)).toBe(false);
+      },
+    );
   });
 });

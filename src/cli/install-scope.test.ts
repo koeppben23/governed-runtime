@@ -5,8 +5,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { existsSync } from 'node:fs';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { existsSync, type Dirent } from 'node:fs';
+import { readdir, readFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import { install } from './install-command.js';
 import { uninstall } from './uninstall-command.js';
@@ -22,15 +22,20 @@ setupCliTestEnvironment();
 async function snapshotTree(root: string): Promise<string[]> {
   const entries: string[] = [];
   async function visit(current: string): Promise<void> {
-    if (!existsSync(current)) return;
-    const info = await stat(current);
-    if (!info.isDirectory()) {
-      entries.push(`${current}:${(await readFile(current)).toString('base64')}`);
-      return;
+    let children: Dirent[];
+    try {
+      children = await readdir(current, { withFileTypes: true });
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return;
+      throw error;
     }
-    const children = await readdir(current, { withFileTypes: true });
     for (const child of children.sort((a, b) => a.name.localeCompare(b.name))) {
-      await visit(path.join(current, child.name));
+      const childPath = path.join(current, child.name);
+      if (child.isDirectory()) {
+        await visit(childPath);
+        continue;
+      }
+      entries.push(`${childPath}:${(await readFile(childPath)).toString('base64')}`);
     }
   }
   await visit(root);

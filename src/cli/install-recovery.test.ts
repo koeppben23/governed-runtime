@@ -65,13 +65,54 @@ describe('formatRecoveryLines', () => {
     expect(lines.join('\n')).toContain('--force');
   });
 
-  it('falls back to scope- and tarball-complete recovery commands for an unmapped code', () => {
+  it('falls back to host-, scope-, and tarball-complete recovery commands for an unmapped code', () => {
     const lines = formatRecoveryLines([{ code: 'TRANSACTION_PHASE_INVALID', message: 'phase' }]);
     const output = lines.join('\n');
-    expect(output).toContain('flowguard doctor --install-scope <repo|global>');
     expect(output).toContain(
-      'flowguard install --install-scope <repo|global> --core-tarball <path> --force',
+      'flowguard doctor --host <opencode|claude-code|codex> --install-scope <repo|global>',
     );
-    expect(output).toContain('flowguard uninstall --install-scope <repo|global>');
+    expect(output).toContain(
+      'flowguard install --host <opencode|claude-code|codex> --install-scope <repo|global> --core-tarball <path> --force',
+    );
+    expect(output).toContain(
+      'flowguard uninstall --host <opencode|claude-code|codex> --install-scope <repo|global>',
+    );
+    expect(output).toContain('real install/repair');
   });
+
+  it.each(['opencode', 'claude-code', 'codex'] as const)(
+    'preserves the selected %s host in transaction recovery guidance',
+    (host) => {
+      const output = formatRecoveryLines(
+        [{ code: 'TRANSACTION_RECOVERY_REQUIRED', message: 'pending' }],
+        { host, scope: 'repo' },
+      ).join('\n');
+      expect(output).toContain(
+        `flowguard install --host ${host} --install-scope repo --core-tarball <path>`,
+      );
+      expect(output).toContain('--force');
+      expect(output).toContain('without --dry-run');
+      expect(output).toContain('real recovery install');
+    },
+  );
+
+  it.each(['opencode', 'claude-code', 'codex'] as const)(
+    'preserves a detail-level %s host in fallback recovery commands',
+    (host) => {
+      const output = formatRecoveryLines([
+        {
+          message: 'uncoded failure',
+          recoveryContext: { host, scope: 'global' },
+        },
+      ]).join('\n');
+      expect(output).toContain(
+        `flowguard doctor --host ${host} --install-scope global → diagnose remaining issues`,
+      );
+      expect(output).toContain(
+        `flowguard install --host ${host} --install-scope global --core-tarball <path> --force`,
+      );
+      expect(output).toContain(`flowguard uninstall --host ${host} --install-scope global`);
+      expect(output).toContain('performs a real install/repair');
+    },
+  );
 });

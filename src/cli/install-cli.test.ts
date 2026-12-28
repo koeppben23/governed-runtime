@@ -101,6 +101,52 @@ describe('cli/formatResult', () => {
       expect(output).toContain('[error]');
       expect(output).toContain('something broke');
     });
+
+    it.each(['opencode', 'claude-code', 'codex'] as const)(
+      'preserves the selected %s host in fallback recovery commands',
+      (host) => {
+        const result: CliResult = {
+          target: '/tmp/test',
+          ops: [],
+          errors: ['something broke'],
+          errorDetails: [],
+          warnings: [],
+          notices: [],
+        };
+        const output = formatResult(result, { host, scope: 'repo' });
+        expect(output).toContain(
+          `flowguard doctor --host ${host} --install-scope repo → diagnose remaining issues`,
+        );
+        expect(output).toContain(
+          `flowguard install --host ${host} --install-scope repo --core-tarball <path> --force`,
+        );
+        expect(output).toContain(`flowguard uninstall --host ${host} --install-scope repo`);
+        expect(output).toContain('performs a real install/repair');
+      },
+    );
+
+    it('preserves detail-level host and scope in transaction recovery guidance', () => {
+      const result: CliResult = {
+        target: '/tmp/test',
+        ops: [],
+        errors: ['pending transaction'],
+        errorDetails: [
+          {
+            code: 'TRANSACTION_RECOVERY_REQUIRED',
+            message: 'pending transaction',
+            recoveryContext: { host: 'codex', scope: 'global' },
+          },
+        ],
+        warnings: [],
+        notices: [],
+      };
+      const output = formatResult(result, { host: 'opencode', scope: 'repo' });
+      expect(output).toContain(
+        'flowguard install --host codex --install-scope global --core-tarball <path>',
+      );
+      expect(output).toContain('without --dry-run');
+      expect(output).toContain('real recovery install');
+    });
   });
 
   describe('CORNER', () => {

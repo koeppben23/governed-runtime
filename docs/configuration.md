@@ -276,7 +276,10 @@ policy-planning authority. The host-wide scope-change contract applies to
 OpenCode and to the same-host Claude Code and Codex repo/global target config
 pair. Duplicate or conflicting `--install-scope`,
 `--host`/`--platform`, and `--policy-mode` flags are rejected before any
-change.
+change. Installer and doctor recovery commands preserve the selected host with
+an explicit `--host` flag; preview recovery guidance identifies the suggested
+`flowguard install` command as a real install/repair because following it
+without `--dry-run` applies changes.
 
 `team-ci` degrades to `team` when no CI context is detected (`ci_context_missing`).
 
@@ -802,7 +805,7 @@ to match the OpenCode host generation.
 4. Retry the failed installation or authorized operation after saving valid
    JSON. The reader reports `SCHEMA_VALIDATION_FAILED` with the file path and
    rejected fields; ACTIVE OpenCode operations report `CONFIG_INVALID`.
-   `flowguard install --install-scope <repo|global> --core-tarball <path> --force`
+   `flowguard install --host opencode --install-scope <repo|global> --core-tarball <path> --force`
    is **not** a migration command: it validates the existing config and fails
    without rewriting unsupported keys. Correct the file manually first.
 

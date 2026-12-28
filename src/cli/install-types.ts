@@ -54,7 +54,12 @@ export interface FileOp {
 export interface CliError {
   code?: CliErrorCode;
   message: string;
-  recoveryContext?: { path?: string; target?: string };
+  recoveryContext?: {
+    path?: string;
+    target?: string;
+    host?: InstallPlatform;
+    scope?: InstallScope;
+  };
 }
 
 export interface CliNotice {

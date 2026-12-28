@@ -91,7 +91,7 @@ async function executeInstallAction(args: CliArgs, cliLog: FlowGuardLogger): Pro
       cliLog.info('cli', 'host lifecycle completed', { status: lifecycle.status });
     }
   }
-  console.log(formatResult(result));
+  console.log(formatResult(result, { host: platform, scope: args.installScope }));
   const outcome = classifyInstallOutcome(result);
   console.log(`  Outcome: ${outcome}`);
   if (outcome === 'failed') {
@@ -118,7 +118,7 @@ async function executeUninstallAction(args: CliArgs, cliLog: FlowGuardLogger): P
   const result = await uninstall(args);
   console.log(`Uninstalling FlowGuard for ${hostName} from ${displayTarget}...`);
   console.log('');
-  console.log(formatResult(result));
+  console.log(formatResult(result, { host: platform, scope: args.installScope }));
   cliLog.info('cli', 'uninstall completed', { filesRemoved: result.ops.length });
   return result.errors.length > 0 ? 1 : 0;
 }
@@ -148,7 +148,9 @@ async function executeDoctorAction(args: CliArgs, cliLog: FlowGuardLogger): Prom
         `[status] Doctor checked the ${args.installScope} installation because no scope was specified.`,
       );
       console.error(`[status] FlowGuard artifacts were also found at ${altDisplay}.`);
-      console.error(`[next] To inspect them, run: flowguard doctor --install-scope ${altScope}`);
+      console.error(
+        `[next] To inspect them, run: flowguard doctor --host ${platform} --install-scope ${altScope}`,
+      );
       console.error('');
     }
   }

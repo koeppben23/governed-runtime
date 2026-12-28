@@ -6,8 +6,8 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { existsSync } from 'node:fs';
-import { chmod, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { existsSync, type Dirent } from 'node:fs';
+import { chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import { install } from './install-command.js';
 import { writeRepoConfig } from '../adapters/persistence-config.js';
@@ -34,15 +34,21 @@ setupCliTestEnvironment();
 async function treeFingerprint(root: string): Promise<string[]> {
   const entries: string[] = [];
   async function visit(current: string): Promise<void> {
-    if (!existsSync(current)) return;
-    const info = await stat(current);
-    if (!info.isDirectory()) {
-      entries.push(`${current}:${info.size}:${(await readFile(current)).toString('base64')}`);
-      return;
+    let children: Dirent[];
+    try {
+      children = await readdir(current, { withFileTypes: true });
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return;
+      throw error;
     }
-    const children = await readdir(current, { withFileTypes: true });
     for (const child of children.sort((a, b) => a.name.localeCompare(b.name))) {
-      await visit(path.join(current, child.name));
+      const childPath = path.join(current, child.name);
+      if (child.isDirectory()) {
+        await visit(childPath);
+        continue;
+      }
+      const bytes = await readFile(childPath);
+      entries.push(`${childPath}:${bytes.length}:${bytes.toString('base64')}`);
     }
   }
   await visit(root);
@@ -231,26 +237,42 @@ describe('install --dry-run', () => {
     expect(await treeFingerprint(tmpDir)).toEqual(before);
   });
 
-  it('reports recovery before ALREADY_INSTALLED with a complete command for existing config', async () => {
-    const tarball = await createMockTarball();
-    await writeRepoConfig(tmpDir, {
-      ...DEFAULT_CONFIG,
-      policy: { ...DEFAULT_CONFIG.policy, defaultMode: 'regulated' as const },
-    });
-    const configDir = path.join(process.cwd(), '.opencode');
-    const pending = await writePendingJournal(configDir);
-    const before = await treeFingerprint(tmpDir);
-    const result = await install(repoArgs({ coreTarball: tarball, dryRun: true }));
-    expect(
-      result.errorDetails?.some((detail) => detail.code === 'TRANSACTION_RECOVERY_REQUIRED'),
-    ).toBe(true);
-    const message = result.errors.join('\n');
-    expect(message).toContain('--install-scope repo');
-    expect(message).toContain('--core-tarball <path>');
-    expect(message).toContain('--force');
-    expect(result.ops).toEqual([]);
-    expect(existsSync(pending.journalPath)).toBe(true);
-    expect(existsSync(pending.stagingRoot)).toBe(true);
-    expect(await treeFingerprint(tmpDir)).toEqual(before);
-  });
+  it.each([
+    { platform: 'opencode' as const, configDirParts: ['.opencode'] },
+    { platform: 'claude-code' as const, configDirParts: ['.claude'] },
+    { platform: 'codex' as const, configDirParts: ['plugins', 'flowguard'] },
+  ])(
+    'reports recovery before ALREADY_INSTALLED with a complete host-specific command for existing $platform config',
+    async ({ platform, configDirParts }) => {
+      const tarball = await createMockTarball();
+      const configDir = path.join(process.cwd(), ...configDirParts);
+      await mkdir(configDir, { recursive: true });
+      await writeFile(
+        path.join(configDir, 'flowguard.json'),
+        JSON.stringify({
+          ...DEFAULT_CONFIG,
+          policy: { ...DEFAULT_CONFIG.policy, defaultMode: 'regulated' },
+        }),
+        'utf-8',
+      );
+      const pending = await writePendingJournal(configDir);
+      const before = await treeFingerprint(tmpDir);
+      const result = await install(
+        repoArgs({ coreTarball: tarball, installPlatform: platform, dryRun: true }),
+      );
+      expect(
+        result.errorDetails?.some((detail) => detail.code === 'TRANSACTION_RECOVERY_REQUIRED'),
+      ).toBe(true);
+      const message = result.errors.join('\n');
+      expect(message).toContain(
+        `flowguard install --host ${platform} --install-scope repo --core-tarball <path> --force`,
+      );
+      expect(message).toContain('without --dry-run');
+      expect(message).toContain('real recovery install/repair');
+      expect(result.ops).toEqual([]);
+      expect(existsSync(pending.journalPath)).toBe(true);
+      expect(existsSync(pending.stagingRoot)).toBe(true);
+      expect(await treeFingerprint(tmpDir)).toEqual(before);
+    },
+  );
 });

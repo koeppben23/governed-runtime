@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Remove check-then-read filesystem races from the installer zero-side-effect
+  and mandatory-scope test snapshots by traversing with `readdir` Dirent types
+  instead of `existsSync`/`stat`; this resolves CodeQL alerts #144 and #145.
 - Start the forensic CodeQL triage for the `v2.0.0-tp.3` release diff. Fix
   confirmed findings in Markdown/diagnostic escaping, file reads, owner-file
   removal, the Java method detector, transport error responses, changelog
@@ -1079,6 +1082,11 @@ last read` without a click, while a completion in another session left the
 
 ### Fixed
 
+- Preserve the selected host in installer and doctor recovery commands
+  (`--host opencode|claude-code|codex`), including dry-run transaction recovery,
+  and state that following install recovery commands performs a real
+  installation/repair rather than a preview; cover OpenCode, Claude Code, and
+  Codex in regression tests.
 - Address the forensic Gate-1 re-review: make the native `smoke` matrix
   (including `opencode-validation-resume`) a required `ci-gate` dependency and
   fix the activation-wait retry for the pinned host's client-mapped 503; run

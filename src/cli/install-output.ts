@@ -8,7 +8,8 @@
  * @version v1
  */
 
-import { formatRecoveryLines } from './install-recovery.js';
+import { formatFallbackRecoveryLines, formatRecoveryLines } from './install-recovery.js';
+import type { RecoveryTarget } from './install-recovery.js';
 import { PACKAGE_VERSION, SHIPPED_EXECUTABLE_CHECK } from './install-types.js';
 import type { CliResult, DoctorStatus, DoctorCheck, InstallPlatform } from './install-types.js';
 
@@ -25,7 +26,7 @@ function countOps(ops: Array<{ action: string }>) {
 }
 
 /** Format a CliResult for human-readable console output. */
-export function formatResult(result: CliResult): string {
+export function formatResult(result: CliResult, recovery?: RecoveryTarget): string {
   const lines: string[] = [];
   const { written, merged, skipped, removed, planned } = countOps(result.ops);
 
@@ -50,12 +51,12 @@ export function formatResult(result: CliResult): string {
     lines.push(`  [${tag}] ${n.message}`);
   }
 
-  formatResultErrors(result, lines);
+  formatResultErrors(result, lines, recovery);
 
   return lines.join('\n');
 }
 
-function formatResultErrors(result: CliResult, lines: string[]): void {
+function formatResultErrors(result: CliResult, lines: string[], recovery?: RecoveryTarget): void {
   if (result.errors.length === 0) return;
   lines.push('');
   for (const err of result.errors) {
@@ -65,15 +66,9 @@ function formatResultErrors(result: CliResult, lines: string[]): void {
   lines.push('  Recovery plan:');
   const details = result.errorDetails ?? [];
   if (details.length > 0) {
-    lines.push(...formatRecoveryLines(details));
+    lines.push(...formatRecoveryLines(details, recovery));
   } else {
-    lines.push('    flowguard doctor --install-scope <repo|global> → diagnose remaining issues');
-    lines.push(
-      '    flowguard install --install-scope <repo|global> --core-tarball <path> --force → repair incomplete install',
-    );
-    lines.push(
-      '    flowguard uninstall --install-scope <repo|global> → remove FlowGuard completely',
-    );
+    lines.push(...formatFallbackRecoveryLines(recovery));
   }
 }
 
@@ -124,9 +119,11 @@ function appendDoctorStatusSummary(input: {
   readonly actionableChecks: DoctorCheck[];
   readonly platformInfoChecks: DoctorCheck[];
   readonly policyInfoChecks: DoctorCheck[];
+  readonly host: InstallPlatform;
   readonly hostName: string;
 }): void {
-  const { lines, checks, actionableChecks, platformInfoChecks, policyInfoChecks, hostName } = input;
+  const { lines, checks, actionableChecks, platformInfoChecks, policyInfoChecks, host, hostName } =
+    input;
   const ok = actionableChecks.filter((c) => c.status === 'ok').length;
   const warn = actionableChecks.filter((c) => c.status === 'warn').length;
   const actionable = actionableChecks.length;
@@ -138,10 +135,10 @@ function appendDoctorStatusSummary(input: {
   if (policyInfoChecks.length > 0) {
     lines.push(`  ${policyInfoChecks.length} policy resolution note(s)`);
   }
-  if (warn > 0) appendWarningSummary(checks, lines, hostName, warn);
+  if (warn > 0) appendWarningSummary(checks, lines, host, hostName, warn);
   if (actionable === 0 || actionableChecks.some((c) => c.status !== 'ok' && c.status !== 'warn')) {
     lines.push(
-      `  Next: \`flowguard install --install-scope <repo|global> --core-tarball <path> --force\` to repair, or \`flowguard doctor --install-scope <repo|global>\` after fixing`,
+      `  Next: \`flowguard install --host ${host} --install-scope <repo|global> --core-tarball <path> --force\` (real install/repair) to repair, or \`flowguard doctor --host ${host} --install-scope <repo|global>\` after fixing`,
     );
   }
 }
@@ -182,6 +179,7 @@ export function formatDoctor(checks: DoctorCheck[], host: InstallPlatform): stri
     actionableChecks,
     platformInfoChecks,
     policyInfoChecks,
+    host,
     hostName,
   });
   return lines.join('\n');
@@ -190,6 +188,7 @@ export function formatDoctor(checks: DoctorCheck[], host: InstallPlatform): stri
 function appendWarningSummary(
   checks: DoctorCheck[],
   lines: string[],
+  host: InstallPlatform,
   hostName: string,
   warnCount: number,
 ): void {
@@ -199,7 +198,7 @@ function appendWarningSummary(
   lines.push(`  ${warnCount} warning(s)`);
   if (binaryWarns > 0)
     lines.push(
-      `  ${binaryWarns} shipped-executable warning(s) — repair via \`flowguard install --install-scope <repo|global> --core-tarball <path> --force\` and re-run \`flowguard doctor --install-scope <repo|global>\``,
+      `  ${binaryWarns} shipped-executable warning(s) — repair via \`flowguard install --host ${host} --install-scope <repo|global> --core-tarball <path> --force\` (real install/repair) and re-run \`flowguard doctor --host ${host} --install-scope <repo|global>\``,
     );
   const otherWarns = warnCount - binaryWarns;
   if (otherWarns > 0)

@@ -173,22 +173,24 @@ async function checkCommandFiles(target: string, checks: DoctorCheck[]): Promise
   }
 }
 
-function repairInstallCommand(scope: InstallScope): string {
-  return `flowguard install --install-scope ${scope} --core-tarball <path> --force`;
+function repairInstallCommand(scope: InstallScope, platform: HostId): string {
+  return `flowguard install --host ${platform} --install-scope ${scope} --core-tarball <path> --force`;
 }
 
 async function checkReviewerAgent(
   scope: InstallScope,
   target: string,
+  platform: HostId,
   checks: DoctorCheck[],
 ): Promise<void> {
   const agentPath = join(target, 'agents', REVIEWER_AGENT_FILENAME);
   const agentContent = await checkedRead(agentPath, checks);
+  const repairCommand = repairInstallCommand(scope, platform);
   if (!agentContent) {
     const last = checks[checks.length - 1];
     if (last && last.file === agentPath && last.status === 'missing') {
       last.status = 'warn';
-      last.detail = `reviewer agent not installed — run ${repairInstallCommand(scope)} to restore`;
+      last.detail = `reviewer agent not installed — run ${repairCommand} to restore`;
     }
     return;
   }
@@ -196,21 +198,25 @@ async function checkReviewerAgent(
     checks.push({
       file: agentPath,
       status: 'warn',
-      detail: `agent file missing frontmatter — run ${repairInstallCommand(scope)} to restore`,
+      detail: `agent file missing frontmatter — run ${repairCommand} to restore`,
     });
   } else {
     checks.push({ file: agentPath, status: 'ok' });
   }
 }
 
-async function checkManagedArtifacts(scope: InstallScope, target: string): Promise<DoctorCheck[]> {
+async function checkManagedArtifacts(
+  scope: InstallScope,
+  target: string,
+  platform: HostId,
+): Promise<DoctorCheck[]> {
   const checks: DoctorCheck[] = [];
   await checkMandatesDigest(target, checks);
   await checkWrapperFile(target, PLUGIN_RELATIVE_PATH, PLUGIN_WRAPPER, checks);
   await checkTuiWrapper(target, checks);
   await checkGuiWrapper(target, checks);
   await checkCommandFiles(target, checks);
-  await checkReviewerAgent(scope, target, checks);
+  await checkReviewerAgent(scope, target, platform, checks);
   return checks;
 }
 
@@ -306,7 +312,7 @@ async function checkWorkspaceConfig(
           file: cfgPath,
           status: 'error',
           detail:
-            'CONFIG_MISSING: FlowGuard global config not found; run flowguard install --install-scope global --core-tarball <path> first',
+            'CONFIG_MISSING: FlowGuard global config not found; run flowguard install --host opencode --install-scope global --core-tarball <path> first',
         });
         return checks;
       }
@@ -329,7 +335,7 @@ async function checkWorkspaceConfig(
           file: cfgPath,
           status: 'error',
           detail:
-            'CONFIG_MISSING: FlowGuard repo config not found; run flowguard install --install-scope repo --core-tarball <path> first',
+            'CONFIG_MISSING: FlowGuard repo config not found; run flowguard install --host opencode --install-scope repo --core-tarball <path> first',
         });
         return checks;
       }
@@ -428,7 +434,7 @@ export async function doctor(args: CliArgs): Promise<DoctorCheck[]> {
   const target = resolveTarget(args.installScope, installPlatform);
   const checks: DoctorCheck[] = [];
   if (installPlatform === 'opencode') {
-    checks.push(...(await checkManagedArtifacts(args.installScope, target)));
+    checks.push(...(await checkManagedArtifacts(args.installScope, target, installPlatform)));
   } else {
     checks.push(
       ...(await checkPlatformPluginArtifacts(installPlatform, args.installScope, target)),
@@ -444,7 +450,7 @@ export async function doctor(args: CliArgs): Promise<DoctorCheck[]> {
     checks.push(...checkDiagnosticCapabilities());
     checks.push(...(await checkLastSessionHandshake(args.installScope)));
   }
-  checks.push(...(await checkBrokenInstall(args.installScope, target)));
+  checks.push(...(await checkBrokenInstall(args.installScope, target, installPlatform)));
   checks.push(...checkShippedExecutables());
   checks.push(...checkBuildInfo());
   checks.push(...buildPlatformTrustReport(installPlatform, args.installScope, target));
@@ -488,7 +494,11 @@ async function checkPlatformPluginArtifacts(
   return checks;
 }
 
-async function checkBrokenInstall(scope: InstallScope, target: string): Promise<DoctorCheck[]> {
+async function checkBrokenInstall(
+  scope: InstallScope,
+  target: string,
+  platform: HostId,
+): Promise<DoctorCheck[]> {
   const checks: DoctorCheck[] = [];
   const mandatesPath = join(target, MANDATES_FILENAME);
   const corePath = join(target, 'node_modules', '@flowguard', 'core');
@@ -497,7 +507,7 @@ async function checkBrokenInstall(scope: InstallScope, target: string): Promise<
     checks.push({
       file: mandatesPath,
       status: 'error',
-      detail: `FlowGuard files installed but dependencies unresolved — run \`${repairInstallCommand(scope)}\` to repair, or \`flowguard uninstall --install-scope ${scope}\` to remove completely.`,
+      detail: `FlowGuard files installed but dependencies unresolved — run \`${repairInstallCommand(scope, platform)}\` to repair, or \`flowguard uninstall --host ${platform} --install-scope ${scope}\` to remove completely.`,
     });
   }
   return checks;
