@@ -51,8 +51,8 @@ const ALL_PHASES: Phase[] = [
 const POLICY_MODES = ['solo', 'team', 'regulated'] as const;
 
 describe('state machine fuzz', () => {
-  it('evaluate never returns undefined and respects transition topology with random valid events', () => {
-    fc.assert(
+  it('evaluate never returns undefined and respects transition topology with random valid events', async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(...ALL_PHASES),
         fc.constantFrom(...POLICY_MODES),
@@ -98,8 +98,8 @@ describe('state machine fuzz', () => {
     );
   });
 
-  it('error field forces ERROR self-loop in guard-based phases', () => {
-    fc.assert(
+  it('error field forces ERROR self-loop in guard-based phases', async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(
           'TICKET',
@@ -135,8 +135,8 @@ describe('state machine fuzz', () => {
     );
   });
 
-  it('terminal phases return kind: terminal', () => {
-    fc.assert(
+  it('terminal phases return kind: terminal', async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(
           'COMPLETE',
@@ -159,8 +159,8 @@ describe('state machine fuzz', () => {
     );
   });
 
-  it('user gates block when requireHumanGates is true', () => {
-    fc.assert(
+  it('user gates block when requireHumanGates is true', async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom('PLAN_REVIEW', 'EVIDENCE_REVIEW', 'ARCH_REVIEW' as Phase),
         (phase) => {
@@ -177,8 +177,8 @@ describe('state machine fuzz', () => {
     );
   });
 
-  it('solo mode auto-approves only plan and evidence gates', () => {
-    fc.assert(
+  it('solo mode auto-approves only plan and evidence gates', async () => {
+    await fc.assert(
       fc.property(fc.constantFrom('PLAN_REVIEW', 'EVIDENCE_REVIEW' as Phase), (phase) => {
         const state = makeState(phase);
         const result = evaluate(state, { requireHumanGates: false });
@@ -195,8 +195,8 @@ describe('state machine fuzz', () => {
     );
   });
 
-  it('architecture review always waits for an explicit human decision', () => {
-    fc.assert(
+  it('architecture review always waits for an explicit human decision', async () => {
+    await fc.assert(
       fc.property(fc.boolean(), (requireHumanGates) => {
         const result = evaluate(makeState('ARCH_REVIEW'), { requireHumanGates });
         expect(result.kind).toBe('waiting');
@@ -209,8 +209,8 @@ describe('state machine fuzz', () => {
     );
   });
 
-  it('all valid topology transitions resolve to a known Phase', () => {
-    fc.assert(
+  it('all valid topology transitions resolve to a known Phase', async () => {
+    await fc.assert(
       fc.property(fc.constantFrom(...ALL_PHASES.filter((p) => TRANSITIONS.has(p))), (phase) => {
         const validEvents = TRANSITIONS.get(phase)!;
         for (const event of validEvents.keys()) {
@@ -227,8 +227,8 @@ describe('state machine fuzz', () => {
     );
   });
 
-  it('REJECT ends the workflow at REJECTED and CHANGES_REQUESTED returns to revision', () => {
-    fc.assert(
+  it('REJECT ends the workflow at REJECTED and CHANGES_REQUESTED returns to revision', async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom('PLAN_REVIEW', 'EVIDENCE_REVIEW', 'ARCH_REVIEW' as Phase),
         (gatePhase) => {
@@ -252,8 +252,8 @@ describe('state machine fuzz', () => {
     );
   });
 
-  it('CHECK_FAILED and REVIEW_PENDING resolve to valid phases', () => {
-    fc.assert(
+  it('CHECK_FAILED and REVIEW_PENDING resolve to valid phases', async () => {
+    await fc.assert(
       fc.property(fc.constantFrom('VALIDATION', 'IMPL_REVIEW' as Phase), (phase) => {
         const events = TRANSITIONS.get(phase)!;
         for (const eventName of ['CHECK_FAILED', 'REVIEW_PENDING'] as const) {
@@ -272,8 +272,8 @@ describe('state machine fuzz', () => {
     );
   });
 
-  it('ABORT resolves to ABORTED from every non-terminal phase and fails closed at terminals', () => {
-    fc.assert(
+  it('ABORT resolves to ABORTED from every non-terminal phase and fails closed at terminals', async () => {
+    await fc.assert(
       fc.property(fc.constantFrom(...ALL_PHASES), (phase) => {
         const target = resolveTransition(phase, 'ABORT');
         if (TERMINAL.has(phase)) {
@@ -314,8 +314,8 @@ describe('state machine fuzz', () => {
     expect(resolveTransition('IMPL_REVIEW', 'REVIEW_MET')).toBe('EVIDENCE_REVIEW');
   });
 
-  it('flow-selection events (TICKET_SELECTED, ARCHITECTURE_SELECTED, REVIEW_SELECTED) resolve from READY', () => {
-    fc.assert(
+  it('flow-selection events (TICKET_SELECTED, ARCHITECTURE_SELECTED, REVIEW_SELECTED) resolve from READY', async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom(
           'TICKET_SELECTED',
@@ -336,8 +336,8 @@ describe('state machine fuzz', () => {
     );
   });
 
-  it('REDUCED_CEREMONY resolves only from IMPL_VALIDATION, never from IMPLEMENTATION', () => {
-    fc.assert(
+  it('REDUCED_CEREMONY resolves only from IMPL_VALIDATION, never from IMPLEMENTATION', async () => {
+    await fc.assert(
       fc.property(fc.constant('REDUCED_CEREMONY'), (event) => {
         expect(resolveTransition('IMPL_VALIDATION', event)).toBe('EVIDENCE_REVIEW');
         expect(resolveTransition('IMPLEMENTATION', event)).toBeUndefined();
@@ -350,8 +350,8 @@ describe('state machine fuzz', () => {
     );
   });
 
-  it('IMPL_COMPLETE resolves from IMPLEMENTATION to IMPL_VALIDATION', () => {
-    fc.assert(
+  it('IMPL_COMPLETE resolves from IMPLEMENTATION to IMPL_VALIDATION', async () => {
+    await fc.assert(
       fc.property(fc.constant('IMPL_COMPLETE'), (event) => {
         expect(resolveTransition('IMPLEMENTATION', event)).toBe('IMPL_VALIDATION');
       }),

@@ -135,8 +135,8 @@ function applyTamper(events: ChainedRecord[], op: TamperOp): ChainedRecord[] {
 }
 
 describe('audit chain fuzz', () => {
-  it('untampered chains always verify successfully', () => {
-    fc.assert(
+  it('untampered chains always verify successfully', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 50 }), (length) => {
         const chain = buildChain(length);
         const result = verifyChain(chain);
@@ -152,8 +152,8 @@ describe('audit chain fuzz', () => {
     );
   });
 
-  it('mutate, reorder, and insert tamper always produce CHAIN_BREAK', () => {
-    fc.assert(
+  it('mutate, reorder, and insert tamper always produce CHAIN_BREAK', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 3, max: 30 }),
         fc
@@ -185,8 +185,8 @@ describe('audit chain fuzz', () => {
     );
   });
 
-  it('non-tail delete breaks the chain', () => {
-    fc.assert(
+  it('non-tail delete breaks the chain', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 4, max: 30 }),
         fc.integer({ min: 0, max: 1000 }),
@@ -210,8 +210,8 @@ describe('audit chain fuzz', () => {
     );
   });
 
-  it('compound tamper (mutate + reorder) is always detected', () => {
-    fc.assert(
+  it('compound tamper (mutate + reorder) is always detected', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 4, max: 30 }),
         fc.integer({ min: 0, max: 1000 }),
@@ -245,8 +245,8 @@ describe('audit chain fuzz', () => {
     );
   });
 
-  it('firstBreak positions at or after the tamper location', () => {
-    fc.assert(
+  it('firstBreak positions at or after the tamper location', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 5, max: 30 }),
         fc.integer({ min: 0, max: 1000 }),
