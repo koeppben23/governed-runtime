@@ -64,10 +64,18 @@ async function executeInstallAction(args: CliArgs, cliLog: FlowGuardLogger): Pro
   console.log(`Installing FlowGuard for ${hostName} at ${displayTarget}...`);
   console.log(`  Install scope: ${args.installScope}`);
   console.log(`  Platform: ${platform}`);
-  console.log(`  Policy mode: ${args.policyMode}`);
+  console.log(
+    `  Policy mode: ${
+      args.policyModeExplicit === true
+        ? args.policyMode
+        : `preserve existing (fresh install default: ${args.policyMode})`
+    }`,
+  );
+  if (args.dryRun === true)
+    console.log('  Dry run: no files, configuration, or host processes will be changed');
   console.log('');
   const result = await install(args);
-  if (platform === 'opencode' && result.errors.length === 0) {
+  if (platform === 'opencode' && result.errors.length === 0 && args.dryRun !== true) {
     const outcomeBeforeHost = classifyInstallOutcome(result);
     if (outcomeBeforeHost === 'applied') {
       console.log('  Verifying the running OpenCode service...');

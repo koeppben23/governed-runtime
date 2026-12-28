@@ -58,10 +58,9 @@ export const AUDIT_EXCEPTIONS = Object.freeze([
     ]),
     expiresOn: '2027-01-15',
     reason:
-      'node-tar 8 is the first patched release and requires Node >=22; ' +
-      'FlowGuard supports Node 20. The vulnerable tar is a transitive OpenCode ' +
-      'SDK package-management dependency with no direct FlowGuard source import. ' +
-      'Time-boxed until the SDK updates tar or Node 20 support is revisited.',
+      'node-tar 8 is the first patched release. The vulnerable tar is a transitive ' +
+      'OpenCode SDK package-management dependency with no direct FlowGuard source import. ' +
+      'Time-boxed until the SDK updates tar.',
   }),
 ]);
 

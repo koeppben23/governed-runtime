@@ -261,8 +261,13 @@ Sets the default policy mode for new sessions when `/hydrate` is called without 
 - Existing sessions are also checked when `/hydrate` runs; if existing session mode is weaker
   than central minimum, hydrate blocks (`EXISTING_POLICY_WEAKER_THAN_CENTRAL`).
 
-The installer persists `--policy-mode` into this field during `flowguard install`.
-Re-install with `--force` updates the value; without `--force`, the existing config is preserved.
+The installer persists `--policy-mode` into this field only when supplied
+explicitly during `flowguard install`. A reinstall with `--force` preserves the
+existing policy mode unless `--policy-mode` is supplied explicitly. Changing to
+a weaker or incomparable (conservatively treated as a potential downgrade)
+protection level requires both `--policy-mode` and `--allow-policy-downgrade`;
+any explicit `--policy-mode` below a configured central minimum is always
+rejected.
 
 `team-ci` degrades to `team` when no CI context is detected (`ci_context_missing`).
 
@@ -658,11 +663,12 @@ When an explicit override lists a kind not present in
 
 Applies only to new sessions. Existing sessions retain their snapshot value.
 
-> **No per-profile config overrides.** Earlier drafts mentioned a
-> `profile.overrides.<id>.activeChecks` override map. That field is **not**
-> declared in `FlowGuardConfigSchema` (`src/config/flowguard-config.ts`) and
-> is silently ignored by Zod. Customize the active set via `profile.activeChecks`
-> (global override) or by registering a custom profile (see
+> **No per-profile config overrides.** The `profile.overrides.<id>.activeChecks`
+> override map is **not** declared in `FlowGuardConfigSchema`
+> (`src/config/flowguard-config.ts`). Unknown keys are rejected fail-closed,
+> including nested policy, logging, profile, host, archive, and presentation
+> fields. Customize the active set via `profile.activeChecks` (global override)
+> or by registering a custom profile (see
 > `docs/profiles.md#custom-profiles`).
 
 ### presentation.glyphProfile
@@ -689,9 +695,11 @@ as `[OK]`, `[WARN]`, and `[NEXT]`) for terminals or fonts that cannot display
 them. It does not transliterate arbitrary Markdown, embedded artifact content,
 or user-authored text.
 
-Only `presentation.glyphProfile` is accepted. The former
-`presentation.opencode.glyphProfile` key is rejected, even when it agrees with
-the neutral key. See [manual configuration recovery](#breaking-change-manual-configuration-recovery).
+Only `presentation.glyphProfile` is accepted. The retired
+`presentation.opencode.glyphProfile` key is rejected fail-closed, even when it
+agrees with the neutral key. Unknown configuration keys at any level are
+rejected with an exact path rather than silently ignored. See
+[manual configuration recovery](#breaking-change-manual-configuration-recovery).
 
 Canonical `reviewCard` artifacts remain Unicode and are preserved verbatim.
 The profile affects the separate, host-visible `presentation.markdown` field.
@@ -773,9 +781,9 @@ to match the OpenCode host generation.
    global file, so a valid repository file does not make an invalid global file safe.
 2. Move the chosen `presentation.opencode.glyphProfile` value to
    `presentation.glyphProfile`, then remove `presentation.opencode`. If both
-   forms exist and disagree, resolve the choice explicitly; do not silently
-   overwrite either value. Preserve unrelated presentation settings supported
-   by the current schema.
+   forms exist, keep only `presentation.glyphProfile`; choose explicitly when
+   the values disagree. Preserve unrelated presentation settings supported by
+   the current schema.
 3. Remove `reviewer.outputTokenMax`, `reviewer.toolTimeoutMs`,
    `reviewer.reviewTimeoutMs` and `reviewer.serializationTimeoutMs`, even if they
    equal their former defaults. Preserve a valid existing

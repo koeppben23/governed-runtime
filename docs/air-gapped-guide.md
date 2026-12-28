@@ -16,13 +16,13 @@ This guide covers the preparation (on an internet-connected machine) and the ins
 
 ### Internet-Connected Machine (Preparation)
 
-- Node.js 20+
+- Node.js 22.19+ (or Node.js 24.x)
 - npm
 - Access to GitHub Releases
 
 ### Air-Gapped Target Machine
 
-- Node.js 20+
+- Node.js 22.19+ (or Node.js 24.x)
 - npm
 - OpenCode (already installed)
 - A file transfer mechanism (USB drive, internal artifact repository, etc.)
@@ -84,10 +84,11 @@ The approved local tarball is the authoritative package source. No global instal
 # Install FlowGuard tools into your OpenCode environment
 # Use the local path to the transferred tarball
 npx --package ./flowguard-core-{version}.tgz flowguard install \
-  --core-tarball ./flowguard-core-{version}.tgz
+  --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz --no-restart-host
 
 # Verify the installation
-npx --package ./flowguard-core-{version}.tgz flowguard doctor
+npx --package ./flowguard-core-{version}.tgz flowguard doctor --install-scope repo
 ```
 
 **Important:** The `--core-tarball` argument is required and must point to the locally available release artifact.
@@ -118,7 +119,7 @@ To install FlowGuard into a specific repository instead of globally:
 ```bash
 cd /path/to/your/repo
 npx --package ./flowguard-core-{version}.tgz flowguard install \
-  --core-tarball ./flowguard-core-{version}.tgz --install-scope repo --policy-mode regulated
+  --core-tarball ./flowguard-core-{version}.tgz --install-scope repo --policy-mode regulated --no-restart-host
 ```
 
 This writes FlowGuard artifacts to `.opencode/` within the repository.
@@ -144,7 +145,7 @@ where outbound access or local listeners are prohibited**:
 
 ```bash
 # Verify local installation and configuration
-npx --package ./flowguard-core-{version}.tgz flowguard doctor
+npx --package ./flowguard-core-{version}.tgz flowguard doctor --install-scope repo
 ```
 
 All checks should pass without network access when local artifacts are present and
@@ -156,8 +157,8 @@ network-dependent features are disabled.
 
 1. Download the new release tarball and checksums on the internet-connected machine.
 2. Transfer, verify, and install following Steps 2-5 above.
-3. Re-run `npx --package ./flowguard-core-{version}.tgz flowguard install --core-tarball ./flowguard-core-{version}.tgz --force` with the matching `checksums.sha256` next to the tarball to update all managed artifacts.
-4. Re-run `npx --package ./flowguard-core-{version}.tgz flowguard doctor` to verify the upgrade.
+3. Re-run `npx --package ./flowguard-core-{version}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --force` with the matching `checksums.sha256` next to the tarball to update all managed artifacts.
+4. Re-run `npx --package ./flowguard-core-{version}.tgz flowguard doctor --install-scope repo` to verify the upgrade.
 
 The `--force` flag ensures all thin wrappers and managed artifacts are overwritten with the new version.
 
@@ -169,7 +170,7 @@ The `--force` flag ensures all thin wrappers and managed artifacts are overwritt
 
 ```
 ERROR: --core-tarball is required.
-Usage: npx --package ./flowguard-core-{version}.tgz flowguard install --core-tarball ./flowguard-core-{version}.tgz
+Usage: npx --package ./flowguard-core-{version}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-{version}.tgz
 Download from: https://github.com/koeppben23/governed-runtime/releases
 ```
 
@@ -177,11 +178,11 @@ Ensure you have downloaded `flowguard-core-{version}.tgz` and provide the correc
 
 ### `flowguard doctor` reports `MISSING` files
 
-Run `npx --package ./flowguard-core-{version}.tgz flowguard install --core-tarball ./flowguard-core-{version}.tgz` with the release `checksums.sha256` next to the tarball (or with `--force` if upgrading). Doctor only checks — it does not create files.
+Run `npx --package ./flowguard-core-{version}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --no-restart-host` with the release `checksums.sha256` next to the tarball (or with `--force` if upgrading). Doctor only checks — it does not create files.
 
 ### `flowguard doctor` reports `VERSION` mismatch
 
-The installed `flowguard-mandates.md` was written by a different FlowGuard version. Run `npx --package ./flowguard-core-{version}.tgz flowguard install --core-tarball ./flowguard-core-{version}.tgz` to update it.
+The installed `flowguard-mandates.md` was written by a different FlowGuard version. Run `npx --package ./flowguard-core-{version}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --no-restart-host` to update it.
 
 ### Permission errors on `~/.config/opencode/`
 

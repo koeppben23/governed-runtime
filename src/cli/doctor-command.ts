@@ -4,10 +4,15 @@
  */
 
 import { existsSync } from 'node:fs';
+import { z } from 'zod';
 import { join, resolve } from 'node:path';
 import { globalConfigPath, PersistenceError } from '../adapters/persistence.js';
 import { readConfig } from '../adapters/persistence-config.js';
-import { DEFAULT_CONFIG, FlowGuardConfigSchema } from '../config/flowguard-config.js';
+import {
+  DEFAULT_CONFIG,
+  FlowGuardConfigSchema,
+  formatFlowGuardConfigIssues,
+} from '../config/flowguard-config.js';
 import type { HostId } from '../shared/hosts.js';
 import {
   COMMANDS,
@@ -42,6 +47,7 @@ import { assertNativeOpenCodeInstallTarget } from './install-ownership.js';
 import { resolveClaudeCodePluginRoot } from './claude-code-plugin-install.js';
 import { resolveCodexPluginRoot } from './codex-plugin-install.js';
 import { buildPlatformTrustReport } from './platform-trust-report.js';
+import { buildDoctorPolicyResolutionChecks } from './doctor-policy.js';
 import { checkShippedExecutables } from './doctor-executables.js';
 import { checkBuildInfo } from './doctor-build-info.js';
 import { checkPluginActivation } from './doctor-plugin.js';
@@ -303,6 +309,7 @@ async function checkWorkspaceConfig(
           status: 'ok',
           detail: hasCustom ? 'config valid (customized)' : 'config valid (defaults only)',
         });
+        checks.push(...(await buildDoctorPolicyResolutionChecks(config, cfgPath, scope)));
       } catch (err) {
         pushConfigError(checks, cfgPath, err);
       }
@@ -325,6 +332,7 @@ async function checkWorkspaceConfig(
           status: 'ok',
           detail: hasCustom ? 'config valid (customized)' : 'config valid (defaults only)',
         });
+        checks.push(...(await buildDoctorPolicyResolutionChecks(config, cfgPath, scope)));
       } catch (err) {
         pushConfigError(checks, cfgPath, err);
       }
@@ -358,11 +366,17 @@ async function checkPlatformWorkspaceConfig(
       status: 'ok',
       detail: hasCustom ? 'config valid (customized)' : 'config valid (defaults only)',
     });
+    checks.push(...(await buildDoctorPolicyResolutionChecks(parsed, cfgPath, scope)));
   } catch (err) {
     checks.push({
       file: cfgPath,
       status: 'error',
-      detail: err instanceof Error ? err.message : 'malformed JSON',
+      detail:
+        err instanceof z.ZodError
+          ? formatFlowGuardConfigIssues(err)
+          : err instanceof Error
+            ? err.message
+            : 'malformed JSON',
     });
   }
 

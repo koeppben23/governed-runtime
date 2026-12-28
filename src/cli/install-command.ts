@@ -12,9 +12,10 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { getAdapterLogger } from '../logging/adapter-logger.js';
 import { CliInstallError } from './errors.js';
-import type { CliArgs, CliError, CliResult, FileOp } from './install-types.js';
+import type { CliArgs, CliError, CliResult, FileOp, InstallContext } from './install-types.js';
 import type { RollbackEntry as InstallRollbackEntry } from './install-helpers-rollback.js';
 import { rollbackArtifacts, snapshotForRollback } from './install-helpers-rollback.js';
+import { previewInstall } from './install-preview.js';
 import { InstallError, toCliError } from './install-helpers.js';
 import {
   assertManagedMandatesOwnership,
@@ -27,7 +28,7 @@ import {
 } from './install-ownership.js';
 import { claudeCodePluginFilePaths } from './claude-code-plugin-install.js';
 import { codexPluginFilePaths } from './codex-plugin-install.js';
-import type { InstallContext, SnapshotResult } from './install-steps.js';
+import { emitPolicyUpdateNotice, writeConfigFiles, type SnapshotResult } from './install-config.js';
 import {
   buildRollbackSnapshot,
   emitPostInstallWarnings,
@@ -35,7 +36,6 @@ import {
   resolveConfigTargetDir,
   validateTarball,
   writeArtifacts,
-  writeConfigFiles,
   publishOpencodePlugin,
 } from './install-steps.js';
 import {
@@ -261,7 +261,23 @@ async function assertNoPartialNonOpencodeInstall(ctx: InstallContext): Promise<v
   );
 }
 
+function scopeRequiredResult(args: CliArgs): CliResult {
+  const message =
+    `--install-scope is required for ${args.action}: ` +
+    'choose --install-scope repo (project-local) or --install-scope global deliberately.';
+  return {
+    target: '',
+    ops: [],
+    errors: [message],
+    errorDetails: [{ code: 'INSTALL_SCOPE_REQUIRED', message }],
+    warnings: [],
+    notices: [],
+  };
+}
+
 export async function install(args: CliArgs): Promise<CliResult> {
+  if (args.scopeSource !== 'cli') return scopeRequiredResult(args);
+  if (args.dryRun === true) return previewInstall(args);
   let lock: { release(): void } | null = null;
   try {
     lock = await acquireInstallLock();
@@ -357,7 +373,7 @@ async function doInstall(args: CliArgs): Promise<CliResult> {
     snapshot = await buildRollbackSnapshot(ctx, tarball.name);
     await assertManagedMandatesOwnership(snapshot.mandatesPath);
     await writeArtifacts(ctx, tarball, snapshot);
-    await writeConfigFiles(ctx, snapshot);
+    const policyUpdate = await writeConfigFiles(ctx, snapshot);
     const ownership = deriveOwnership(ctx, snapshot);
 
     tx = await createDependencyTransaction(snapshot, snapshot.vendorTarballPath);
@@ -365,6 +381,7 @@ async function doInstall(args: CliArgs): Promise<CliResult> {
     await persistOwnership(ctx, snapshot, ownership);
     if (ctx.installPlatform === 'opencode') await publishOpencodePlugin(ctx, snapshot);
     await commitDependencyTransaction(tx, ctx);
+    emitPolicyUpdateNotice(ctx, policyUpdate);
 
     emitPostInstallWarnings(ctx);
     return resultFromContext(ctx);

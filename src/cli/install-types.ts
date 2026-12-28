@@ -32,6 +32,12 @@ export interface CliArgs {
   installPlatform?: InstallPlatform;
   policyMode: PolicyMode;
   force: boolean;
+  /** True only when the caller explicitly supplied --policy-mode. */
+  policyModeExplicit?: boolean;
+  /** Explicit authorization for an evidenced policy-protection downgrade. */
+  allowPolicyDowngrade?: boolean;
+  /** Zero-side-effect installer preview; never touches the target or host. */
+  dryRun?: boolean;
   coreTarball?: string;
   checksumsFile?: string;
   allowUnverifiedTarball?: boolean;
@@ -41,7 +47,7 @@ export interface CliArgs {
 
 export interface FileOp {
   path: string;
-  action: 'written' | 'skipped' | 'merged' | 'removed' | 'not_found';
+  action: 'written' | 'skipped' | 'merged' | 'removed' | 'not_found' | 'planned';
   reason?: string;
 }
 
@@ -63,6 +69,17 @@ export interface CliResult {
   errorDetails?: CliError[];
   warnings: string[];
   notices?: CliNotice[];
+}
+
+export interface InstallContext {
+  installPlatform: InstallPlatform;
+  target: string;
+  ops: FileOp[];
+  errors: string[];
+  errorDetails: CliError[];
+  warnings: string[];
+  notices: CliNotice[];
+  args: CliArgs;
 }
 
 export interface ArtifactDetection {
@@ -123,6 +140,10 @@ export type InstallErrorCode =
   | 'TARBALL_VERSION_MISMATCH'
   | 'TARBALL_INTEGRITY_FAILED'
   | 'MISSING_CORE_TARBALL'
+  | 'INSTALL_SCOPE_REQUIRED'
+  | 'POLICY_DOWNGRADE_REQUIRES_AUTHORIZATION'
+  | 'POLICY_BELOW_CENTRAL_MINIMUM'
+  | 'POLICY_CONFIGURATION_INVALID'
   | 'CONFIG_INCOMPATIBLE_FLAGS'
   | 'ALREADY_INSTALLED'
   | 'MANAGED_ARTIFACT_CONFLICT'

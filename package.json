@@ -133,7 +133,7 @@
     "check:pr-documentation": "node scripts/check-pr-documentation.mjs"
   },
   "engines": {
-    "node": "^20.0.0 || ^22.0.0 || ^24.0.0",
+    "node": "^22.19.0 || ^24.0.0",
     "npm": "^10.0.0"
   },
   "devEngines": {

@@ -185,6 +185,7 @@ describe('cli/formatResult', () => {
 
 describe('cli/main', () => {
   beforeEach(() => {
+    hostLifecycleMock.mockClear();
     hostLifecycleMock.mockResolvedValue({
       status: 'no-service',
       notices: [],
@@ -202,6 +203,20 @@ describe('cli/main', () => {
       expect(hostLifecycleMock).toHaveBeenLastCalledWith(
         expect.objectContaining({ allowRestart: true, forceRestart: true }),
       );
+    });
+
+    it('dry-run preview succeeds without changing files or invoking the host lifecycle', async () => {
+      const tarball = await createMockTarball();
+      const code = await main([
+        'install',
+        '--install-scope',
+        'repo',
+        '--core-tarball',
+        tarball,
+        '--dry-run',
+      ]);
+      expect(code).toBe(0);
+      expect(hostLifecycleMock).not.toHaveBeenCalled();
     });
 
     it('keeps host restart explicitly disabled with --no-restart-host', async () => {

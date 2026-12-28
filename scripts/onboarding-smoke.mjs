@@ -6,7 +6,7 @@
  * ref into a temporary directory, uses an empty npm cache, and times:
  *   clone -> npm ci -> npm run check -> npm test
  *
- * The 15-minute target covers those four steps. `--with-build` measures
+ * The 10-minute target covers those four steps. `--with-build` measures
  * `npm run build` separately and does not change the target.
  */
 
@@ -19,7 +19,8 @@ import { parseArgs } from 'node:util';
 import { performance } from 'node:perf_hooks';
 
 const DEFAULT_REPO = 'https://github.com/koeppben23/governed-runtime.git';
-const TARGET_MS = 15 * 60 * 1000;
+const TARGET_MS = 10 * 60 * 1000;
+const MINIMUM_NPM_VERSION = '10.9.2';
 const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
 class OnboardingSmokeError extends Error {
@@ -83,6 +84,32 @@ function requirePinnedNode() {
   return pinned;
 }
 
+function parseSemver(value) {
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(value.trim());
+  if (!match) return null;
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+export function assertMinimumNpmVersion(actual, minimum = MINIMUM_NPM_VERSION) {
+  const actualParts = parseSemver(actual);
+  const minimumParts = parseSemver(minimum);
+  if (!actualParts || !minimumParts) {
+    throw new OnboardingSmokeError(
+      `invalid npm version ${JSON.stringify(actual)}; expected >= ${minimum}`,
+    );
+  }
+  for (let index = 0; index < 3; index++) {
+    if (actualParts[index] > minimumParts[index]) return actual.trim();
+    if (actualParts[index] < minimumParts[index]) {
+      throw new OnboardingSmokeError(
+        `requires npm >= ${minimum}, but this process is npm ${actual.trim()}. ` +
+          `Update npm before measuring onboarding: npm install -g npm@${minimum}`,
+      );
+    }
+  }
+  return actual.trim();
+}
+
 function main() {
   const { values } = parseArgs({
     options: {
@@ -96,7 +123,9 @@ function main() {
   });
 
   const nodeVersion = requirePinnedNode();
-  const npmVersion = execFileSync(npmCommand, ['--version'], { encoding: 'utf8' }).trim();
+  const npmVersion = assertMinimumNpmVersion(
+    execFileSync(npmCommand, ['--version'], { encoding: 'utf8' }).trim(),
+  );
   const gitVersion = execFileSync('git', ['--version'], { encoding: 'utf8' }).trim();
   const workRoot = mkdtempSync(join(tmpdir(), 'flowguard-onboarding-'));
   const cloneDir = join(workRoot, 'repo');
@@ -110,14 +139,18 @@ function main() {
     }).trim();
     assertExpectedCommit(commit, values['expected-sha']);
 
+    const isolatedEnv = { ...process.env, npm_config_cache: cacheDir };
     const installMs = run('npm ci', npmCommand, ['ci'], {
       cwd: cloneDir,
-      env: { ...process.env, npm_config_cache: cacheDir },
+      env: isolatedEnv,
     });
-    const checkMs = run('npm run check', npmCommand, ['run', 'check'], { cwd: cloneDir });
-    const testMs = run('npm test', npmCommand, ['test'], { cwd: cloneDir });
+    const checkMs = run('npm run check', npmCommand, ['run', 'check'], {
+      cwd: cloneDir,
+      env: isolatedEnv,
+    });
+    const testMs = run('npm test', npmCommand, ['test'], { cwd: cloneDir, env: isolatedEnv });
     const buildMs = values['with-build']
-      ? run('npm run build', npmCommand, ['run', 'build'], { cwd: cloneDir })
+      ? run('npm run build', npmCommand, ['run', 'build'], { cwd: cloneDir, env: isolatedEnv })
       : null;
 
     const targetMs = cloneMs + installMs + checkMs + testMs;
@@ -150,13 +183,14 @@ function main() {
     if (buildMs !== null) {
       console.log(`| npm run build (separate) | ${formatDuration(buildMs)} |`);
     }
-    console.log(`| 15-minute target | ${passed ? 'PASS' : 'MISS'} |`);
+    console.log(`| 10-minute target | ${passed ? 'PASS' : 'MISS'} |`);
     console.log('');
     console.log(
       passed
-        ? 'The measured target path completed within 15 minutes.'
-        : 'The measured target path exceeded 15 minutes; do not claim the 15-minute target for this environment.',
+        ? 'The measured target path completed within 10 minutes.'
+        : 'The measured target path exceeded 10 minutes; do not claim the 10-minute target for this environment.',
     );
+    if (!passed) process.exitCode = 1;
 
     if (values.keep) {
       console.log(`Temporary clone kept at: ${cloneDir}`);

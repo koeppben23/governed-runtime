@@ -29,7 +29,7 @@
 #                        and the host config is mounted from outside.
 #
 # Requirements:
-#   - Node.js >= 20.x (pre-installed in Codex cloud containers)
+#   - Node.js >= 22.19.x (pre-installed in Codex cloud containers)
 #   - curl
 #   - Write access to FLOWGUARD_DIR and FLOWGUARD_BIN
 #
@@ -69,13 +69,16 @@ warn() { echo "[FlowGuard Setup] WARN: $*" >&2; }
 error() { echo "[FlowGuard Setup] ERROR: $*" >&2; exit 1; }
 
 check_prereqs() {
-  command -v node >/dev/null 2>&1 || error "Node.js not found. Codex cloud requires Node.js >= 20."
+  command -v node >/dev/null 2>&1 || error "Node.js not found. Codex cloud requires Node.js >= 22.19."
   command -v curl >/dev/null 2>&1 || error "curl not found. Required to download the release tarball."
 
   local node_version
-  node_version=$(node --version | sed 's/^v//' | cut -d. -f1)
-  if [ "$node_version" -lt 20 ]; then
-    error "Node.js >= 20 required (found: v${node_version})"
+  node_version=$(node --version | sed 's/^v//')
+  local node_major node_minor
+  node_major=$(echo "$node_version" | cut -d. -f1)
+  node_minor=$(echo "$node_version" | cut -d. -f2)
+  if [ "$node_major" -lt 22 ] || { [ "$node_major" -eq 22 ] && [ "$node_minor" -lt 19 ]; }; then
+    error "Node.js >= 22.19 required (found: v${node_version})"
   fi
   info "Node.js $(node --version) detected"
 

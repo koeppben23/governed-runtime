@@ -1734,7 +1734,11 @@ describe('cli/install', () => {
 
       expect(result.errors).toEqual([]);
       const merged = await fs.readFile(path.join(tmpDir, '.claude', 'flowguard.json'), 'utf-8');
-      expect(JSON.parse(merged).policy.defaultMode).toBe('team');
+      expect(JSON.parse(merged).schemaVersion).toBe('v1');
+      const { readConfig } = await import('../adapters/persistence-config.js');
+      expect(
+        (await readConfig(path.dirname(path.join(tmpDir, '.claude')))).policy.defaultMode ?? 'team',
+      ).toBe('team');
     });
 
     it('fails closed on a late EEXIST instead of skipping silently', async () => {

@@ -449,6 +449,29 @@ describe('hydrate', () => {
       expect(result.code).toBe('PARSE_FAILED');
     });
 
+    it('fails closed on an unknown config key instead of falling back to team', async () => {
+      await hydrateSession();
+      const cfgDir = path.join(ws.tmpDir, '.opencode');
+      await fs.mkdir(cfgDir, { recursive: true });
+      const cfgPath = path.join(cfgDir, 'flowguard.json');
+      await fs.writeFile(
+        cfgPath,
+        JSON.stringify({ schemaVersion: 'v1', polciy: { defaultMode: 'regulated' } }),
+        'utf-8',
+      );
+      const ctx2 = createToolContext({
+        worktree: ws.tmpDir,
+        directory: ws.tmpDir,
+        sessionID: `ses_${crypto.randomUUID().replace(/-/g, '')}`,
+      });
+      const raw = await hydrate.execute({ profileId: 'baseline' }, ctx2);
+      const result = parseToolResult(raw);
+      expect(result.error).toBe(true);
+      expect(result.code).toBe('SCHEMA_VALIDATION_FAILED');
+      expect(result.message).toContain("<root>: unrecognized key(s): 'polciy'");
+      expect(JSON.stringify(result)).not.toContain('"mode":"team"');
+    });
+
     it('fails closed when FLOWGUARD_POLICY_PATH is set but file is missing', async () => {
       process.env.FLOWGUARD_POLICY_PATH = `${ws.tmpDir}/missing-central-policy.json`;
       const result = await hydrateSession({ policyMode: 'team' });

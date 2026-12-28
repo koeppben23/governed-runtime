@@ -5,10 +5,10 @@ reading for a first contribution. Everything else on this page is reference.
 
 ## First local run
 
-Target: a fresh clone should reach a passing local check and test in under 15
+Target: a fresh clone should reach a passing local check and test in under 10
 minutes. The measured acceptance is recorded in
-[Onboarding Acceptance](./onboarding-acceptance.md); until that record exists,
-the 15-minute target is not a guarantee.
+[Onboarding Acceptance](./onboarding-acceptance.md); until a current record
+exists, the 10-minute target is not a guarantee.
 
 1. Clone the repository and enter it.
 2. Select the pinned Node version from `.node-version`. With `nvm`:

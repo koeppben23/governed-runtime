@@ -25,10 +25,10 @@ start window advances.
 
 ```bash
 # Reinstall tools (--core-tarball is required)
-flowguard install --core-tarball ./flowguard-core-{version}.tgz --force
+npx --yes --package ./flowguard-core-{version}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --force
 
 # Verify installation
-flowguard doctor
+npx --yes --package ./flowguard-core-{version}.tgz flowguard doctor --install-scope repo
 ```
 
 ### Session Not Found
@@ -853,9 +853,9 @@ Config file location: `~/.config/opencode/flowguard.json` (global) or `.opencode
 The CLI uses a separate flag because it has no OpenCode plugin context:
 
 ```bash
-flowguard install --core-tarball ./flowguard-core-{version}.tgz --log-mode console
-flowguard doctor --log-mode file
-flowguard uninstall --log-mode file+console
+flowguard install --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --log-mode console
+flowguard doctor --install-scope repo --log-mode file
+flowguard uninstall --install-scope repo --log-mode file+console
 ```
 
 Console mode writes formatted lines to stderr/stdout. File mode writes JSONL to the target `.opencode/logs/` directory.

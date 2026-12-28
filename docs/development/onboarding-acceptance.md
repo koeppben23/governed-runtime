@@ -15,13 +15,14 @@ The smoke run follows the documented path in the
 5. `npm run check`,
 6. `npm test`.
 
-The 15-minute target is accepted only when the measured total is at most
-`15:00`. A slower result keeps the guide's neutral target wording; it is never
+The 10-minute target is accepted only when the measured total is at most
+`10:00`. A slower result keeps the guide's neutral target wording; it is never
 reported as a pass.
 
 ## Reproduce
 
-From this repository, with Node `22.22.2` active:
+From this repository, with Node `22.22.2` and npm `>=10.9.2` active (the smoke
+script fails closed below that npm minimum):
 
 ```bash
 npm run onboarding:smoke -- \
@@ -39,6 +40,10 @@ required CI gate.
 
 ## Acceptance record
 
+> **Historical record only.** This measurement is bound to commit `3767310` and
+> predates the current `develop` head. A fresh-clone acceptance run on the
+> current commit is required to claim current onboarding readiness.
+
 | Date       | Commit    | OS                          | Node / npm       | Clone | npm ci | check | test | Total | Result |
 | ---------- | --------- | --------------------------- | ---------------- | ----- | ------ | ----- | ---- | ----- | ------ |
 | 2026-11-17 | `3767310` | macOS 27.0.1 / darwin arm64 | 22.22.2 / 10.9.7 | 0:09  | 0:47   | 0:03  | 2:11 | 3:10  | PASS   |
@@ -48,10 +53,10 @@ Measured commit (full):
 `--expected-sha` with that exact value; the SHA check passed before installation.
 Earlier onboarding measurements were 3:09 at `5ddf0dc6` and 3:02 at `2538a130`.
 
-The measured target path completed in 3:10 on an Apple Silicon Mac with an
+The historical measured target path completed in 3:10 on an Apple Silicon Mac with an
 empty npm cache and a full clone. The separate `npm run build` took 0:02 and is
-not included in the target total. The 15-minute target is therefore supported
-for this environment, not for every machine or network.
+not included in the target total. The historical 3:10 measurement was within the current 10-minute target in that
+environment, but this record is not current-head evidence for every machine or network.
 
 This measured head includes the time-boxed audit-exception control. The
 subsequent commits add only this evidence record and the owner risk-acceptance
@@ -66,7 +71,7 @@ The first fresh-clone attempt failed in
 invocations. The same test file passed when the complete file was run, and the
 second fresh-clone attempt passed. The filtered single test fails in isolation,
 which indicates test-order or concurrency sensitivity rather than a change in
-this PR. The 15-minute PASS above is therefore not a claim that the full suite
+this PR. The historical PASS above is therefore not a claim that the full suite
 is order-independent, and this record claims one successful first run rather
 than a guaranteed success rate. A separate follow-up is required to stabilize
 that test.

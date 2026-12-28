@@ -149,7 +149,7 @@ be updated through reviewed dependency PRs instead of mutable workflow execution
 | 1 | Operator downloads artifact from release source |
 | 2 | Verify checksum |
 | 3 | Transfer to air-gapped environment |
-| 4 | Install via `flowguard install --core-tarball <path>` | |
+| 4 | Install via `flowguard install --install-scope global --core-tarball <path>` | |
 
 **Customer Responsibility:**
 

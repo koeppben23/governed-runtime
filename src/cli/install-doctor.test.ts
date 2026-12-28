@@ -97,6 +97,7 @@ describe('cli/doctor', () => {
           !c.file.startsWith('trust://') &&
           c.check !== SHIPPED_EXECUTABLE_CHECK &&
           c.check !== 'opencode-native-v2-installation' &&
+          !c.check?.startsWith('policy-') &&
           !c.file.includes('build-info.json'),
       );
       const allOk = fileChecks.every((c) => c.status === 'ok');
@@ -172,7 +173,7 @@ describe('cli/doctor', () => {
       const executableChecks = checkShippedExecutables().length;
       const buildInfoChecks = checkBuildInfo().length;
       const expectedChecks =
-        Object.keys(COMMANDS).length + 10 + 12 + 1 + executableChecks + buildInfoChecks;
+        Object.keys(COMMANDS).length + 10 + 12 + 1 + executableChecks + buildInfoChecks + 3;
       expect(checks.length).toBe(expectedChecks);
     });
   });
@@ -853,6 +854,7 @@ describe('cli/doctor', () => {
               !c.file.startsWith('trust://') &&
               c.check !== SHIPPED_EXECUTABLE_CHECK &&
               c.check !== 'opencode-native-v2-installation' &&
+              !c.check?.startsWith('policy-') &&
               !c.file.includes('build-info.json'),
           )
           .every((c) => c.status === 'ok'),
@@ -874,6 +876,7 @@ describe('cli/doctor', () => {
               !c.file.startsWith('trust://') &&
               c.check !== SHIPPED_EXECUTABLE_CHECK &&
               c.check !== 'opencode-native-v2-installation' &&
+              !c.check?.startsWith('policy-') &&
               !c.file.includes('build-info.json'),
           )
           .every((c) => c.status === 'ok'),

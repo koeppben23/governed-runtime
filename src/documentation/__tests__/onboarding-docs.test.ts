@@ -221,7 +221,7 @@ describe('developer onboarding documentation contract', () => {
     expect(guide).toContain('[Onboarding Acceptance](./onboarding-acceptance.md)');
     expect(acceptance).toContain('npm run onboarding:smoke');
     expect(acceptance).toContain('--expected-sha');
-    expect(acceptance).toContain('15:00');
+    expect(acceptance).toContain('10:00');
 
     const packageJson = JSON.parse(read('package.json')) as {
       scripts?: Record<string, string>;

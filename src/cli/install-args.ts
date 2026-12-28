@@ -40,6 +40,9 @@ interface ParseState {
   scopeSource: ScopeSource;
   installPlatform: InstallPlatform;
   policyMode: PolicyMode;
+  policyModeExplicit: boolean;
+  allowPolicyDowngrade: boolean;
+  dryRun: boolean;
   force: boolean;
   coreTarball: string | undefined;
   checksumsFile: string | undefined;
@@ -56,6 +59,9 @@ function initialParseState(): ParseState {
     // Fail-closed default: a fresh install is human-gated (team) unless the
     // operator passes --policy-mode solo|team-ci for auto-approve behavior.
     policyMode: 'team',
+    policyModeExplicit: false,
+    allowPolicyDowngrade: false,
+    dryRun: false,
     force: false,
     coreTarball: undefined,
     checksumsFile: undefined,
@@ -99,6 +105,7 @@ function validateAndSetPlatform(st: ParseState, value: string): string | true {
 function validateAndSetPolicyMode(st: ParseState, value: string): string | true {
   if (!isValidPolicyMode(value)) return `Invalid policy mode: ${value}`;
   st.policyMode = value;
+  st.policyModeExplicit = true;
   return true;
 }
 
@@ -159,26 +166,40 @@ function parseOneArg(st: ParseState, arg: string, argv: string[], i: number): nu
     return 2;
   }
 
-  switch (arg) {
-    case '--force':
-      st.force = true;
-      return 1;
-    case '--allow-unverified-tarball':
-      st.allowUnverifiedTarball = true;
-      return 1;
-    case '--restart-host':
-      if (st.restartHost === false)
-        return '--restart-host and --no-restart-host are mutually exclusive';
-      st.restartHost = true;
-      return 1;
-    case '--no-restart-host':
-      if (st.restartHost === true)
-        return '--restart-host and --no-restart-host are mutually exclusive';
-      st.restartHost = false;
-      return 1;
-    default:
-      return -1;
+  const booleanResult = parseBooleanFlag(st, arg);
+  return booleanResult ?? -1;
+}
+
+const BOOLEAN_FLAG_SETTERS: Readonly<Record<string, (st: ParseState) => void>> = {
+  '--force': (st) => {
+    st.force = true;
+  },
+  '--allow-policy-downgrade': (st) => {
+    st.allowPolicyDowngrade = true;
+  },
+  '--dry-run': (st) => {
+    st.dryRun = true;
+  },
+  '--allow-unverified-tarball': (st) => {
+    st.allowUnverifiedTarball = true;
+  },
+};
+
+function parseBooleanFlag(st: ParseState, arg: string): number | string | null {
+  const setter = BOOLEAN_FLAG_SETTERS[arg];
+  if (setter) {
+    setter(st);
+    return 1;
   }
+  if (arg === '--restart-host' || arg === '--no-restart-host') {
+    const next = arg === '--restart-host';
+    if (st.restartHost !== undefined && st.restartHost !== next) {
+      return '--restart-host and --no-restart-host are mutually exclusive';
+    }
+    st.restartHost = next;
+    return 1;
+  }
+  return null;
 }
 
 function buildArgs(action: CliAction, st: ParseState): CliArgs {
@@ -188,6 +209,9 @@ function buildArgs(action: CliAction, st: ParseState): CliArgs {
     scopeSource: st.scopeSource,
     installPlatform: st.installPlatform,
     policyMode: st.policyMode,
+    policyModeExplicit: st.policyModeExplicit,
+    allowPolicyDowngrade: st.allowPolicyDowngrade,
+    dryRun: st.dryRun,
     force: st.force,
     ...(st.coreTarball !== undefined ? { coreTarball: st.coreTarball } : {}),
     ...(st.checksumsFile !== undefined ? { checksumsFile: st.checksumsFile } : {}),
@@ -206,9 +230,44 @@ function makeDelegatedResult(action: string): CliParseResult<CliArgs> {
       scopeSource: 'default',
       installPlatform: 'opencode',
       policyMode: 'team',
+      policyModeExplicit: false,
+      allowPolicyDowngrade: false,
+      dryRun: false,
       force: false,
     },
   };
+}
+
+function validateParsedArgs(
+  action: CliAction,
+  st: ParseState,
+): { error: string; hint?: string } | null {
+  if (st.checksumsFile && st.allowUnverifiedTarball) {
+    return {
+      error: '--checksums-file and --allow-unverified-tarball are mutually exclusive',
+    };
+  }
+  if ((action === 'install' || action === 'uninstall') && st.scopeSource !== 'cli') {
+    return {
+      error:
+        `--install-scope is required for ${action}: ` +
+        'choose --install-scope repo (project-local) or --install-scope global deliberately',
+      hint: 'No files or host configuration were changed.',
+    };
+  }
+  if (st.allowPolicyDowngrade && !st.policyModeExplicit) {
+    return {
+      error: '--allow-policy-downgrade requires an explicit --policy-mode value',
+      hint: 'Use --help for usage',
+    };
+  }
+  if (st.dryRun && action !== 'install') {
+    return {
+      error: '--dry-run is only supported for flowguard install',
+      hint: 'Use --help for usage',
+    };
+  }
+  return null;
 }
 
 function parseInstallArgs(action: CliAction, argv: string[]): CliParseResult<CliArgs> {
@@ -226,13 +285,14 @@ function parseInstallArgs(action: CliAction, argv: string[]): CliParseResult<Cli
     i += advance;
   }
 
-  if (st.checksumsFile && st.allowUnverifiedTarball) {
+  const validation = validateParsedArgs(action, st);
+  if (validation !== null) {
     return {
       kind: 'error',
-      error: '--checksums-file and --allow-unverified-tarball are mutually exclusive',
+      error: validation.error,
+      ...(validation.hint ? { hint: validation.hint } : {}),
     };
   }
-
   return { kind: 'ok', value: buildArgs(action, st) };
 }
 

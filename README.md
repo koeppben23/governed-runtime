@@ -279,11 +279,18 @@ Codex are technical previews.
 FlowGuard is distributed as a pre-built proprietary release artifact via GitHub Releases.
 
 1. Download `flowguard-core-{version}.tgz` and `checksums.sha256` from the [Releases page](https://github.com/koeppben23/governed-runtime/releases) and keep both files in the same directory. Missing or mismatched checksum evidence blocks installation before any artifacts are written.
-2. Install: `npx --package ./flowguard-core-{version}.tgz flowguard install --core-tarball ./flowguard-core-{version}.tgz`
-3. OpenCode V2 watches plugin/config changes; its native reload action forces rediscovery. Installation does not activate governance. Verify the installed host with `flowguard doctor`; remaining installed Desktop/product and accessibility acceptance is tracked in #1196.
-4. Verify: `npx --package ./flowguard-core-{version}.tgz flowguard doctor`
+2. Preview the isolated evaluation install: `npx --package ./flowguard-core-{version}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --no-restart-host --dry-run`
+3. Install: `npx --package ./flowguard-core-{version}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --no-restart-host`
+4. OpenCode V2 watches plugin/config changes; its native reload action forces rediscovery. Installation does not activate governance. Verify the installed host with `flowguard doctor --install-scope repo`; remaining installed Desktop/product and accessibility acceptance is tracked in #1196.
+5. Verify: `npx --package ./flowguard-core-{version}.tgz flowguard doctor --install-scope repo`
 
-If you installed with `--install-scope repo`, use the same flag for `doctor`.
+`--install-scope repo|global` is required for `install` and `uninstall`: choose
+`repo` for isolated evaluation or `global` deliberately for a machine-wide
+install. Use the same scope for `doctor` and `uninstall`. Reinstalls with
+`--force` preserve the existing policy mode unless `--policy-mode` is explicit;
+a weaker or incomparable policy change also requires `--allow-policy-downgrade`.
+`--dry-run` leaves files, configuration, dependencies, locks, and host processes
+untouched; npm/npx cache activity before the CLI starts is outside that guarantee.
 
 See [docs/installation.md](./docs/installation.md) for full instructions.
 

@@ -28,10 +28,10 @@ not mix them.
 
 **Product runtime support** (authority: `package.json`, field `engines`):
 
-| Contract | Value                               |
-| -------- | ----------------------------------- |
-| Node     | `^20.0.0 \|\| ^22.0.0 \|\| ^24.0.0` |
-| npm      | `^10.0.0`                           |
+| Contract | Value                   |
+| -------- | ----------------------- |
+| Node     | `^22.19.0 \|\| ^24.0.0` |
+| npm      | `^10.0.0`               |
 
 Development MUST use a Node runtime that satisfies the `devEngines` range. A
 Node version that only satisfies `engines` is supported for running released
@@ -565,7 +565,7 @@ The repository keeps the API baseline and the native CLI candidate separate:
 
 | Contract             | Authority                                    | Value                                         |
 | -------------------- | -------------------------------------------- | --------------------------------------------- |
-| Native API packages  | `.sdk-baselines/opencode/version.json`       | `@opencode/plugin` / `@opencode/client` 2.4.3 |
+| Native API packages  | `.sdk-baselines/opencode/version.json`       | `@opencode/plugin` / `@opencode/client` 2.6.7 |
 | Native CLI candidate | `.sdk-baselines/opencode/cli-candidate.json` | `@opencode/cli` 2.2.5                         |
 
 Check the installed host before a live session:

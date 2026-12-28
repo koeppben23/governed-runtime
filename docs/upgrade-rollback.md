@@ -24,6 +24,13 @@ FlowGuard uses a pre-built proprietary distribution model. Upgrades involve down
 
 ## Upgrade Procedure
 
+### Policy mode preservation
+
+A `--force` reinstall preserves the existing `flowguard.json` policy mode unless
+`--policy-mode` is supplied explicitly. Lowering to a weaker or incomparable
+protection level requires both `--policy-mode` and `--allow-policy-downgrade`;
+a downgrade below a configured central minimum is always rejected.
+
 ### Standard Upgrade
 
 **OpenCode V2 fresh-install exception:** the installer does not migrate V1
@@ -45,7 +52,7 @@ plugin and command APIs rather than a separate fresh CLI server.
 ```bash
 # 0. Pre-upgrade preflight (read-only, workspace-scoped). Exits 1 when this
 #    workspace is not upgrade-ready; historical archives are warnings only.
-flowguard inspect --upgrade-check
+flowguard inspect --install-scope global --upgrade-check
 
 # 1. Download new release artifact from your approved release source
 #    (e.g., GitHub Releases, internal artifact store)
@@ -55,13 +62,13 @@ flowguard inspect --upgrade-check
 sha256sum -c checksums.sha256
 
 # 3. Reinstall with new artifact
-flowguard install --core-tarball ./flowguard-core-{new}.tgz --force
+flowguard install --install-scope global --core-tarball ./flowguard-core-{new}.tgz --force
 
 # 4. Verify installation
-flowguard doctor
+flowguard doctor --install-scope global
 ```
 
-`flowguard inspect --upgrade-check` answers exactly one question: must this
+`flowguard inspect --install-scope global --upgrade-check` answers exactly one question: must this
 workspace be cleaned up before the upgrade? Active sessions, incompatible or
 unreadable state, missing state with a live audit trail, and invalid live audit
 trails are reported as blockers. Historical archives are inventoried and
@@ -164,7 +171,7 @@ and do not restore session files across a schema boundary — a restored
 pre-boundary session is rejected again at the next read.
 
 1. **Preflight (when the installed release supports it).** Run
-   `flowguard inspect --upgrade-check` with the currently installed artifact and
+   `flowguard inspect --install-scope global --upgrade-check` with the currently installed artifact and
    resolve every `blocker` before upgrading. A directory that is not a git
    worktree reports `WORKSPACE_UNRESOLVED`; a resolvable worktree without an
    initialized FlowGuard workspace reports `WORKSPACE_NOT_INITIALIZED` — run
@@ -251,10 +258,10 @@ ls -la vendor/flowguard-core-{old}.tgz
 # 2. If not available, obtain from backup or approved release source
 
 # 3. Rollback installation
-flowguard install --core-tarball ./flowguard-core-{old}.tgz --force
+flowguard install --install-scope global --core-tarball ./flowguard-core-{old}.tgz --force
 
 # 4. Verify
-flowguard doctor
+flowguard doctor --install-scope global
 ```
 
 Rollback requires checksum evidence for the previous tarball as well. Keep the
@@ -320,10 +327,10 @@ mkdir /tmp/flowguard-test
 cd /tmp/flowguard-test
 
 # 2. Install new version (with matching checksums.sha256 beside the tarball)
-flowguard install --core-tarball /path/to/new/flowguard-core-{new}.tgz
+flowguard install --install-scope global --core-tarball /path/to/new/flowguard-core-{new}.tgz
 
 # 3. Test installation
-flowguard doctor
+flowguard doctor --install-scope global
 
 # 4. Clean up
 cd /tmp && rm -rf flowguard-test

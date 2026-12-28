@@ -173,7 +173,8 @@ The approved local tarball is the authoritative package source. No global instal
 
 ```bash
 npx --package ./flowguard-core-{version}.tgz flowguard install \
-  --core-tarball ./flowguard-core-{version}.tgz
+  --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz --no-restart-host
 ```
 
 By default the installer verifies the tarball against `checksums.sha256` in the
@@ -182,17 +183,17 @@ checksum file. Missing or mismatched checksum evidence blocks installation.
 
 The installer:
 
-1. Creates `.opencode/` directory structure
+1. Requires an explicit `--install-scope repo|global`; missing scope fails before any change
 2. Materializes the release artifact into `vendor/flowguard-core-{version}.tgz`
 3. Writes `package.json` with `file:`-based dependency
-4. Installs OpenCode tools, commands, and plugin
-5. Creates `flowguard-mandates.md` with content digest
+4. Installs the native OpenCode plugin, commands, reviewer agent, and passive mandates
+5. Validates `flowguard.json` strictly; reinstall preserves existing settings/policy unless an explicit authorized change is requested
 
-OpenCode merges configuration files from multiple sources (global, project,
-managed) — later configs override earlier ones only for conflicting keys,
-non-conflicting settings are preserved. FlowGuard's installer follows this
-merge semantics: it merges (never replaces) its instruction entry and task
-permission into the existing config.
+Existing OpenCode JSON/JSONC, comments, instructions, model/variant selection and
+permissions are preserved byte-for-byte. `flowguard-mandates.md` is passive and
+is not registered in `instructions[]`. `--dry-run` previews operations without
+changing files, configuration, dependencies, or host processes; any npm/npx
+cache activity before the CLI starts is outside that installer guarantee.
 
 ---
 
@@ -240,7 +241,8 @@ configures one of the following network-dependent surfaces:
 
 # Reinstall with new tarball
 npx --package ./flowguard-core-{version}.tgz flowguard install \
-  --core-tarball ./flowguard-core-{version}.tgz --force
+  --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz --no-restart-host --force
 ```
 
 Keep the matching release `checksums.sha256` next to the new tarball, or pass it
@@ -251,7 +253,7 @@ with `--checksums-file <path>`.
 ```bash
 # Reinstall with previous tarball
 npx --package ./flowguard-core-{old}.tgz flowguard install \
-  --core-tarball ./flowguard-core-{old}.tgz --force
+  --install-scope repo --core-tarball ./flowguard-core-{old}.tgz --force
 ```
 
 Rollback requires the checksum evidence for the previous tarball as well.
@@ -266,7 +268,7 @@ To remove FlowGuard from an environment:
 
 ```bash
 # Remove OpenCode integration
-npx --package ./flowguard-core-{version}.tgz flowguard uninstall
+npx --package ./flowguard-core-{version}.tgz flowguard uninstall --install-scope repo
 ```
 
 The uninstall command removes all FlowGuard-owned files from `~/.config/opencode/` (or `./.opencode/` for repo scope) and cleans up the `opencode.jsonc` instruction entries. `flowguard-mandates.md` is also removed. Your `AGENTS.md` is never touched.
@@ -279,7 +281,7 @@ FlowGuard is designed for air-gapped deployment:
 
 1. Download `flowguard-core-{version}.tgz` and `checksums.sha256` on a connected machine
 2. Transfer both files to air-gapped environment (USB, internal artifact store)
-3. Install: `npx --package ./flowguard-core-{version}.tgz flowguard install --core-tarball ./flowguard-core-{version}.tgz`
+3. Install: `npx --package ./flowguard-core-{version}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --no-restart-host`
 
 No network access is required during installation or default runtime workflows
 when local artifacts are used and network-dependent features are not configured

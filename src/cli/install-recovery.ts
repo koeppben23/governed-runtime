@@ -22,6 +22,14 @@ export class InstallError extends Error {
 
 const RECOVERY_MAP: Partial<Record<CliErrorCode, string | ((detail: CliError) => string)>> = {
   MISSING_CORE_TARBALL: 'Add --core-tarball <path> to your install command',
+  INSTALL_SCOPE_REQUIRED:
+    'Specify the target explicitly: --install-scope repo (project-local) or --install-scope global',
+  POLICY_DOWNGRADE_REQUIRES_AUTHORIZATION:
+    'If the downgrade is intentional, rerun with the same --policy-mode plus --allow-policy-downgrade',
+  POLICY_BELOW_CENTRAL_MINIMUM:
+    'Choose a policy mode at or above the centrally required minimum, or adjust the central policy authority',
+  POLICY_CONFIGURATION_INVALID:
+    'Fix or unset FLOWGUARD_POLICY_PATH and verify the central policy file before retrying',
   TARBALL_NOT_FOUND: 'Verify the tarball path exists and is readable',
   TARBALL_NAME_INVALID: 'Rename to flowguard-core-{version}.tgz or download the correct release',
   TARBALL_VERSION_MISMATCH:
