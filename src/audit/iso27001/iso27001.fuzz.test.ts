@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { parseIso27001EvidenceMapping } from './mapping-schema.js';
 import { escapeMarkdownCell, escapeMarkdownText } from './render-markdown.js';
 
@@ -27,8 +27,8 @@ const hostileText = fc.string({ minLength: 1, maxLength: 300 });
 
 describe('audit/iso27001/iso27001.fuzz', () => {
   describe('HAPPY — arbitrary JSON never crashes the mapping parser', () => {
-    it('returns a discriminated parse result for any JSON value', () => {
-      fc.assert(
+    it('returns a discriminated parse result for any JSON value', async () => {
+      await fc.assert(
         fc.property(jsonValue, (value) => {
           const result = parseIso27001EvidenceMapping(value);
           expect(typeof result.ok).toBe('boolean');
@@ -42,8 +42,8 @@ describe('audit/iso27001/iso27001.fuzz', () => {
   });
 
   describe('BAD — hostile values cannot escape the renderer', () => {
-    it('removes control characters and neutralizes structure', () => {
-      fc.assert(
+    it('removes control characters and neutralizes structure', async () => {
+      await fc.assert(
         fc.property(hostileText, (value) => {
           const text = escapeMarkdownText(value);
           const cell = escapeMarkdownCell(value);
@@ -60,8 +60,8 @@ describe('audit/iso27001/iso27001.fuzz', () => {
       );
     });
 
-    it('never leaves an unescaped pipe in a table cell', () => {
-      fc.assert(
+    it('never leaves an unescaped pipe in a table cell', async () => {
+      await fc.assert(
         fc.property(hostileText, (value) => {
           const cell = escapeMarkdownCell(value);
           const unescapedPipes = cell.replace(/\\\|/g, '');
@@ -73,8 +73,8 @@ describe('audit/iso27001/iso27001.fuzz', () => {
   });
 
   describe('CORNER — structural JSON with hostile leaves stays bounded', () => {
-    it('handles nested objects and arrays without unbounded work', () => {
-      fc.assert(
+    it('handles nested objects and arrays without unbounded work', async () => {
+      await fc.assert(
         fc.property(fc.array(jsonValue, { maxLength: 32 }), (values) => {
           const result = parseIso27001EvidenceMapping({
             mappingSchemaVersion: 'iso27001-evidence-mapping.v1',
@@ -94,8 +94,8 @@ describe('audit/iso27001/iso27001.fuzz', () => {
   });
 
   describe('EDGE — boundary identifiers never produce partial acceptance', () => {
-    it('rejects unknown selector kinds without echo of input', () => {
-      fc.assert(
+    it('rejects unknown selector kinds without echo of input', async () => {
+      await fc.assert(
         fc.property(fc.string({ minLength: 1, maxLength: 40 }), (kind) => {
           const result = parseIso27001EvidenceMapping({
             mappingSchemaVersion: 'iso27001-evidence-mapping.v1',
