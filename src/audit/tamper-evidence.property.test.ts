@@ -68,8 +68,8 @@ function pick<T>(items: readonly T[], selector: number): T {
 }
 
 describe('audit tamper-evidence property invariants (#435)', () => {
-  it('baseline: a freshly built event verifies (sanity for the generator)', () => {
-    fc.assert(
+  it('baseline: a freshly built event verifies (sanity for the generator)', async () => {
+    await fc.assert(
       fc.property(paramsArb, (params) => {
         const event = buildRichEvent(params);
         expect(pristineChainVerifies(event)).toBe(true);
@@ -78,14 +78,14 @@ describe('audit tamper-evidence property invariants (#435)', () => {
     );
   });
 
-  it('P-A (C1): any single CONTENT-leaf mutation breaks chain verification', () => {
+  it('P-A (C1): any single CONTENT-leaf mutation breaks chain verification', async () => {
     // Authority fields (chainHash/prevHash/auditSequence/recordedAt/
     // semanticEventDigest/timestampEvidence) are append-lock stamped, not
     // producer content; their mutation coverage lives in the dedicated
     // hash-authority unit tests (audit-integrity.test.ts). Every CONTENT
     // leaf is bound by the semanticEventDigest authority, so a mutated event
     // that still verifies is a hard failure.
-    fc.assert(
+    await fc.assert(
       fc.property(paramsArb, fc.integer({ min: 0, max: 1_000_000 }), (params, selector) => {
         const event = buildRichEvent(params);
         const contentPaths = collectLeafPaths(event).filter((p) => !isExcludedPath(p));
@@ -97,8 +97,8 @@ describe('audit tamper-evidence property invariants (#435)', () => {
     );
   });
 
-  it('P-B (C2): mutating a non-excluded content leaf changes the canonical digest', () => {
-    fc.assert(
+  it('P-B (C2): mutating a non-excluded content leaf changes the canonical digest', async () => {
+    await fc.assert(
       fc.property(paramsArb, fc.integer({ min: 0, max: 1_000_000 }), (params, selector) => {
         const event = buildRichEvent(params);
         const contentPaths = collectLeafPaths(event).filter((p) => !isExcludedPath(p));
@@ -112,8 +112,8 @@ describe('audit tamper-evidence property invariants (#435)', () => {
     );
   });
 
-  it("P-B' (C2): mutating any imprint-excluded field leaves the canonical digest unchanged", () => {
-    fc.assert(
+  it("P-B' (C2): mutating any imprint-excluded field leaves the canonical digest unchanged", async () => {
+    await fc.assert(
       fc.property(paramsArb, (params) => {
         const event = buildRichEvent(params);
         const baseline = imprintDigest(event);
@@ -129,8 +129,8 @@ describe('audit tamper-evidence property invariants (#435)', () => {
     );
   });
 
-  it('P-C (S1): deep object-key reorder (arrays preserved) is canonicalization-stable', () => {
-    fc.assert(
+  it('P-C (S1): deep object-key reorder (arrays preserved) is canonicalization-stable', async () => {
+    await fc.assert(
       fc.property(paramsArb, (params) => {
         const event = buildRichEvent(params);
         const reordered = deepReorderKeys(event) as ChainedAuditEventForTest;
