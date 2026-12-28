@@ -6,9 +6,9 @@ reading for a first contribution. Everything else on this page is reference.
 ## First local run
 
 Target: a fresh clone should reach a passing local check and test in under 10
-minutes. The measured acceptance is recorded in
-[Onboarding Acceptance](./onboarding-acceptance.md); until a current record
-exists, the 10-minute target is not a guarantee.
+minutes. The current Linux x64 and macOS arm64 measurements are recorded in
+[Onboarding Acceptance](./onboarding-acceptance.md); they are environment-bound
+evidence, not a guarantee for every machine or network.
 
 1. Clone the repository and enter it.
 2. Select the pinned Node version from `.node-version`. With `nvm`:

@@ -1089,6 +1089,11 @@ last read` without a click, while a completion in another session left the
 
 ### Fixed
 
+- Stabilize the native OpenCode validation-resume smoke test by holding the
+  implementation turn's final model response until after inspecting the
+  interrupted state and waiting for the persisted retry backoff. This prevents
+  the same turn's native success event from starting a retry race before the
+  test reads the presentation and attempt evidence.
 - Preserve the selected host in installer and doctor recovery commands
   (`--host opencode|claude-code|codex`), including dry-run transaction recovery,
   and state that following install recovery commands performs a real
@@ -2308,6 +2313,12 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Record the current fresh-clone onboarding acceptance evidence for Wave 1's
+  synthetic PR merge commit (`87498aed`, tree-identical to accepted head
+  `7c69b193` and squash commit `e3f8834f`) on Linux x64 (3:46) and macOS arm64
+  (8:32) with Node 22.22.2, npm 10.9.7, an empty npm cache, CI job references,
+  and the environment-bound scope; keep the earlier measurement marked as
+  historical.
 - **Breaking installer contract:** require an explicit `--install-scope repo|global`
   for `flowguard install` and `flowguard uninstall`; missing or implicit scope
   fails before any file, lock, dependency, or host change. Reinstalls preserve
