@@ -2258,6 +2258,9 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Bump `fast-check` to 5.0.1 and update the fuzz and property tests for the
+  package's namespace-only API and async `assert` contract by awaiting every
+  property assertion. No runtime, policy or threshold change.
 - Update `github/codeql-action` init and analyze to 4.39.7 together, keeping
   both steps on the same SHA-pinned version. No runtime, policy or threshold
   change.
