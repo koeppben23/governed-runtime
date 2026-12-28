@@ -2258,7 +2258,7 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
-- Updated native OpenCode API packages and type baselines to 2.6.6; installed Desktop/CLI support is not certified by this update.
+- Updated native OpenCode API packages and type baselines to 2.6.6; installed Desktop/CLI support is not certified by this update. Align the native install smoke assertion with the structured `GuiEntrypoint` contract while keeping the 2.2.5 CLI smoke pin and installed acceptance NOT_VERIFIED.
 - Bump `fast-check` to 5.0.1 and update the fuzz and property tests for the
   package's namespace-only API and async `assert` contract by awaiting every
   property assertion. No runtime, policy or threshold change.
