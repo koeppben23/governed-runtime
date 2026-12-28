@@ -2301,10 +2301,12 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
-- Record the current fresh-clone onboarding acceptance evidence for Wave 1
-  (`7c69b193`) on Linux x64 (3:46) and macOS arm64 (8:32) with Node 22.22.2,
-  npm 10.9.7, an empty npm cache, CI job references, and the environment-bound
-  scope; keep the earlier measurement marked as historical.
+- Record the current fresh-clone onboarding acceptance evidence for Wave 1's
+  synthetic PR merge commit (`87498aed`, tree-identical to accepted head
+  `7c69b193` and squash commit `e3f8834f`) on Linux x64 (3:46) and macOS arm64
+  (8:32) with Node 22.22.2, npm 10.9.7, an empty npm cache, CI job references,
+  and the environment-bound scope; keep the earlier measurement marked as
+  historical.
 - **Breaking installer contract:** require an explicit `--install-scope repo|global`
   for `flowguard install` and `flowguard uninstall`; missing or implicit scope
   fails before any file, lock, dependency, or host change. Reinstalls preserve
