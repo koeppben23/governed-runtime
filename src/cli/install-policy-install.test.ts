@@ -10,7 +10,8 @@ import * as path from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
 import { DEFAULT_CONFIG } from '../config/flowguard-config.js';
 import { writeGlobalConfig, writeRepoConfig } from '../adapters/persistence-config.js';
-import { install } from './install.js';
+import { install, resolveTarget } from './install.js';
+import { TransactionPhase } from './install-transaction-journal.js';
 import { withTestEnv } from '../integration/test-helpers.js';
 import {
   tmpDir,
@@ -57,6 +58,29 @@ vi.mock('node:child_process', async (importOriginal) => {
 });
 
 setupCliTestEnvironment();
+
+async function writePendingJournal(configDir: string) {
+  const transactionId = 'recovery-test';
+  const transaction = {
+    transactionId,
+    phase: TransactionPhase.StagingActive,
+    configTargetDir: configDir,
+    liveModulesPath: path.join(configDir, 'node_modules'),
+    stagingRoot: path.join(configDir, `node_modules.install.${transactionId}`),
+    stagingModules: path.join(configDir, `node_modules.install.${transactionId}`, 'node_modules'),
+    savedPath: null,
+    failedPath: null,
+    hadOriginal: false,
+    liveWasIsolated: false,
+    journalPath: path.join(configDir, `.flowguard-dependency-transaction.${transactionId}.json`),
+    vendorTarballPath: path.join(configDir, 'flowguard-core.tgz'),
+    startedAt: new Date().toISOString(),
+  };
+  await fs.mkdir(transaction.stagingRoot, { recursive: true });
+  await fs.writeFile(path.join(transaction.stagingRoot, 'staged'), 'pending', 'utf-8');
+  await fs.writeFile(transaction.journalPath, JSON.stringify(transaction), 'utf-8');
+  return transaction;
+}
 
 describe('cli/install policy protection', () => {
   describe('HAPPY', () => {
@@ -301,6 +325,131 @@ describe('cli/install policy protection', () => {
       const { readConfig } = await import('../adapters/persistence-config.js');
       const globalConfig = await readConfig();
       expect(globalConfig.policy.defaultMode).toBe('regulated');
+    });
+
+    it.each(['claude-code', 'codex'] as const)(
+      'preserves %s global policy on a fresh repo scope switch',
+      async (platform) => {
+        const tarball = await createMockTarball();
+        const env =
+          platform === 'claude-code'
+            ? { CLAUDE_CONFIG_DIR: path.join(tmpDir, 'claude-global') }
+            : { HOME: tmpDir, USERPROFILE: tmpDir };
+        const restore = withTestEnv(env);
+        try {
+          const globalTarget = resolveTarget('global', platform);
+          await fs.mkdir(globalTarget, { recursive: true });
+          await fs.writeFile(
+            path.join(globalTarget, 'flowguard.json'),
+            JSON.stringify({
+              schemaVersion: 'v1',
+              policy: {
+                defaultMode: 'regulated',
+                minimumActorAssuranceForApproval: 'claim_validated',
+              },
+            }),
+            'utf-8',
+          );
+          const result = await install(
+            repoArgs({
+              coreTarball: tarball,
+              installPlatform: platform,
+              policyMode: 'team',
+              policyModeExplicit: false,
+            }),
+          );
+          expect(result.errors).toEqual([]);
+          const repoConfig = JSON.parse(
+            await fs.readFile(
+              path.join(resolveTarget('repo', platform), 'flowguard.json'),
+              'utf-8',
+            ),
+          ) as { policy: { defaultMode?: string; minimumActorAssuranceForApproval?: string } };
+          expect(repoConfig.policy.defaultMode).toBe('regulated');
+          expect(repoConfig.policy.minimumActorAssuranceForApproval).toBe('claim_validated');
+        } finally {
+          restore();
+        }
+      },
+    );
+
+    it.each(['claude-code', 'codex'] as const)(
+      'preserves %s repo policy on a fresh global scope switch',
+      async (platform) => {
+        const tarball = await createMockTarball();
+        const env =
+          platform === 'claude-code'
+            ? { CLAUDE_CONFIG_DIR: path.join(tmpDir, 'claude-global') }
+            : { HOME: tmpDir, USERPROFILE: tmpDir };
+        const restore = withTestEnv(env);
+        try {
+          const repoTarget = resolveTarget('repo', platform);
+          await fs.mkdir(repoTarget, { recursive: true });
+          await fs.writeFile(
+            path.join(repoTarget, 'flowguard.json'),
+            JSON.stringify({
+              schemaVersion: 'v1',
+              policy: { defaultMode: 'regulated' },
+            }),
+            'utf-8',
+          );
+          const result = await install(
+            globalArgs({
+              coreTarball: tarball,
+              installPlatform: platform,
+              policyMode: 'team',
+              policyModeExplicit: false,
+            }),
+          );
+          expect(result.errors).toEqual([]);
+          const globalConfig = JSON.parse(
+            await fs.readFile(
+              path.join(resolveTarget('global', platform), 'flowguard.json'),
+              'utf-8',
+            ),
+          ) as { policy: { defaultMode?: string } };
+          expect(globalConfig.policy.defaultMode).toBe('regulated');
+        } finally {
+          restore();
+        }
+      },
+    );
+
+    it('recovers a valid pending transaction with existing config before a forced reinstall', async () => {
+      const tarball = await createMockTarball();
+      await install(repoArgs({ coreTarball: tarball, policyMode: 'regulated' }));
+      const configDir = path.join(await fs.realpath(tmpDir), '.opencode');
+      const pending = await writePendingJournal(configDir);
+      const result = await install(
+        repoArgs({
+          coreTarball: tarball,
+          policyMode: 'team',
+          policyModeExplicit: false,
+          force: true,
+        }),
+      );
+      expect(result.errors).toEqual([]);
+      expect(existsSync(pending.journalPath)).toBe(false);
+      expect(existsSync(pending.stagingRoot)).toBe(false);
+      const { readConfig } = await import('../adapters/persistence-config.js');
+      expect((await readConfig(tmpDir)).policy.defaultMode).toBe('regulated');
+    });
+
+    it('recovers a valid pending transaction before reporting ALREADY_INSTALLED', async () => {
+      const tarball = await createMockTarball();
+      await install(repoArgs({ coreTarball: tarball, policyMode: 'regulated' }));
+      const configDir = path.join(await fs.realpath(tmpDir), '.opencode');
+      const pending = await writePendingJournal(configDir);
+      const result = await install(
+        repoArgs({
+          coreTarball: tarball,
+          policyMode: 'team',
+          policyModeExplicit: false,
+        }),
+      );
+      expect(result.errorDetails?.some((e) => e.code === 'ALREADY_INSTALLED')).toBe(true);
+      expect(existsSync(pending.journalPath)).toBe(false);
+      expect(existsSync(pending.stagingRoot)).toBe(false);
     });
   });
 });

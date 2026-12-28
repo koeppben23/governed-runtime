@@ -272,7 +272,9 @@ against the configured central minimum, including the default mode selection.
 Fresh repository installs without `--policy-mode` inherit the effective
 persisted policy (including a global fallback and its policy overrides) rather
 than silently replacing it with the built-in default; scope changes use the same
-policy-planning authority. Duplicate or conflicting `--install-scope`,
+policy-planning authority. The host-wide scope-change contract applies to
+OpenCode and to the same-host Claude Code and Codex repo/global target config
+pair. Duplicate or conflicting `--install-scope`,
 `--host`/`--platform`, and `--policy-mode` flags are rejected before any
 change.
 

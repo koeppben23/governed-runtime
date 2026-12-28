@@ -124,11 +124,20 @@ export async function previewInstall(args: CliArgs): Promise<CliResult> {
     const plan = await planInstall(ctx);
     if (plan === null) return resultFromContext(ctx);
     if (plan.transactionRecoveryRequired) {
+      const force = existsSync(plan.cfgPath) ? ' --force' : '';
       return failure(
         ctx,
         'TRANSACTION_RECOVERY_REQUIRED',
         'A pending dependency transaction requires recovery before installation. ' +
-          `Run flowguard install --install-scope ${args.installScope} without --dry-run to recover it, then preview again.`,
+          `Run flowguard install --install-scope ${args.installScope} --core-tarball <path>${force} ` +
+          'without --dry-run to recover it, then preview again.',
+      );
+    }
+    if (plan.kind === 'already-installed') {
+      return failure(
+        ctx,
+        'ALREADY_INSTALLED',
+        'FlowGuard is already installed. Use --force to reinstall. (preview with --dry-run)',
       );
     }
     if (plan.policyPlan.changed) {

@@ -12,6 +12,7 @@ import * as path from 'node:path';
 import { install } from './install-command.js';
 import { writeRepoConfig } from '../adapters/persistence-config.js';
 import { DEFAULT_CONFIG } from '../config/flowguard-config.js';
+import { TransactionPhase } from './install-transaction-journal.js';
 import {
   createMockTarball,
   repoArgs,
@@ -46,6 +47,29 @@ async function treeFingerprint(root: string): Promise<string[]> {
   }
   await visit(root);
   return entries;
+}
+
+async function writePendingJournal(configDir: string) {
+  const transactionId = 'recovery-test';
+  const transaction = {
+    transactionId,
+    phase: TransactionPhase.StagingActive,
+    configTargetDir: configDir,
+    liveModulesPath: path.join(configDir, 'node_modules'),
+    stagingRoot: path.join(configDir, `node_modules.install.${transactionId}`),
+    stagingModules: path.join(configDir, `node_modules.install.${transactionId}`, 'node_modules'),
+    savedPath: null,
+    failedPath: null,
+    hadOriginal: false,
+    liveWasIsolated: false,
+    journalPath: path.join(configDir, `.flowguard-dependency-transaction.${transactionId}.json`),
+    vendorTarballPath: path.join(configDir, 'flowguard-core.tgz'),
+    startedAt: new Date().toISOString(),
+  };
+  await mkdir(transaction.stagingRoot, { recursive: true });
+  await writeFile(path.join(transaction.stagingRoot, 'staged'), 'pending', 'utf-8');
+  await writeFile(transaction.journalPath, JSON.stringify(transaction), 'utf-8');
+  return transaction;
 }
 
 describe('install --dry-run', () => {
@@ -204,6 +228,29 @@ describe('install --dry-run', () => {
     expect(result.errorDetails?.some((e) => e.code === 'MANAGED_ARTIFACT_CONFLICT')).toBe(true);
     expect(result.ops).toEqual([]);
     expect(existsSync(path.join(tmpDir, '.claude', 'flowguard.json'))).toBe(false);
+    expect(await treeFingerprint(tmpDir)).toEqual(before);
+  });
+
+  it('reports recovery before ALREADY_INSTALLED with a complete command for existing config', async () => {
+    const tarball = await createMockTarball();
+    await writeRepoConfig(tmpDir, {
+      ...DEFAULT_CONFIG,
+      policy: { ...DEFAULT_CONFIG.policy, defaultMode: 'regulated' as const },
+    });
+    const configDir = path.join(process.cwd(), '.opencode');
+    const pending = await writePendingJournal(configDir);
+    const before = await treeFingerprint(tmpDir);
+    const result = await install(repoArgs({ coreTarball: tarball, dryRun: true }));
+    expect(
+      result.errorDetails?.some((detail) => detail.code === 'TRANSACTION_RECOVERY_REQUIRED'),
+    ).toBe(true);
+    const message = result.errors.join('\n');
+    expect(message).toContain('--install-scope repo');
+    expect(message).toContain('--core-tarball <path>');
+    expect(message).toContain('--force');
+    expect(result.ops).toEqual([]);
+    expect(existsSync(pending.journalPath)).toBe(true);
+    expect(existsSync(pending.stagingRoot)).toBe(true);
     expect(await treeFingerprint(tmpDir)).toEqual(before);
   });
 });

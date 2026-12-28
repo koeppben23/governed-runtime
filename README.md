@@ -392,8 +392,9 @@ executable script authority.
 The required `ci-gate` check aggregates the merge-blocking jobs: `unit` (unit,
 scripts, and assertion-conformance tests), `scripts-windows`, `critical-windows`,
 `coverage`, `integration-perf`, `provider-conformance`, `regulated-e2e`,
-`doc-drift`, `runtime-compat`, and `onboarding-smoke`. Branch protection additionally requires `typecheck`, `lint`,
-`format`, `architecture`, `build`, `build-clean`, `actionlint`, `secrets-scan`,
+`doc-drift`, `runtime-compat`, `onboarding-smoke`, and `smoke`. Branch
+protection additionally requires `typecheck`, `lint`, `format`, `architecture`,
+`build`, `build-clean`, `actionlint`, `secrets-scan`,
 `security-policy`, `independent-review-e2e`, the cross-platform `install-verify`
 jobs, `Validate Commit Messages`
 (`.github/workflows/conventional-commits.yml`), and `audit` and `codeql-sast`

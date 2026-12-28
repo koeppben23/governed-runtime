@@ -111,6 +111,7 @@ jobs:
         doc-drift,
         runtime-compat,
         onboarding-smoke,
+        smoke,
       ]
     if: always()
     timeout-minutes: 1
@@ -127,7 +128,8 @@ jobs:
           echo "doc-drift: ${{ needs.doc-drift.result }}"
           echo "runtime-compat: ${{ needs.runtime-compat.result }}"
           echo "onboarding-smoke: ${{ needs.onboarding-smoke.result }}"
-          if [ "${{ needs.unit.result }}" != "success" ] || [ "${{ needs.scripts-windows.result }}" != "success" ] || [ "${{ needs.critical-windows.result }}" != "success" ] || [ "${{ needs.coverage.result }}" != "success" ] || [ "${{ needs.integration_perf.result }}" != "success" ] || [ "${{ needs.provider-conformance.result }}" != "success" ] || [ "${{ needs.regulated_e2e.result }}" != "success" ] || [ "${{ needs.doc-drift.result }}" != "success" ] || [ "${{ needs.runtime-compat.result }}" != "success" ] || [ "${{ needs.onboarding-smoke.result }}" != "success" ]; then
+          echo "smoke: ${{ needs.smoke.result }}"
+          if [ "${{ needs.unit.result }}" != "success" ] || [ "${{ needs.scripts-windows.result }}" != "success" ] || [ "${{ needs.critical-windows.result }}" != "success" ] || [ "${{ needs.coverage.result }}" != "success" ] || [ "${{ needs.integration_perf.result }}" != "success" ] || [ "${{ needs.provider-conformance.result }}" != "success" ] || [ "${{ needs.regulated_e2e.result }}" != "success" ] || [ "${{ needs.doc-drift.result }}" != "success" ] || [ "${{ needs.runtime-compat.result }}" != "success" ] || [ "${{ needs.onboarding-smoke.result }}" != "success" ] || [ "${{ needs.smoke.result }}" != "success" ]; then
             echo "Blocked: a required test or documentation job did not succeed"
             exit 1
           fi
@@ -711,9 +713,17 @@ jobs:
       issues: write
 
   onboarding-smoke:
-    name: onboarding-smoke
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    name: onboarding-smoke (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            os: ubuntu-latest
+          - name: macos-arm64
+            os: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
@@ -724,6 +734,12 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # actions/setup-node v7.2.0
         with:
           node-version-file: .node-version
+
+      - name: Verify macOS runner architecture
+        if: matrix.name == 'macos-arm64'
+        run: |
+          test "$(uname -s)" = "Darwin"
+          test "$(uname -m)" = "arm64"
 
       - name: Create local origin for fresh-clone onboarding smoke
         run: |

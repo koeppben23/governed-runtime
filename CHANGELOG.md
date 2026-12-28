@@ -1079,6 +1079,15 @@ last read` without a click, while a completion in another session left the
 
 ### Fixed
 
+- Address the forensic Gate-1 re-review: make the native `smoke` matrix
+  (including `opencode-validation-resume`) a required `ci-gate` dependency and
+  fix the activation-wait retry for the pinned host's client-mapped 503; run
+  fresh-clone onboarding smoke on both Linux x64 and macOS arm64 (explicit
+  architecture assertion); extend fresh scope-change policy inheritance to the
+  Claude Code and Codex host config pairs; inspect pending dependency recovery
+  before `ALREADY_INSTALLED` and include complete `--install-scope`,
+  `--core-tarball`, and `--force` recovery guidance with valid-journal
+  regression tests.
 - Address Gate-1 safety review findings: authorize and plan policy/config before
   lock acquisition and all installation mutations; apply one policy-planning
   authority to fresh installs, reinstalls, and scope changes including inherited

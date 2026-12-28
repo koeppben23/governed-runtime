@@ -143,8 +143,8 @@ Each test and check job maps to its npm script(s) for clear diagnosis:
 | **provider-conformance** | `npm run test:provider-conformance`                                                   | Provider runtime conformance on golden fixtures (vitest, jest, pytest, go); CI installs Java, Python, and Go               | No             |
 | **regulated-e2e**        | `npx vitest run --project integration` (three regulated suites)                       | Regulated completion gate, regulated recovery, and the audit/archive tamper matrix                                         | No             |
 | **smoke-package**        | `npm run pack:checksums`                                                              | Packs one checksum-bound release tarball from the built dist for every smoke group                                         | Yes            |
-| **smoke (group)**        | `npx vitest run --project smoke <group files>`                                        | Four measured groups share that tarball and run every existing smoke file; merge-blocking through the `smoke` aggregator   | Yes            |
-| **smoke**                | aggregator                                                                            | Confirms every smoke group succeeded; not a `ci-gate` dependency                                                           | No             |
+| **smoke (group)**        | `npx vitest run --project smoke <group files>`                                        | Four measured groups share that tarball and run every existing smoke file; merge-blocking through `smoke` and `ci-gate`    | Yes            |
+| **smoke**                | aggregator                                                                            | Confirms every native smoke group succeeded; merge-blocking through `ci-gate`                                              | No             |
 | **runtime-compat**       | packed `smoke-package` artifact install on 22.19.0, 22, 24.0.0, 24                    | Node/npm engine contract and public import/CLI verification; merge-blocking through `ci-gate`                              | Yes            |
 | **onboarding-smoke**     | `npm run onboarding:smoke -- --repo ... --ref develop --expected-sha ...`             | Full fresh-clone npm ci/check/test path with isolated cache; merge-blocking through `ci-gate`                              | No             |
 | **install-verify**       | `npm run test:install-verify`                                                         | Tarball pack/install/doctor verification                                                                                   | Yes            |
@@ -165,12 +165,13 @@ The `smoke` gate packs one checksum-bound release tarball from the built dist
 and distributes it to four measured smoke groups. The groups run on separate
 runners, verify the artifact digest, and keep every existing smoke file, genuine
 installation, isolated workspace and native host scenario; the `smoke`
-aggregator passes only when every group succeeds. The split trades additional
-runner minutes for a shorter critical path, and is not part of `ci-gate`.
+aggregator passes only when every group succeeds and is a required `ci-gate`
+dependency. The split trades additional runner minutes for a shorter critical
+path while keeping native host failures merge-blocking.
 The required `runtime-compat` matrix verifies the packed `smoke-package`
 artifact on Node 22.19.0, 22, 24.0.0 and 24, and the required `onboarding-smoke`
-job measures the documented fresh-clone path with an empty npm cache; both are
-transitively merge-blocking through `ci-gate`. The
+matrix measures the documented fresh-clone path with an empty npm cache on Linux
+x64 and macOS arm64; all are transitively merge-blocking through `ci-gate`. The
 `install-verify` job runs cross-platform (Linux, macOS, Windows).
 The dedicated `opencode-parity.yml` acceptance workflow runs the two existing
 INACTIVE suites on Linux, macOS and Windows. It is manually dispatchable, nightly, or triggered by the

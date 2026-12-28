@@ -25,6 +25,7 @@ const workflow = parse(
           os?: string[];
           include?: Array<{
             name?: string;
+            os?: string;
             files?: string;
             suite?: string;
             file?: string;
@@ -78,6 +79,7 @@ const dependencies = [
   'doc-drift',
   'runtime-compat',
   'onboarding-smoke',
+  'smoke',
 ];
 
 function executeGate(overrides: Record<string, string> = {}) {
@@ -389,7 +391,7 @@ describe('required ci-gate documentation enforcement', () => {
     const aggregator = smoke.steps.flatMap((step) => (step.run ? [step.run] : [])).join('\n');
     expect(aggregator).toContain('needs.smoke-suite.result');
     expect(aggregator).toContain('exit 1');
-    expect(dependencies).not.toContain('smoke');
+    expect(dependencies).toContain('smoke');
     expect(requiredJob('ci-runtime-report').needs).toEqual(
       expect.arrayContaining(['smoke-package', 'smoke-suite', 'smoke']),
     );
@@ -407,11 +409,19 @@ describe('required ci-gate documentation enforcement', () => {
     expect(nodeCompat).toContain("node: '24.0.0'");
     expect(nodeCompat).not.toContain('>/dev/null 2>&1');
     const onboarding = requiredJob('onboarding-smoke');
+    expect(onboarding.strategy?.matrix.include).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'linux-x64', os: 'ubuntu-latest' }),
+        expect.objectContaining({ name: 'macos-arm64', os: 'macos-15' }),
+      ]),
+    );
     expect(onboarding.steps.some((step) => step.run?.includes('npm run onboarding:smoke'))).toBe(
       true,
     );
+    expect(onboarding.steps.some((step) => step.run?.includes('uname -m'))).toBe(true);
     expect(dependencies).toContain('runtime-compat');
     expect(dependencies).toContain('onboarding-smoke');
+    expect(dependencies).toContain('smoke');
     const doc = readFileSync(
       fileURLToPath(new URL('../docs/testing-strategy.md', import.meta.url)),
       'utf8',

@@ -22,7 +22,7 @@ import {
   type FlowGuardConfig,
 } from '../config/flowguard-config.js';
 import { CliInstallError } from './errors.js';
-import { InstallError } from './install-helpers.js';
+import { InstallError, resolveTarget } from './install-helpers.js';
 import { claudeCodePluginFilePaths } from './claude-code-plugin-install.js';
 import { codexPluginFilePaths } from './codex-plugin-install.js';
 import { parseExistingFlowGuardConfig } from './install-json.js';
@@ -38,13 +38,23 @@ import { inspectTransactionRecovery } from './install-transaction-rollback.js';
 import { MANDATES_FILENAME } from './templates.js';
 import type { InstallContext } from './install-types.js';
 
-export interface InstallPlan {
+export interface InstallApplyPlan {
+  readonly kind: 'apply';
   readonly tarball: ValidatedTarball;
   readonly policyPlan: InstallPolicyPlan;
   readonly transactionRecoveryRequired: boolean;
   readonly configTargetDir: string;
   readonly cfgPath: string;
 }
+
+export interface InstallAlreadyInstalledPlan {
+  readonly kind: 'already-installed';
+  readonly transactionRecoveryRequired: boolean;
+  readonly configTargetDir: string;
+  readonly cfgPath: string;
+}
+
+export type InstallPlan = InstallApplyPlan | InstallAlreadyInstalledPlan;
 
 async function assertOwnershipManifest(ctx: InstallContext): Promise<boolean> {
   if (!existsSync(ownershipManifestPath(ctx.target))) return false;
@@ -94,14 +104,7 @@ function assertNoPartialNonOpencodeInstall(
   );
 }
 
-async function readTargetConfig(
-  ctx: InstallContext,
-  cfgPath: string,
-): Promise<FlowGuardConfig | null> {
-  if (!existsSync(cfgPath)) return null;
-  if (ctx.installPlatform === 'opencode') {
-    return readConfig(ctx.args.installScope === 'repo' ? resolve('.') : undefined);
-  }
+async function readNonOpencodeConfigFile(cfgPath: string): Promise<FlowGuardConfig> {
   const raw = await readFile(cfgPath, 'utf-8');
   const existingRaw = parseExistingFlowGuardConfig(raw, cfgPath);
   const parsed = FlowGuardConfigSchema.safeParse(existingRaw);
@@ -114,23 +117,39 @@ async function readTargetConfig(
   return parsed.data;
 }
 
+async function readTargetConfig(
+  ctx: InstallContext,
+  cfgPath: string,
+): Promise<FlowGuardConfig | null> {
+  if (!existsSync(cfgPath)) return null;
+  if (ctx.installPlatform === 'opencode') {
+    return readConfig(ctx.args.installScope === 'repo' ? resolve('.') : undefined);
+  }
+  return readNonOpencodeConfigFile(cfgPath);
+}
+
 async function readPreviousEffectiveConfig(
   ctx: InstallContext,
   existingTargetConfig: FlowGuardConfig | null,
 ): Promise<FlowGuardConfig | null> {
   if (existingTargetConfig !== null) return existingTargetConfig;
-  // Fresh installs and scope switches can shadow or replace the currently
-  // effective persisted policy: repo scope can inherit a global fallback, and
-  // global scope can be created while the current repository has a policy.
-  // No persisted config means no prior policy authority to downgrade (central
-  // minimum is still enforced separately).
-  if (ctx.installPlatform !== 'opencode') return null;
-  if (ctx.args.installScope === 'repo' && existsSync(globalConfigPath())) {
-    return readConfig(resolve('.'));
+  // Host-wide scope-change contract: a fresh install inherits the other
+  // scope's persisted policy for the same host (OpenCode repo/logical global
+  // fallback, and the same Claude Code/Codex target config pair). No persisted
+  // config means no prior policy authority to downgrade; the central minimum is
+  // still enforced separately.
+  if (ctx.installPlatform === 'opencode') {
+    if (ctx.args.installScope === 'repo' && existsSync(globalConfigPath())) {
+      return readConfig(resolve('.'));
+    }
+    if (ctx.args.installScope === 'global' && existsSync(repoConfigPath(resolve('.')))) {
+      return readConfig(resolve('.'));
+    }
+    return null;
   }
-  if (ctx.args.installScope === 'global' && existsSync(repoConfigPath(resolve('.')))) {
-    return readConfig(resolve('.'));
-  }
+  const otherScope = ctx.args.installScope === 'repo' ? 'global' : 'repo';
+  const otherCfgPath = join(resolveTarget(otherScope, ctx.installPlatform), 'flowguard.json');
+  if (existsSync(otherCfgPath)) return readNonOpencodeConfigFile(otherCfgPath);
   return null;
 }
 
@@ -163,11 +182,16 @@ export async function planInstall(ctx: InstallContext): Promise<InstallPlan | nu
 
   const configTargetDir = resolveConfigTargetDir(ctx);
   const cfgPath = join(configTargetDir, 'flowguard.json');
+  // Recovery inspection precedes ALREADY_INSTALLED so an interrupted
+  // transaction is surfaced instead of being hidden by an existing config.
+  const recovery = await inspectTransactionRecovery(configTargetDir);
   if (existsSync(cfgPath) && !ctx.args.force) {
-    throw new InstallError(
-      'ALREADY_INSTALLED',
-      'FlowGuard is already installed. Use --force to reinstall.',
-    );
+    return {
+      kind: 'already-installed',
+      transactionRecoveryRequired: recovery.required,
+      configTargetDir,
+      cfgPath,
+    };
   }
   assertNoPartialNonOpencodeInstall(ctx, matchingOwnershipManifest);
   await assertManagedMandatesOwnership(join(ctx.target, MANDATES_FILENAME));
@@ -179,11 +203,11 @@ export async function planInstall(ctx: InstallContext): Promise<InstallPlan | nu
     previousEffectiveConfig,
   });
 
-  const recovery = await inspectTransactionRecovery(configTargetDir);
   const tarball = await validateTarball(ctx);
   if (!tarball) return null;
 
   return {
+    kind: 'apply',
     tarball,
     policyPlan,
     transactionRecoveryRequired: recovery.required,

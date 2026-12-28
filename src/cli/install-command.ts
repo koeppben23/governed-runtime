@@ -204,6 +204,18 @@ function resultFromContext(ctx: InstallContext): CliResult {
   };
 }
 
+function alreadyInstalledResult(ctx: InstallContext): CliResult {
+  const message = 'FlowGuard is already installed. Use --force to reinstall.';
+  return {
+    target: ctx.target,
+    ops: [],
+    errors: [message],
+    errorDetails: [{ code: 'ALREADY_INSTALLED', message }],
+    warnings: [],
+    notices: [],
+  };
+}
+
 function scopeRequiredResult(args: CliArgs): CliResult {
   const message =
     `--install-scope is required for ${args.action}: ` +
@@ -294,6 +306,7 @@ async function doInstall(args: CliArgs): Promise<CliResult> {
     const plan = await planInstall(ctx);
     if (plan === null) return resultFromContext(ctx);
     if (plan.transactionRecoveryRequired) await recoverOrAbort(plan.configTargetDir);
+    if (plan.kind === 'already-installed') return alreadyInstalledResult(ctx);
 
     await runWritabilityPreflight(ctx, plan.configTargetDir);
     snapshot = await buildRollbackSnapshot(ctx, plan.tarball.name);

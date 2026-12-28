@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
+  ClientError,
   OpenCode,
   isServiceUnavailableError,
   type SessionInfo,
@@ -24,14 +25,31 @@ const LOCATION_ACTIVATING = 'Location plugins did not finish activating';
  * Wait for location plugin activation through an ordinary registry read.
  *
  * The pinned host bounds how long one request waits for location plugins. When
- * loading outlasts that wait it answers with `ServiceUnavailableError` and the
- * message above; activation then continues and a later read succeeds. A failed
- * activation is NOT reported this way: the plugin surfaces with state `failed`,
- * which callers assert through `plugin.list`. Only that exact transient answer is
- * retried, within one overall deadline; every other error is rethrown unchanged.
+ * loading outlasts that wait it answers with HTTP 503 `ServiceUnavailableError`
+ * and the message above; activation then continues and a later read succeeds.
+ * A failed activation is NOT reported this way: the plugin surfaces with state
+ * `failed`, which callers assert through `plugin.list`.
+ *
+ * `@opencode/client` 2.6.7's generated `agent.list` descriptor does not declare
+ * 503, so against the pinned 2.2.5 host the generated client maps that same
+ * response to `ClientError(UnexpectedStatus, status 503)` without exposing the
+ * message. Both representations of that exact transient activation answer are
+ * retried within one overall deadline; every other error is rethrown unchanged.
  *
  * @returns how many times the host deferred the read (diagnostic only).
  */
+function isTransientLocationActivationError(error: unknown): boolean {
+  if (isServiceUnavailableError(error) && error.message === LOCATION_ACTIVATING) return true;
+  if (!(error instanceof ClientError) || error.reason !== 'UnexpectedStatus') return false;
+  const cause = error.cause;
+  return (
+    typeof cause === 'object' &&
+    cause !== null &&
+    'status' in cause &&
+    (cause as { readonly status?: unknown }).status === 503
+  );
+}
+
 export async function awaitLocationActivation(
   client: Pick<ReturnType<typeof OpenCode.make>, 'agent'>,
   location: { directory: string },
@@ -44,12 +62,7 @@ export async function awaitLocationActivation(
       await client.agent.list({ location }, { signal });
       return deferrals;
     } catch (error) {
-      if (
-        signal.aborted ||
-        !isServiceUnavailableError(error) ||
-        error.message !== LOCATION_ACTIVATING
-      )
-        throw error;
+      if (signal.aborted || !isTransientLocationActivationError(error)) throw error;
       await new Promise((resolve) => setTimeout(resolve, pauseMs));
     }
   }

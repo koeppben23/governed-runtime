@@ -40,7 +40,7 @@ const RECOVERY_MAP: Partial<Record<CliErrorCode, string | ((detail: CliError) =>
     'Inspect the integrity error above, re-download the release artifacts, and retry verification.',
   ALREADY_INSTALLED: 'Add --force to overwrite, or run uninstall first',
   TRANSACTION_RECOVERY_REQUIRED:
-    'Run flowguard install without --dry-run to recover the pending dependency transaction, then preview again',
+    'Run flowguard install --install-scope <repo|global> --core-tarball <path> [--force] without --dry-run to recover the pending dependency transaction, then preview again',
   MANAGED_ARTIFACT_CONFLICT: 'Move or rename the customer-owned conflicting file, then retry.',
   PARTIAL_INSTALL_CONFLICT:
     'Re-run with --force to repair the incomplete FlowGuard install, or run uninstall first.',
