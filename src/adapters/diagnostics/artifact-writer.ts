@@ -105,9 +105,7 @@ async function writeAuditArtifact(
 ): Promise<void> {
   if (session.audit.length === 0) return;
   const lines = session.audit.map((event) =>
-    JSON.stringify(
-      redactAuditEvent(event as unknown as Record<string, unknown>, target.redactionMode),
-    ),
+    JSON.stringify(redactAuditEvent(event, target.redactionMode)),
   );
   await writeArtifact(
     target.outputDir,
