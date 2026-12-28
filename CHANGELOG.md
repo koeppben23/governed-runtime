@@ -2258,6 +2258,8 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Bump `actions/upload-pages-artifact` to 5.0.1, keeping the workflow reference
+  SHA-pinned. No runtime, policy or threshold change.
 - Update `github/codeql-action` init and analyze to 4.39.7 together, keeping
   both steps on the same SHA-pinned version. No runtime, policy or threshold
   change.
