@@ -2258,6 +2258,14 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Bump the development dependency group: `@stryker-mutator/core`,
+  `@stryker-mutator/typescript-checker` and `@stryker-mutator/vitest-runner`
+  10.2.0, `conventional-changelog-conventionalcommits` 10.4.3, `eslint` 10.17.0,
+  `knip` 6.58.0, `prettier` 3.10.3 and `typescript-eslint` 8.77.0. Override the
+  transitive `vite` peer dependency to 8.3.7 to clear the critical
+  `GHSA-p4f5-76q4-ffq7` advisory, remove assertions made redundant by the
+  updated lint rules and reformat `src/integration/opencode-governance-dispatch-cache.ts`.
+  No runtime, policy or threshold change.
 - Updated native OpenCode API packages and type baselines to 2.5.1; installed Desktop/CLI support is not certified by this update.
 
 - Bump `actions/setup-node` to 7.2.0 across the workflows, keeping every
