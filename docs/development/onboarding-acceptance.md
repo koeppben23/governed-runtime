@@ -40,9 +40,41 @@ debugging build. The script does not modify this repository. CI runs it as the r
 
 ## Acceptance record
 
+### Current record — Wave 1 (`87498aed`)
+
+The required `onboarding-smoke` matrix in CI run
+[#4706](https://github.com/koeppben23/governed-runtime/actions/runs/52390356353)
+measured both platforms:
+
+- [Linux x64 job](https://github.com/koeppben23/governed-runtime/actions/runs/52390356353/job/162053040712)
+- [macOS arm64 job](https://github.com/koeppben23/governed-runtime/actions/runs/52390356353/job/162053040653)
+
+| Date       | Commit     | OS                          | Node / npm       | Clone | npm ci | check | test | Total | Result |
+| ---------- | ---------- | --------------------------- | ---------------- | ----- | ------ | ----- | ---- | ----- | ------ |
+| 2026-12-28 | `87498aed` | Linux x64 (`ubuntu-latest`) | 22.22.2 / 10.9.7 | 0:00  | 0:09   | 0:05  | 3:32 | 3:46  | PASS   |
+| 2026-12-28 | `87498aed` | macOS arm64 (`macos-15`)    | 22.22.2 / 10.9.7 | 0:01  | 0:19   | 0:07  | 8:05 | 8:32  | PASS   |
+
+Both onboarding runs measured the synthetic PR merge commit
+`87498aed116f63d38b0d635c5eabdef59538f65d`, which was also supplied as
+`--expected-sha`. The SHA check passed on both platforms. The measured merge
+commit, the accepted PR head
+`7c69b1935ec3e28a1d88330db57ba6c861efb451`, and the final squash commit
+`e3f8834fd1be2a30f9dee90d5889cf058d39bba8` have the identical Git tree
+`2f3c6f5ac9b771da467466c8d92e3befd976551e`.
+
+Both runs used Node `22.22.2` from `.node-version`, npm `10.9.7`, and an empty
+temporary npm cache. Each platform reported 9,306 unit tests passed (57 skipped)
+and 4,731 integration tests passed (14 skipped). Both totals are within the
+10-minute target.
+
+The CI fresh clone was served from a local bare origin, so the clone timings do
+not include a full network download from GitHub. These measurements are
+environment-bound CI evidence, not a guarantee for every machine or network.
+
+### Historical record — 2026-11-17 (`3767310`)
+
 > **Historical record only.** This measurement is bound to commit `3767310` and
-> predates the current `develop` head. A fresh-clone acceptance run on the
-> current commit is required to claim current onboarding readiness.
+> predates the current `develop` head.
 
 | Date       | Commit    | OS                          | Node / npm       | Clone | npm ci | check | test | Total | Result |
 | ---------- | --------- | --------------------------- | ---------------- | ----- | ------ | ----- | ---- | ----- | ------ |
@@ -60,10 +92,9 @@ environment, but this record is not current-head evidence for every machine or n
 
 This measured head includes the time-boxed audit-exception control. The
 subsequent commits add only this evidence record and the owner risk-acceptance
-documentation. A post-merge audit re-runs the smoke against the merged `develop`
-tree if that tree differs from the measured commit.
+documentation.
 
-### Observed flake
+#### Observed flake (historical)
 
 The first fresh-clone attempt failed in
 `src/integration/plugin-native-review-capture.test.ts` at
