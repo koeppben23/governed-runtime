@@ -1082,6 +1082,11 @@ last read` without a click, while a completion in another session left the
 
 ### Fixed
 
+- Stabilize the native OpenCode validation-resume smoke test by holding the
+  implementation turn's final model response until after inspecting the
+  interrupted state and waiting for the persisted retry backoff. This prevents
+  the same turn's native success event from starting a retry race before the
+  test reads the presentation and attempt evidence.
 - Preserve the selected host in installer and doctor recovery commands
   (`--host opencode|claude-code|codex`), including dry-run transaction recovery,
   and state that following install recovery commands performs a real
