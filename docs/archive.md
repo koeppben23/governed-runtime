@@ -190,6 +190,8 @@ scope, limits, and exit codes are documented in
 // Available after installation (see docs/installation.md)
 import { verifyArchive } from '@flowguard/core';
 
+const fingerprint = '<workspace-fingerprint>';
+const sessionId = '<session-id>';
 const result = await verifyArchive(fingerprint, sessionId);
 
 if (result.passed) {

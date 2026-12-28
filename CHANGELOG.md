@@ -38,6 +38,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Harden the public API contract: align `docs/profiles.md` with the exported
+  `FlowGuardProfile` contract, expose the documented policy resolution helpers
+  and `TEAM_CI_POLICY` from `@flowguard/core`, inventory all eight package export
+  paths in README and JSDoc, correct unsupported extension-point claims to the
+  public in-process API boundary, compile documented TypeScript examples
+  against the checksum-bound packed artifact, and make the
+  `public-api-examples` check a required `ci-gate` dependency.
 - Add a zero-side-effect `flowguard install --dry-run` preview that verifies
   inputs and reports planned operations without creating files, configuration,
   dependency trees, lock files, running npm, probing writability, or signaling

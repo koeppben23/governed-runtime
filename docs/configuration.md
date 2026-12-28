@@ -679,9 +679,10 @@ Applies only to new sessions. Existing sessions retain their snapshot value.
 > override map is **not** declared in `FlowGuardConfigSchema`
 > (`src/config/flowguard-config.ts`). Unknown keys are rejected fail-closed,
 > including nested policy, logging, profile, host, archive, and presentation
-> fields. Customize the active set via `profile.activeChecks` (global override)
-> or by registering a custom profile (see
-> `docs/profiles.md#custom-profiles`).
+> fields. Customize the active set via `profile.activeChecks` (global override).
+> `flowguard.json` does not load profile code or register profiles in the
+> installed host process; custom profiles are an in-process API extension point
+> (see [`docs/profiles.md#custom-profiles`](./profiles.md#custom-profiles)).
 
 ### presentation.glyphProfile
 

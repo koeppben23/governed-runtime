@@ -356,12 +356,16 @@ support terms are documented in
 
 ### Canonical Import Paths
 
-| Entry Point                         | Purpose                                                                |
-| ----------------------------------- | ---------------------------------------------------------------------- |
-| `@flowguard/core`                   | Core schemas, machine/policy APIs, audit/archive verification, logging |
-| `@flowguard/core/integration`       | Host integration surfaces, including OpenCode tool/plugin bindings     |
-| `@flowguard/core/integration/tools` | Individual tool definitions                                            |
-| `@flowguard/core/testing`           | Test utilities (`createTestContext`)                                   |
+| Entry Point                                  | Purpose                                                                 |
+| -------------------------------------------- | ----------------------------------------------------------------------- |
+| `@flowguard/core`                            | Core schemas, machine/policy APIs, audit/archive verification, logging  |
+| `@flowguard/core/integration`                | Host integration surfaces and named tool definitions                    |
+| `@flowguard/core/integration/tools`          | Individual tool definitions and shared integration helpers              |
+| `@flowguard/core/integration/plugin`         | Native OpenCode V2 plugin definition                                    |
+| `@flowguard/core/integration/governance-rpc` | Typed governance RPC contract schemas and `FlowGuardGovernance` methods |
+| `@flowguard/core/integration/tui-plugin`     | Optional OpenCode TUI workflow chooser plugin                           |
+| `@flowguard/core/testing`                    | Test utilities (`createTestContext`)                                    |
+| `@flowguard/core/tsa`                        | RFC 3161 timestamp authority providers                                  |
 
 > Some exports, such as `SessionState`, are runtime Zod schemas.
 > Use `z.infer<typeof SessionState>` for the corresponding TypeScript type
@@ -392,8 +396,9 @@ executable script authority.
 The required `ci-gate` check aggregates the merge-blocking jobs: `unit` (unit,
 scripts, and assertion-conformance tests), `scripts-windows`, `critical-windows`,
 `coverage`, `integration-perf`, `provider-conformance`, `regulated-e2e`,
-`doc-drift`, `runtime-compat`, `onboarding-smoke`, and `smoke`. Branch
-protection additionally requires `typecheck`, `lint`, `format`, `architecture`,
+`doc-drift`, `runtime-compat`, `onboarding-smoke`, `smoke`, and
+`public-api-examples`. Branch protection additionally requires `typecheck`,
+`lint`, `format`, `architecture`,
 `build`, `build-clean`, `actionlint`, `secrets-scan`,
 `security-policy`, `independent-review-e2e`, the cross-platform `install-verify`
 jobs, `Validate Commit Messages`

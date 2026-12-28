@@ -32,7 +32,7 @@ names exactly in the `Protect main and develop` ruleset.
 
 From `.github/workflows/ci.yml`:
 
-- `ci-gate` (aggregates `unit` + `scripts-windows` + `critical-windows` + `coverage` + `integration-perf` + `provider-conformance` + `regulated-e2e` + `doc-drift` + `runtime-compat` + `onboarding-smoke` + `smoke`)
+- `ci-gate` (aggregates `unit` + `scripts-windows` + `critical-windows` + `coverage` + `integration-perf` + `provider-conformance` + `regulated-e2e` + `doc-drift` + `runtime-compat` + `onboarding-smoke` + `smoke` + `public-api-examples`)
 - `typecheck`
 - `lint`
 - `format`
@@ -74,8 +74,10 @@ do not themselves change the live GitHub ruleset.
 minimums and current majors; `onboarding-smoke` runs the documented fresh-clone
 `npm ci`/`npm run check`/`npm test` path with an isolated npm cache on Linux x64
 and macOS arm64 (macOS runner architecture asserted); `smoke` aggregates every
-native OpenCode smoke group, including `opencode-validation-resume`. All are
-transitively merge-blocking through the required `ci-gate` aggregator.
+native OpenCode smoke group, including `opencode-validation-resume`;
+`public-api-examples` compiles documented public TypeScript examples against the
+checksum-bound packed artifact and verifies the package export inventory. All
+are transitively merge-blocking through the required `ci-gate` aggregator.
 
 The `format` check is the merge-blocking Prettier gate for both protected
 branches. Mutation testing is deliberately NOT a PR gate: it runs on the
@@ -155,6 +157,7 @@ The following jobs run but are intentionally **not** required by the live rulese
 | `runtime-compat`       | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
 | `onboarding-smoke`     | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
 | `smoke`                | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
+| `public-api-examples`  | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
 | `sdk-baseline`         | Snapshot comparison against upstream SDK/host baselines; drift is informational and acted on via a separate update workflow (`scripts/check-opencode-host-drift.mjs`).                                                                                              |
 | `unused-dependencies`  | `knip --dependencies`; a false positive should not block a release. Review the diff manually.                                                                                                                                                                       |
 | `fuzz`                 | `fast-check` property tests with a fixed seed. Deep fuzzing runs on the nightly schedule (`fuzz-nightly.yml`); regressions block via the nightly cadence, not the PR.                                                                                               |

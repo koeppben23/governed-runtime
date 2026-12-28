@@ -16,14 +16,20 @@
  * | Entry Point | Purpose |
  * |-------------|---------|
  * | `@flowguard/core` | Core schemas, machine/policy APIs, audit/archive verification, logging |
- * | `@flowguard/core/integration` | Host integration surfaces, including OpenCode tool/plugin bindings |
- * | `@flowguard/core/integration/tools` | Individual tool definitions |
+ * | `@flowguard/core/integration` | Host integration surfaces and named tool definitions |
+ * | `@flowguard/core/integration/tools` | Individual tool definitions and shared integration helpers |
+ * | `@flowguard/core/integration/plugin` | Native OpenCode V2 plugin definition |
+ * | `@flowguard/core/integration/governance-rpc` | Typed governance RPC contract schemas and `FlowGuardGovernance` methods |
+ * | `@flowguard/core/integration/tui-plugin` | Optional OpenCode TUI workflow chooser plugin |
  * | `@flowguard/core/testing` | Test utilities (`createTestContext`) |
+ * | `@flowguard/core/tsa` | RFC 3161 timestamp authority providers |
  *
  * ## Quick Start
  *
  * ```ts
- * import { executeTicket, FlowGuardPolicy, REGULATED_POLICY } from '@flowguard/core';
+ * import { getPolicyPreset, type FlowGuardPolicy } from '@flowguard/core';
+ *
+ * const policy: FlowGuardPolicy = getPolicyPreset('regulated');
  * ```
  *
  * ## Policy Modes
@@ -48,9 +54,14 @@
  * are available via direct imports for tests and internal tooling.
  *
  * Consumer entry points:
- * - `@flowguard/core`                — this file (schemas, machine, policy, audit, archive, logging)
- * - `@flowguard/core/integration`    — Host integration surfaces, including OpenCode tool/plugin bindings
- * - `@flowguard/core/testing`         — Test utilities only
+ * - `@flowguard/core`                                — this file (schemas, machine, policy, audit, archive, logging)
+ * - `@flowguard/core/integration`                    — Host integration surfaces and named tool definitions
+ * - `@flowguard/core/integration/tools`               — Individual tool definitions and shared helpers
+ * - `@flowguard/core/integration/plugin`              — Native OpenCode V2 plugin definition
+ * - `@flowguard/core/integration/governance-rpc`      — Typed governance RPC contract
+ * - `@flowguard/core/integration/tui-plugin`          — Optional OpenCode TUI workflow chooser
+ * - `@flowguard/core/testing`                        — Test utilities only
+ * - `@flowguard/core/tsa`                            — RFC 3161 timestamp authority providers
  *
  * Several exports, such as `SessionState`, are runtime Zod schemas.
  * Use `z.infer<typeof SessionState>` for the corresponding TypeScript type.
@@ -132,12 +143,21 @@ export {
 export {
   type AuditPolicy,
   type FlowGuardPolicy,
+  type PolicyMode,
+  type PolicyResolution,
+  type HydratePolicyOptions,
   PolicyConfigurationError,
   SOLO_POLICY,
   TEAM_POLICY,
+  TEAM_CI_POLICY,
   REGULATED_POLICY,
   getPolicyPreset,
   policyModes,
+  createPolicySnapshot,
+  freezePolicySnapshot,
+  resolvePolicyFromSnapshot,
+  resolvePolicyForHydrate,
+  resolvePolicyWithContext,
 } from './config/policy.js';
 
 /** @internal */
@@ -149,7 +169,6 @@ export {
   defaultReasonRegistry,
   blocked,
 } from './config/reasons.js';
-export { createPolicySnapshot } from './config/policy.js';
 
 /** @public */
 export {
