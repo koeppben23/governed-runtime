@@ -2258,6 +2258,9 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Update `github/codeql-action` init and analyze to 4.39.7 together, keeping
+  both steps on the same SHA-pinned version. No runtime, policy or threshold
+  change.
 - Bump the development dependency group: `@stryker-mutator/core`,
   `@stryker-mutator/typescript-checker` and `@stryker-mutator/vitest-runner`
   10.2.0, `conventional-changelog-conventionalcommits` 10.4.3, `eslint` 10.17.0,
