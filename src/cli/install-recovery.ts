@@ -7,7 +7,13 @@
  * @version v1
  */
 
-import type { CliError, CliErrorCode, InstallErrorCode } from './install-types.js';
+import type {
+  CliError,
+  CliErrorCode,
+  InstallErrorCode,
+  InstallPlatform,
+  InstallScope,
+} from './install-types.js';
 import { CliInstallError } from './errors.js';
 
 export class InstallError extends Error {
@@ -20,8 +26,53 @@ export class InstallError extends Error {
   }
 }
 
-const RECOVERY_MAP: Partial<Record<CliErrorCode, string | ((detail: CliError) => string)>> = {
+export interface RecoveryTarget {
+  readonly host?: InstallPlatform;
+  readonly scope?: InstallScope;
+}
+
+type RecoveryFormatter = (detail: CliError, context?: RecoveryTarget) => string;
+
+const HOST_PLACEHOLDER = '<opencode|claude-code|codex>';
+const SCOPE_PLACEHOLDER = '<repo|global>';
+
+function recoveryHost(detail: CliError | undefined, context?: RecoveryTarget): string {
+  return detail?.recoveryContext?.host ?? context?.host ?? HOST_PLACEHOLDER;
+}
+
+function recoveryScope(detail: CliError | undefined, context?: RecoveryTarget): string {
+  return detail?.recoveryContext?.scope ?? context?.scope ?? SCOPE_PLACEHOLDER;
+}
+
+function installRecoveryCommand(host: string, scope: string, force: boolean): string {
+  const forceFlag = force ? ' --force' : '';
+  return `flowguard install --host ${host} --install-scope ${scope} --core-tarball <path>${forceFlag}`;
+}
+
+function fallbackRecoveryLines(detail: CliError | undefined, context?: RecoveryTarget): string[] {
+  const host = recoveryHost(detail, context);
+  const scope = recoveryScope(detail, context);
+  return [
+    `    flowguard doctor --host ${host} --install-scope ${scope} → diagnose remaining issues`,
+    `    ${installRecoveryCommand(host, scope, true)} → performs a real install/repair; repairs incomplete install`,
+    `    flowguard uninstall --host ${host} --install-scope ${scope} → remove FlowGuard completely`,
+  ];
+}
+
+export function formatFallbackRecoveryLines(context?: RecoveryTarget): string[] {
+  return fallbackRecoveryLines(undefined, context);
+}
+
+const RECOVERY_MAP: Partial<Record<CliErrorCode, string | RecoveryFormatter>> = {
   MISSING_CORE_TARBALL: 'Add --core-tarball <path> to your install command',
+  INSTALL_SCOPE_REQUIRED:
+    'Specify the target explicitly: --install-scope repo (project-local) or --install-scope global',
+  POLICY_DOWNGRADE_REQUIRES_AUTHORIZATION:
+    'If the downgrade is intentional, rerun with the same --policy-mode plus --allow-policy-downgrade',
+  POLICY_BELOW_CENTRAL_MINIMUM:
+    'Choose a policy mode at or above the centrally required minimum, or adjust the central policy authority',
+  POLICY_CONFIGURATION_INVALID:
+    'Fix or unset FLOWGUARD_POLICY_PATH and verify the central policy file before retrying',
   TARBALL_NOT_FOUND: 'Verify the tarball path exists and is readable',
   TARBALL_NAME_INVALID: 'Rename to flowguard-core-{version}.tgz or download the correct release',
   TARBALL_VERSION_MISMATCH:
@@ -31,6 +82,14 @@ const RECOVERY_MAP: Partial<Record<CliErrorCode, string | ((detail: CliError) =>
   TARBALL_INTEGRITY_FAILED:
     'Inspect the integrity error above, re-download the release artifacts, and retry verification.',
   ALREADY_INSTALLED: 'Add --force to overwrite, or run uninstall first',
+  TRANSACTION_RECOVERY_REQUIRED: (detail, context) => {
+    const host = recoveryHost(detail, context);
+    const scope = recoveryScope(detail, context);
+    return (
+      `Run ${installRecoveryCommand(host, scope, false)} [--force] without --dry-run ` +
+      'to perform a real recovery install, then preview again'
+    );
+  },
   MANAGED_ARTIFACT_CONFLICT: 'Move or rename the customer-owned conflicting file, then retry.',
   PARTIAL_INSTALL_CONFLICT:
     'Re-run with --force to repair the incomplete FlowGuard install, or run uninstall first.',
@@ -74,14 +133,14 @@ const RECOVERY_MAP: Partial<Record<CliErrorCode, string | ((detail: CliError) =>
     'Check the OpenCode host log and run flowguard doctor; no restart was attempted.',
 };
 
-export function formatRecoveryLines(errorDetails: CliError[]): string[] {
+export function formatRecoveryLines(errorDetails: CliError[], context?: RecoveryTarget): string[] {
   const lines: string[] = [];
   const seen = new Set<string>();
-  let hasUncoded = false;
+  let uncodedDetail: CliError | undefined;
 
   for (const detail of errorDetails) {
     if (!detail.code) {
-      hasUncoded = true;
+      uncodedDetail ??= detail;
       continue;
     }
     if (seen.has(detail.code)) continue;
@@ -89,18 +148,14 @@ export function formatRecoveryLines(errorDetails: CliError[]): string[] {
 
     const recovery = RECOVERY_MAP[detail.code];
     if (recovery) {
-      if (typeof recovery === 'function') lines.push(`    ${recovery(detail)}`);
+      if (typeof recovery === 'function') lines.push(`    ${recovery(detail, context)}`);
       else lines.push(`    ${recovery}`);
     } else {
-      hasUncoded = true;
+      uncodedDetail ??= detail;
     }
   }
 
-  if (hasUncoded) {
-    lines.push('    flowguard doctor          → diagnose remaining issues');
-    lines.push('    flowguard install --force → repair incomplete install');
-    lines.push('    flowguard uninstall       → remove FlowGuard completely');
-  }
+  if (uncodedDetail) lines.push(...fallbackRecoveryLines(uncodedDetail, context));
 
   return lines;
 }

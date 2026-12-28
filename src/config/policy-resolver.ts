@@ -23,6 +23,7 @@ import { detectCiContext } from './policy-ci.js';
 import { loadCentralPolicyEvidence, modeStrength } from './policy-central.js';
 import { getPolicyPreset, TEAM_POLICY } from './policy-presets.js';
 import { normalizePolicyMode } from './policy-presets.js';
+import type { FlowGuardConfig } from './flowguard-config.js';
 
 /** Detailed policy resolution result (requested vs effective). */
 export interface PolicyResolution {
@@ -231,6 +232,120 @@ function resolveCentralUplift(
     resolutionReason:
       ctx.requestedSource === 'repo' ? 'repo_weaker_than_central' : 'default_weaker_than_central',
     centralEvidence,
+  };
+}
+
+function compactReviewBudgetConfig(
+  budget: NonNullable<FlowGuardConfig['policy']['reviewBudget']>,
+): Partial<ReviewBudget> {
+  return {
+    ...(budget.plan !== undefined ? { plan: budget.plan } : {}),
+    ...(budget.architecture !== undefined ? { architecture: budget.architecture } : {}),
+    ...(budget.implementation !== undefined ? { implementation: budget.implementation } : {}),
+  };
+}
+
+function compactDiscoveryHealthConfig(
+  health: NonNullable<FlowGuardConfig['policy']['discoveryHealth']>,
+): Partial<DiscoveryHealthPolicy> {
+  return {
+    ...(health.enforcement !== undefined ? { enforcement: health.enforcement } : {}),
+    ...(health.onDegraded !== undefined ? { onDegraded: health.onDegraded } : {}),
+    ...(health.onDrift !== undefined ? { onDrift: health.onDrift } : {}),
+  };
+}
+
+function compactValidationEvidenceConfig(
+  policy: NonNullable<FlowGuardConfig['policy']['validationEvidence']>,
+): Partial<ValidationEvidencePolicy> {
+  return {
+    ...(policy.enforcement !== undefined ? { enforcement: policy.enforcement } : {}),
+    ...(policy.allowNoCommands !== undefined ? { allowNoCommands: policy.allowNoCommands } : {}),
+  };
+}
+
+/**
+ * Build canonical hydrate-policy options from a validated FlowGuard config.
+ * Shared by hydrate tooling and read-only doctor policy projection.
+ */
+function configLimitsOptions(config: FlowGuardConfig): Partial<HydratePolicyOptions> {
+  return {
+    ...(config.policy.reviewBudget !== undefined
+      ? { configReviewBudget: compactReviewBudgetConfig(config.policy.reviewBudget) }
+      : {}),
+    ...(config.policy.maxIncoherentReviewerCaptureRetries !== undefined
+      ? {
+          configMaxIncoherentReviewerCaptureRetries:
+            config.policy.maxIncoherentReviewerCaptureRetries,
+        }
+      : {}),
+    ...(config.policy.maxReviewerAttempts !== undefined
+      ? { configMaxReviewerOutputRepairAttempts: config.policy.maxReviewerAttempts }
+      : {}),
+  };
+}
+
+function configGovernanceOptions(config: FlowGuardConfig): Partial<HydratePolicyOptions> {
+  return {
+    ...(config.policy.riskTriggerPaths !== undefined
+      ? { configRiskTriggerPaths: config.policy.riskTriggerPaths }
+      : {}),
+    ...(config.policy.minimumActorAssuranceForApproval !== undefined
+      ? {
+          configMinimumActorAssuranceForApproval: config.policy.minimumActorAssuranceForApproval,
+        }
+      : {}),
+    ...(config.policy.identityProvider !== undefined
+      ? { configIdentityProvider: config.policy.identityProvider }
+      : {}),
+    ...(config.policy.identityProviderMode !== undefined
+      ? { configIdentityProviderMode: config.policy.identityProviderMode }
+      : {}),
+    ...(config.policy.enforceRiskClassification !== undefined
+      ? { configEnforceRiskClassification: config.policy.enforceRiskClassification }
+      : {}),
+    ...(config.policy.allowReducedCeremony !== undefined
+      ? { configAllowReducedCeremony: config.policy.allowReducedCeremony }
+      : {}),
+    ...(config.policy.discoveryHealth !== undefined
+      ? { configDiscoveryHealth: compactDiscoveryHealthConfig(config.policy.discoveryHealth) }
+      : {}),
+    ...(config.policy.validationEvidence !== undefined
+      ? {
+          configValidationEvidence: compactValidationEvidenceConfig(
+            config.policy.validationEvidence,
+          ),
+        }
+      : {}),
+  };
+}
+
+/**
+ * Build canonical hydrate-policy options from a validated FlowGuard config.
+ * Shared by hydrate tooling and read-only doctor policy projection.
+ */
+export function buildHydratePolicyOptionsFromConfig(
+  config: FlowGuardConfig,
+  options: {
+    readonly defaultMode: PolicyMode;
+    readonly repoMode?: PolicyMode;
+    readonly explicitMode?: PolicyMode;
+    readonly ciContext: boolean;
+    readonly centralPolicyPath?: string;
+    readonly digestFn: (text: string) => string;
+  },
+): HydratePolicyOptions {
+  return {
+    ...(options.explicitMode !== undefined ? { explicitMode: options.explicitMode } : {}),
+    ...(options.repoMode !== undefined ? { repoMode: options.repoMode } : {}),
+    defaultMode: options.defaultMode,
+    ciContext: options.ciContext,
+    ...(options.centralPolicyPath !== undefined
+      ? { centralPolicyPath: options.centralPolicyPath }
+      : {}),
+    digestFn: options.digestFn,
+    ...configLimitsOptions(config),
+    ...configGovernanceOptions(config),
   };
 }
 

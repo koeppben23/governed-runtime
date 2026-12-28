@@ -325,6 +325,21 @@ describe('documentation/user-docs-drift', () => {
     });
   });
 
+  describe('EDGE — upgrade/recovery docs match the installer CLI contract', () => {
+    it('uses supported inspect flags and repo-isolated non-production install commands', () => {
+      const content = readDoc('docs/upgrade-rollback.md');
+      expect(content).toContain('flowguard inspect --upgrade-check');
+      expect(content).not.toContain('inspect --install-scope');
+      const nonProduction = content.slice(
+        content.indexOf('### Non-Production Testing'),
+        content.indexOf('### Post-Upgrade Verification'),
+      );
+      expect(nonProduction).toContain('--install-scope repo');
+      expect(nonProduction).not.toContain('--install-scope global');
+      expect(nonProduction).toContain('flowguard install --install-scope repo --core-tarball');
+    });
+  });
+
   describe('EDGE — docs/policies.md policy table matches runtime gates', () => {
     it('policy docs name all runtime modes and user gates', () => {
       const content = readDoc('docs/policies.md');

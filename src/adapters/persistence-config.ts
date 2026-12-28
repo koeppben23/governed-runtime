@@ -14,6 +14,7 @@ import { getAdapterLogger } from '../logging/adapter-logger.js';
 import {
   FlowGuardConfigSchema,
   DEFAULT_CONFIG,
+  formatFlowGuardConfigIssues,
   type FlowGuardConfig,
 } from '../config/flowguard-config.js';
 import {
@@ -44,7 +45,7 @@ async function readConfigFile(filePath: string, scope: ConfigScope): Promise<Flo
   if (!result.success) {
     throw new PersistenceError(
       'SCHEMA_VALIDATION_FAILED',
-      `${scope} config failed schema validation at ${filePath}: ${result.error.message}. ` +
+      `${scope} config failed schema validation at ${filePath}: ${formatFlowGuardConfigIssues(result.error)}. ` +
         'Correct the configuration manually; install --force does not migrate unsupported keys. See docs/configuration.md#breaking-change-manual-configuration-recovery.',
     );
   }
@@ -262,7 +263,7 @@ async function writeConfig(targetDir: string, config: FlowGuardConfig): Promise<
   if (!parsed.success) {
     throw new PersistenceError(
       'SCHEMA_VALIDATION_FAILED',
-      `Config failed schema validation: ${parsed.error.message}`,
+      `Config failed schema validation: ${formatFlowGuardConfigIssues(parsed.error)}`,
     );
   }
   await ensureDir(targetDir);

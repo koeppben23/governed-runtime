@@ -89,7 +89,7 @@ parity, operator UI and reviewer acceptance remain NOT_VERIFIED. See
 | Component         | Requirement                                 | Status                  |
 | ----------------- | ------------------------------------------- | ----------------------- |
 | **Runtime**       | Supported host runtime                      | Customer Responsibility |
-| **Node.js / Bun** | Node.js 20+ or Bun                          | Customer Responsibility |
+| **Node.js / Bun** | Node.js 22.19+ or Bun                       | Customer Responsibility |
 | **Filesystem**    | Read/write access to installation directory | Customer Responsibility |
 
 ### Runtime Characteristics

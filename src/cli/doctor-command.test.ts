@@ -98,7 +98,10 @@ describe('formatDoctor', () => {
     );
     expect(result).toContain('Status: HEALTHY_WITH_WARNINGS');
     expect(result).toContain('shipped-executable warning');
-    expect(result).toContain('install --force');
+    expect(result).toContain(
+      'flowguard install --host opencode --install-scope <repo|global> --core-tarball <path> --force',
+    );
+    expect(result).toContain('real install/repair');
     expect(result).toContain('trust/context warning');
   });
 
@@ -111,8 +114,23 @@ describe('formatDoctor', () => {
       'opencode',
     );
     expect(result).toContain('Status: NOT_VERIFIED');
-    expect(result).toContain('install --force');
+    expect(result).toContain(
+      'flowguard install --host opencode --install-scope <repo|global> --core-tarball <path> --force',
+    );
+    expect(result).toContain('real install/repair');
   });
+
+  it.each(['opencode', 'claude-code', 'codex'] as const)(
+    'names the selected %s host in real install/repair and doctor recovery commands',
+    (host) => {
+      const result = formatDoctor([{ file: 'x', status: 'missing' }], host);
+      expect(result).toContain(
+        `flowguard install --host ${host} --install-scope <repo|global> --core-tarball <path> --force`,
+      );
+      expect(result).toContain(`flowguard doctor --host ${host} --install-scope <repo|global>`);
+      expect(result).toContain('real install/repair');
+    },
+  );
 
   it('reports NOT_VERIFIED for empty check list', () => {
     const result = formatDoctor([], 'opencode');

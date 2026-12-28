@@ -25,10 +25,10 @@ start window advances.
 
 ```bash
 # Reinstall tools (--core-tarball is required)
-flowguard install --core-tarball ./flowguard-core-{version}.tgz --force
+npx --yes --package ./flowguard-core-{version}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --force
 
 # Verify installation
-flowguard doctor
+npx --yes --package ./flowguard-core-{version}.tgz flowguard doctor --install-scope repo
 ```
 
 ### Session Not Found
@@ -250,7 +250,7 @@ stash inside the active session: the control-plane marker includes `HEAD`.
 | `MISSING_SESSION_ID`             | Tool call missing session id                                                                       | Re-invoke via OpenCode (the runtime injects sessionId)                                                                                                                                                                                                                                       |
 | `MISSING_WORKTREE`               | Workspace fingerprint cannot be resolved                                                           | Run from inside a git worktree                                                                                                                                                                                                                                                               |
 | `INVALID_FINGERPRINT`            | Workspace fingerprint missing or malformed (expected 24 hex chars)                                 | Run `flowguard doctor`                                                                                                                                                                                                                                                                       |
-| `CONFIG_MISSING`                 | Config file is absent                                                                              | Re-run `flowguard install` for this workspace                                                                                                                                                                                                                                                |
+| `CONFIG_MISSING`                 | Config file is absent                                                                              | Re-run `flowguard install --host <opencode                                                                                                                                                                                                                                                   | claude-code | codex> --install-scope repo --core-tarball <path>` for this workspace |
 | `CONFIG_INVALID`                 | Config file failed schema validation                                                               | Back up the reported file, manually correct only invalid fields and preserve unrelated supported settings; see [manual configuration recovery](./configuration.md#breaking-change-manual-configuration-recovery). Do not delete the config; `install --force` does not migrate it.           |
 | `SCHEMA_VALIDATION_FAILED`       | Persisted session state failed an incompatible schema or evidence contract                         | Follow the operator recovery tree in [Upgrade and Rollback](./upgrade-rollback.md#operator-recovery-for-incompatible-persisted-state): complete an active session or archive a terminal one with the release that wrote it, then upgrade; never edit persisted state                         |
 | `SESSION_STATE_INCOMPATIBLE`     | Persisted session state predates the current schema hard cut and is rejected at the read preflight | Same operator recovery tree: complete an active session or archive a terminal one with the release that wrote it, then upgrade and start a fresh session; archive restore does not make the old session readable                                                                             |
@@ -853,9 +853,9 @@ Config file location: `~/.config/opencode/flowguard.json` (global) or `.opencode
 The CLI uses a separate flag because it has no OpenCode plugin context:
 
 ```bash
-flowguard install --core-tarball ./flowguard-core-{version}.tgz --log-mode console
-flowguard doctor --log-mode file
-flowguard uninstall --log-mode file+console
+flowguard install --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --log-mode console
+flowguard doctor --install-scope repo --log-mode file
+flowguard uninstall --install-scope repo --log-mode file+console
 ```
 
 Console mode writes formatted lines to stderr/stdout. File mode writes JSONL to the target `.opencode/logs/` directory.

@@ -15,8 +15,8 @@ export const PRECONDITION_REASONS: readonly BlockedReason[] = [
     category: 'precondition',
     messageTemplate: 'Config file is missing: {message}',
     recoverySteps: [
-      'Run flowguard install to create the default config',
-      'If it still fails, run flowguard install --force and retry',
+      'Run flowguard install --install-scope <repo|global> --core-tarball <path> to create the default config',
+      'If it still fails, run flowguard install --install-scope <repo|global> --core-tarball <path> --force and retry',
     ],
   },
 

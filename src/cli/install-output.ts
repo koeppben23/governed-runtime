@@ -8,7 +8,8 @@
  * @version v1
  */
 
-import { formatRecoveryLines } from './install-recovery.js';
+import { formatFallbackRecoveryLines, formatRecoveryLines } from './install-recovery.js';
+import type { RecoveryTarget } from './install-recovery.js';
 import { PACKAGE_VERSION, SHIPPED_EXECUTABLE_CHECK } from './install-types.js';
 import type { CliResult, DoctorStatus, DoctorCheck, InstallPlatform } from './install-types.js';
 
@@ -20,13 +21,14 @@ function countOps(ops: Array<{ action: string }>) {
     merged: ops.filter((o) => o.action === 'merged').length,
     skipped: ops.filter((o) => o.action === 'skipped').length,
     removed: ops.filter((o) => o.action === 'removed').length,
+    planned: ops.filter((o) => o.action === 'planned').length,
   };
 }
 
 /** Format a CliResult for human-readable console output. */
-export function formatResult(result: CliResult): string {
+export function formatResult(result: CliResult, recovery?: RecoveryTarget): string {
   const lines: string[] = [];
-  const { written, merged, skipped, removed } = countOps(result.ops);
+  const { written, merged, skipped, removed, planned } = countOps(result.ops);
 
   for (const op of result.ops) {
     const suffix = op.reason ? ` (${op.reason})` : '';
@@ -38,6 +40,7 @@ export function formatResult(result: CliResult): string {
   if (merged > 0) lines.push(`  Merged:  ${merged} files`);
   if (skipped > 0) lines.push(`  Skipped: ${skipped} files`);
   if (removed > 0) lines.push(`  Removed: ${removed} files`);
+  if (planned > 0) lines.push(`  Planned: ${planned} files (dry-run; no changes made)`);
 
   for (const w of result.warnings) {
     lines.push(`  [warn] ${w}`);
@@ -48,12 +51,12 @@ export function formatResult(result: CliResult): string {
     lines.push(`  [${tag}] ${n.message}`);
   }
 
-  formatResultErrors(result, lines);
+  formatResultErrors(result, lines, recovery);
 
   return lines.join('\n');
 }
 
-function formatResultErrors(result: CliResult, lines: string[]): void {
+function formatResultErrors(result: CliResult, lines: string[], recovery?: RecoveryTarget): void {
   if (result.errors.length === 0) return;
   lines.push('');
   for (const err of result.errors) {
@@ -63,11 +66,9 @@ function formatResultErrors(result: CliResult, lines: string[]): void {
   lines.push('  Recovery plan:');
   const details = result.errorDetails ?? [];
   if (details.length > 0) {
-    lines.push(...formatRecoveryLines(details));
+    lines.push(...formatRecoveryLines(details, recovery));
   } else {
-    lines.push('    flowguard doctor          → diagnose remaining issues');
-    lines.push('    flowguard install --force → repair incomplete install');
-    lines.push('    flowguard uninstall       → remove FlowGuard completely');
+    lines.push(...formatFallbackRecoveryLines(recovery));
   }
 }
 
@@ -81,6 +82,65 @@ function computeOverallStatus(
   if (actionableChecks.some((c) => c.status !== 'ok' && c.status !== 'warn')) return 'NOT_VERIFIED';
   if (warnCount > 0) return 'HEALTHY_WITH_WARNINGS';
   return 'HEALTHY';
+}
+
+function appendPlatformInfo(lines: string[], checks: DoctorCheck[]): void {
+  if (checks.length === 0) return;
+  lines.push(
+    '',
+    '  Platform characteristics:',
+    '    (see docs/platform-limitations.md for details)',
+  );
+  for (const check of checks) {
+    lines.push(`    [NOTE] ${check.file} — ${check.detail ?? ''}`);
+  }
+}
+
+function appendPolicyInfo(lines: string[], checks: DoctorCheck[]): void {
+  if (checks.length === 0) return;
+  lines.push('', '  Policy resolution:');
+  for (const check of checks) {
+    lines.push(`    [NOTE] ${check.file} — ${check.detail ?? ''}`);
+  }
+}
+
+function appendDoctorNotes(
+  lines: string[],
+  platformInfoChecks: DoctorCheck[],
+  policyInfoChecks: DoctorCheck[],
+): void {
+  appendPlatformInfo(lines, platformInfoChecks);
+  appendPolicyInfo(lines, policyInfoChecks);
+}
+
+function appendDoctorStatusSummary(input: {
+  readonly lines: string[];
+  readonly checks: DoctorCheck[];
+  readonly actionableChecks: DoctorCheck[];
+  readonly platformInfoChecks: DoctorCheck[];
+  readonly policyInfoChecks: DoctorCheck[];
+  readonly host: InstallPlatform;
+  readonly hostName: string;
+}): void {
+  const { lines, checks, actionableChecks, platformInfoChecks, policyInfoChecks, host, hostName } =
+    input;
+  const ok = actionableChecks.filter((c) => c.status === 'ok').length;
+  const warn = actionableChecks.filter((c) => c.status === 'warn').length;
+  const actionable = actionableChecks.length;
+  const overall = computeOverallStatus(actionableChecks, checks, warn);
+  lines.push('', `  Status: ${overall}`, `  ${ok}/${actionable} actionable checks passed`);
+  if (platformInfoChecks.length > 0) {
+    lines.push(`  ${platformInfoChecks.length} platform characteristic(s)`);
+  }
+  if (policyInfoChecks.length > 0) {
+    lines.push(`  ${policyInfoChecks.length} policy resolution note(s)`);
+  }
+  if (warn > 0) appendWarningSummary(checks, lines, host, hostName, warn);
+  if (actionable === 0 || actionableChecks.some((c) => c.status !== 'ok' && c.status !== 'warn')) {
+    lines.push(
+      `  Next: \`flowguard install --host ${host} --install-scope <repo|global> --core-tarball <path> --force\` (real install/repair) to repair, or \`flowguard doctor --host ${host} --install-scope <repo|global>\` after fixing`,
+    );
+  }
 }
 
 /** Format doctor check results for console output. */
@@ -105,47 +165,30 @@ export function formatDoctor(checks: DoctorCheck[], host: InstallPlatform): stri
 
   const actionableChecks = checks.filter((c) => c.status !== 'info');
   const infoChecks = checks.filter((c) => c.status === 'info');
+  const policyInfoChecks = infoChecks.filter((c) => c.check?.startsWith('policy-'));
+  const platformInfoChecks = infoChecks.filter((c) => !c.check?.startsWith('policy-'));
 
   for (const check of actionableChecks) {
     const suffix = check.detail ? ` — ${check.detail}` : '';
     lines.push(`  [${iconMap[check.status]}] ${check.file}${suffix}`);
   }
-
-  if (infoChecks.length > 0) {
-    lines.push('');
-    lines.push('  Platform characteristics:');
-    lines.push('    (see docs/platform-limitations.md for details)');
-    for (const check of infoChecks) {
-      lines.push(`    [NOTE] ${check.file} — ${check.detail ?? ''}`);
-    }
-  }
-
-  const ok = actionableChecks.filter((c) => c.status === 'ok').length;
-  const warn = actionableChecks.filter((c) => c.status === 'warn').length;
-  const actionable = actionableChecks.length;
-  const overall = computeOverallStatus(actionableChecks, infoChecks, warn);
-
-  lines.push('');
-  lines.push(`  Status: ${overall}`);
-  lines.push(`  ${ok}/${actionable} actionable checks passed`);
-
-  if (infoChecks.length > 0) {
-    lines.push(`  ${infoChecks.length} platform characteristic(s)`);
-  }
-
-  if (warn > 0) appendWarningSummary(checks, lines, hostName, warn);
-  if (actionable === 0 || actionableChecks.some((c) => c.status !== 'ok' && c.status !== 'warn')) {
-    lines.push(
-      `  Next: \`flowguard install --force\` to repair, or \`flowguard doctor\` after fixing`,
-    );
-  }
-
+  appendDoctorNotes(lines, platformInfoChecks, policyInfoChecks);
+  appendDoctorStatusSummary({
+    lines,
+    checks,
+    actionableChecks,
+    platformInfoChecks,
+    policyInfoChecks,
+    host,
+    hostName,
+  });
   return lines.join('\n');
 }
 
 function appendWarningSummary(
   checks: DoctorCheck[],
   lines: string[],
+  host: InstallPlatform,
   hostName: string,
   warnCount: number,
 ): void {
@@ -155,7 +198,7 @@ function appendWarningSummary(
   lines.push(`  ${warnCount} warning(s)`);
   if (binaryWarns > 0)
     lines.push(
-      `  ${binaryWarns} shipped-executable warning(s) — repair via \`flowguard install --force\` and re-run \`flowguard doctor\``,
+      `  ${binaryWarns} shipped-executable warning(s) — repair via \`flowguard install --host ${host} --install-scope <repo|global> --core-tarball <path> --force\` (real install/repair) and re-run \`flowguard doctor --host ${host} --install-scope <repo|global>\``,
     );
   const otherWarns = warnCount - binaryWarns;
   if (otherWarns > 0)
@@ -180,10 +223,15 @@ Commands:
   serve       Start a supported host server for headless operation
 
 Options:
-  --install-scope  Where to install: global (default) or repo
+  --install-scope  Required for install/uninstall: repo (project-local) or global
   --platform       Install host platform: opencode (default), claude-code, or codex
   --host           Alias for --platform during install; runtime host for run/serve
-  --policy-mode    FlowGuard policy: team (default), solo, team-ci, regulated
+  --policy-mode    FlowGuard policy: team (default), solo, team-ci, regulated.
+                   Reinstalls preserve the existing policy unless explicitly set.
+  --allow-policy-downgrade
+                   Explicitly authorize a weaker or incomparable policy-mode change
+                   (must be combined with --policy-mode)
+  --dry-run        Preview install operations without changing files/config/host (console logging only)
   --force          Overwrite all managed artifacts
   --core-tarball   Path to flowguard-core-{version}.tgz (required for install)
   --checksums-file Path to checksums.sha256 (defaults to tarball-adjacent checksums.sha256)
@@ -194,10 +242,10 @@ Options:
                    Verify the host read-only; never restart it automatically
 
 Examples:
-  npx --package ./flowguard-core-${v}.tgz flowguard install --core-tarball ./flowguard-core-${v}.tgz
-  npx --package ./flowguard-core-${v}.tgz flowguard install --core-tarball ./flowguard-core-${v}.tgz --install-scope repo --policy-mode regulated
-  npx --package ./flowguard-core-${v}.tgz flowguard doctor
-  npx --package ./flowguard-core-${v}.tgz flowguard uninstall
+  npx --package ./flowguard-core-${v}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-${v}.tgz
+  npx --package ./flowguard-core-${v}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-${v}.tgz --policy-mode regulated
+  npx --package ./flowguard-core-${v}.tgz flowguard doctor --install-scope repo
+  npx --package ./flowguard-core-${v}.tgz flowguard uninstall --install-scope repo
   flowguard run --host opencode -- "Run /hydrate policyMode=team-ci"
   flowguard run --host claude-code -- "Run /validate"
   flowguard run --host codex -- "Run /status"

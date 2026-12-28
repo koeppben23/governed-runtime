@@ -64,10 +64,18 @@ async function executeInstallAction(args: CliArgs, cliLog: FlowGuardLogger): Pro
   console.log(`Installing FlowGuard for ${hostName} at ${displayTarget}...`);
   console.log(`  Install scope: ${args.installScope}`);
   console.log(`  Platform: ${platform}`);
-  console.log(`  Policy mode: ${args.policyMode}`);
+  console.log(
+    `  Policy mode: ${
+      args.policyModeExplicit === true
+        ? args.policyMode
+        : `preserve existing (fresh install default: ${args.policyMode})`
+    }`,
+  );
+  if (args.dryRun === true)
+    console.log('  Dry run: no files, configuration, or host processes will be changed');
   console.log('');
   const result = await install(args);
-  if (platform === 'opencode' && result.errors.length === 0) {
+  if (platform === 'opencode' && result.errors.length === 0 && args.dryRun !== true) {
     const outcomeBeforeHost = classifyInstallOutcome(result);
     if (outcomeBeforeHost === 'applied') {
       console.log('  Verifying the running OpenCode service...');
@@ -83,7 +91,7 @@ async function executeInstallAction(args: CliArgs, cliLog: FlowGuardLogger): Pro
       cliLog.info('cli', 'host lifecycle completed', { status: lifecycle.status });
     }
   }
-  console.log(formatResult(result));
+  console.log(formatResult(result, { host: platform, scope: args.installScope }));
   const outcome = classifyInstallOutcome(result);
   console.log(`  Outcome: ${outcome}`);
   if (outcome === 'failed') {
@@ -110,7 +118,7 @@ async function executeUninstallAction(args: CliArgs, cliLog: FlowGuardLogger): P
   const result = await uninstall(args);
   console.log(`Uninstalling FlowGuard for ${hostName} from ${displayTarget}...`);
   console.log('');
-  console.log(formatResult(result));
+  console.log(formatResult(result, { host: platform, scope: args.installScope }));
   cliLog.info('cli', 'uninstall completed', { filesRemoved: result.ops.length });
   return result.errors.length > 0 ? 1 : 0;
 }
@@ -140,7 +148,9 @@ async function executeDoctorAction(args: CliArgs, cliLog: FlowGuardLogger): Prom
         `[status] Doctor checked the ${args.installScope} installation because no scope was specified.`,
       );
       console.error(`[status] FlowGuard artifacts were also found at ${altDisplay}.`);
-      console.error(`[next] To inspect them, run: flowguard doctor --install-scope ${altScope}`);
+      console.error(
+        `[next] To inspect them, run: flowguard doctor --host ${platform} --install-scope ${altScope}`,
+      );
       console.error('');
     }
   }

@@ -449,6 +449,18 @@ function hostUnloadNotices(
 }
 
 export async function uninstall(args: CliArgs): Promise<CliResult> {
+  if (args.scopeSource !== 'cli') {
+    const message =
+      '--install-scope is required for uninstall: choose --install-scope repo (project-local) or --install-scope global deliberately.';
+    return {
+      target: '',
+      ops: [],
+      errors: [message],
+      errorDetails: [{ code: 'INSTALL_SCOPE_REQUIRED', message }],
+      warnings: [],
+      notices: [],
+    };
+  }
   const installPlatform = args.installPlatform ?? 'opencode';
   const target = resolveTarget(args.installScope, installPlatform);
   const ops: FileOp[] = [];

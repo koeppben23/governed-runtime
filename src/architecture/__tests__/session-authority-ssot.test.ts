@@ -66,7 +66,6 @@ const SANCTIONED: ReadonlyMap<string, { calls: number; reason: string }> = new M
         'read-only diagnostic over explicit ids (session summary, session inspection, ISO/IEC 27001 companion projection)',
     },
   ],
-  ['cli/doctor-handshake.ts', { calls: 1, reason: 'read-only pointer diagnostic' }],
   [
     'mcp-server/session-resolver.ts',
     { calls: 1, reason: 'fingerprint-parent derivation; no session id is selected' },

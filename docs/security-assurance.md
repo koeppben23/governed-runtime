@@ -35,14 +35,14 @@ exceptions below. A critical advisory is never covered.
 
 ### node-tar package exception
 
-| Field    | Value                                                                                                                                                                                               |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Advisory | `tar-node20-advisories` (all high advisories for `tar <= 8.0.1`; complete URL list in `scripts/security-audit.mjs`)                                                                                 |
-| Package  | `tar <= 8.0.1`                                                                                                                                                                                      |
-| Severity | High                                                                                                                                                                                                |
-| Expires  | **2027-01-15**                                                                                                                                                                                      |
-| Reason   | node-tar 8 is the first patched release and requires Node >=22, while FlowGuard supports Node 20; the vulnerable tar is a transitive OpenCode SDK dependency with no direct FlowGuard source import |
-| Removal  | Update the SDK transitive `tar` dependency to a patched release, regenerate the lockfile, remove this exception, and re-run the audit                                                               |
+| Field    | Value                                                                                                                                                                                    |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Advisory | `tar-node20-advisories` (all high advisories for `tar <= 8.0.1`; complete URL list in `scripts/security-audit.mjs`)                                                                      |
+| Package  | `tar <= 8.0.1`                                                                                                                                                                           |
+| Severity | High                                                                                                                                                                                     |
+| Expires  | **2027-01-15**                                                                                                                                                                           |
+| Reason   | node-tar 8 is the first patched release; FlowGuard now requires Node >=22.19, but the vulnerable tar remains a transitive OpenCode SDK dependency with no direct FlowGuard source import |
+| Removal  | Update the SDK transitive `tar` dependency to a patched release, regenerate the lockfile, remove this exception, and re-run the audit                                                    |
 
 The exceptions are intentionally narrow:
 
@@ -69,7 +69,7 @@ approved on 2026-11-17 for the period ending 2026-12-17, explicitly confirmed
 in PR #1254. The `tar-node20-advisories` exception was approved on 2026-12-07
 for the period ending 2027-01-15 in PR #1291; its advisory URL set was refreshed
 on 2026-12-15 for newly published node-tar advisories without changing the
-package, Node 20 rationale, expiry or critical-advisory prohibition. Both
+package, expiry or critical-advisory prohibition. Both
 approvals are recorded here for audit traceability.
 
 ## CodeQL

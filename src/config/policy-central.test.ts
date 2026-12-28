@@ -14,6 +14,7 @@ import {
   resolvePolicyFromSnapshot,
   loadCentralPolicyEvidence,
   validateExistingPolicyAgainstCentral,
+  classifyPolicyProtectionChange,
 } from '../config/policy.js';
 
 const POLICY_PATH = '/tmp/p.json';
@@ -647,5 +648,31 @@ describe('config/policy', () => {
         }),
       ).rejects.toThrow(/plain string failure/);
     });
+  });
+});
+
+describe('classifyPolicyProtectionChange', () => {
+  it('classifies solo -> team and team -> regulated as stronger', () => {
+    expect(classifyPolicyProtectionChange(SOLO_POLICY, TEAM_POLICY)).toBe('stronger');
+    expect(classifyPolicyProtectionChange(TEAM_POLICY, REGULATED_POLICY)).toBe('stronger');
+    expect(classifyPolicyProtectionChange(SOLO_POLICY, TEAM_CI_POLICY)).toBe('stronger');
+    expect(classifyPolicyProtectionChange(TEAM_CI_POLICY, REGULATED_POLICY)).toBe('stronger');
+  });
+
+  it('classifies weaker directions and equality', () => {
+    expect(classifyPolicyProtectionChange(REGULATED_POLICY, TEAM_POLICY)).toBe('weaker');
+    expect(classifyPolicyProtectionChange(TEAM_POLICY, SOLO_POLICY)).toBe('weaker');
+    expect(classifyPolicyProtectionChange(TEAM_POLICY, TEAM_POLICY)).toBe('equal');
+  });
+
+  it('classifies required identity-provider mode as stronger than optional', () => {
+    const requiredIdp = { ...TEAM_POLICY, identityProviderMode: 'required' as const };
+    expect(classifyPolicyProtectionChange(TEAM_POLICY, requiredIdp)).toBe('stronger');
+    expect(classifyPolicyProtectionChange(requiredIdp, TEAM_POLICY)).toBe('weaker');
+  });
+
+  it('conservatively classifies mixed protection changes as incomparable', () => {
+    expect(classifyPolicyProtectionChange(TEAM_POLICY, TEAM_CI_POLICY)).toBe('incomparable');
+    expect(classifyPolicyProtectionChange(TEAM_CI_POLICY, TEAM_POLICY)).toBe('incomparable');
   });
 });

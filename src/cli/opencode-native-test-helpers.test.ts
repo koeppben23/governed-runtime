@@ -1,6 +1,7 @@
 /** The activation wait retries only the pinned host's transient activation answer. */
 import { describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
+import { ClientError } from '@opencode/client';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -92,6 +93,28 @@ describe('awaitLocationActivation', () => {
     ['a different host error', { _tag: 'LocationNotFoundError', message: 'missing' }],
     ['a transport error', new Error('connection refused')],
   ])('rethrows %s unchanged', async (_name, failure) => {
+    const { client, list } = clientFailing(failure);
+    await expect(awaitLocationActivation(client, location, 1_000, 0)).rejects.toBe(failure);
+    expect(list).toHaveBeenCalledOnce();
+  });
+
+  it('retries the client-mapped UnexpectedStatus 503 from the pinned activation wait', async () => {
+    const activating503 = new ClientError('UnexpectedStatus', {
+      cause: { status: 503 },
+      detail: '503',
+    });
+    const { client, list } = clientFailing(activating503, activating503);
+    await expect(awaitLocationActivation(client, location, 1_000, 0)).resolves.toBe(2);
+    expect(list).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    [
+      'a different undeclared status',
+      new ClientError('UnexpectedStatus', { cause: { status: 500 }, detail: '500' }),
+    ],
+    ['a transport ClientError', new ClientError('Transport', { cause: new Error('refused') })],
+  ])('rethrows %s from the client unchanged', async (_name, failure) => {
     const { client, list } = clientFailing(failure);
     await expect(awaitLocationActivation(client, location, 1_000, 0)).rejects.toBe(failure);
     expect(list).toHaveBeenCalledOnce();

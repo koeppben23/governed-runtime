@@ -24,6 +24,13 @@ FlowGuard uses a pre-built proprietary distribution model. Upgrades involve down
 
 ## Upgrade Procedure
 
+### Policy mode preservation
+
+A `--force` reinstall preserves the existing `flowguard.json` policy mode unless
+`--policy-mode` is supplied explicitly. Lowering to a weaker or incomparable
+protection level requires both `--policy-mode` and `--allow-policy-downgrade`;
+a downgrade below a configured central minimum is always rejected.
+
 ### Standard Upgrade
 
 **OpenCode V2 fresh-install exception:** the installer does not migrate V1
@@ -55,10 +62,10 @@ flowguard inspect --upgrade-check
 sha256sum -c checksums.sha256
 
 # 3. Reinstall with new artifact
-flowguard install --core-tarball ./flowguard-core-{new}.tgz --force
+flowguard install --install-scope global --core-tarball ./flowguard-core-{new}.tgz --force
 
 # 4. Verify installation
-flowguard doctor
+flowguard doctor --install-scope global
 ```
 
 `flowguard inspect --upgrade-check` answers exactly one question: must this
@@ -251,10 +258,10 @@ ls -la vendor/flowguard-core-{old}.tgz
 # 2. If not available, obtain from backup or approved release source
 
 # 3. Rollback installation
-flowguard install --core-tarball ./flowguard-core-{old}.tgz --force
+flowguard install --install-scope global --core-tarball ./flowguard-core-{old}.tgz --force
 
 # 4. Verify
-flowguard doctor
+flowguard doctor --install-scope global
 ```
 
 Rollback requires checksum evidence for the previous tarball as well. Keep the
@@ -319,11 +326,11 @@ checksums:
 mkdir /tmp/flowguard-test
 cd /tmp/flowguard-test
 
-# 2. Install new version (with matching checksums.sha256 beside the tarball)
-flowguard install --core-tarball /path/to/new/flowguard-core-{new}.tgz
+# 2. Install new version into this isolated repo scope (with matching checksums.sha256 beside the tarball)
+flowguard install --install-scope repo --core-tarball /path/to/new/flowguard-core-{new}.tgz
 
 # 3. Test installation
-flowguard doctor
+flowguard doctor --install-scope repo
 
 # 4. Clean up
 cd /tmp && rm -rf flowguard-test

@@ -49,13 +49,13 @@ const PresentationConfig = z
   })
   .default({ glyphProfile: 'unicode' });
 
-export const FlowGuardConfigSchema = z.object({
+export const FlowGuardConfigSchema = z.strictObject({
   /** Schema version for forward compatibility. Always "v1". */
   schemaVersion: z.literal('v1'),
 
   /** Logging configuration. */
   logging: z
-    .object({
+    .strictObject({
       /** Logging output mode. */
       mode: z.enum(['file', 'ui', 'both', 'console', 'file+console']).default('file'),
       /** Minimum log level. Messages below this level are suppressed. */
@@ -68,7 +68,7 @@ export const FlowGuardConfigSchema = z.object({
       maxFileSizeMb: MaxFileSizeMbSchema,
       /** Rate limiting configuration. Disabled by default — enable in production. */
       rateLimit: z
-        .object({
+        .strictObject({
           /** Enable rate limiting. Default: false (opt-in). */
           enabled: z.boolean().default(false),
           /** Max entries per second per (service, level) key. */
@@ -98,7 +98,7 @@ export const FlowGuardConfigSchema = z.object({
       enableDynamicLevel: DynamicLogLevelEnabledSchema,
       /** OTLP log export (OpenTelemetry Logs). Disabled by default. */
       otlp: z
-        .object({
+        .strictObject({
           /** Enable OTLP log export. Default: false. */
           enabled: OtlpEnabledSchema,
           /** OTLP endpoint override. Falls back to OTEL_EXPORTER_OTLP_ENDPOINT env var. */
@@ -140,7 +140,7 @@ export const FlowGuardConfigSchema = z.object({
 
   /** Human Projection UX telemetry — optional, non-authoritative, disabled by default. */
   humanProjectionTelemetry: z
-    .object({
+    .strictObject({
       /** Enable structured UX observation events. Default: false (opt-in). */
       enabled: z.boolean().default(false),
     })
@@ -153,7 +153,7 @@ export const FlowGuardConfigSchema = z.object({
       defaultMode: PolicyModeSchema.optional(),
       /** Field-wise review-loop budget overrides. */
       reviewBudget: z
-        .object({
+        .strictObject({
           plan: z.number().int().min(1).max(10).optional(),
           architecture: z.number().int().min(1).max(10).optional(),
           implementation: z.number().int().min(1).max(10).optional(),
@@ -181,7 +181,7 @@ export const FlowGuardConfigSchema = z.object({
        * the resolved preset. Omitted fields fall back to the preset default.
        */
       discoveryHealth: z
-        .object({
+        .strictObject({
           enforcement: z.enum(['off', 'advisory', 'required']).optional(),
           onDegraded: z.enum(['allow', 'warn', 'block']).optional(),
           onDrift: z.enum(['allow', 'warn', 'block']).optional(),
@@ -194,7 +194,7 @@ export const FlowGuardConfigSchema = z.object({
        * `required` posture.
        */
       validationEvidence: z
-        .object({
+        .strictObject({
           enforcement: z.enum(['off', 'advisory', 'required']).optional(),
           allowNoCommands: z.boolean().optional(),
         })
@@ -219,7 +219,7 @@ export const FlowGuardConfigSchema = z.object({
 
   /** Profile configuration. */
   profile: z
-    .object({
+    .strictObject({
       /** Default profile ID when /hydrate is called without an explicit profile. */
       defaultId: z.string().optional(),
       /** Override the set of active validation checks. */
@@ -232,7 +232,7 @@ export const FlowGuardConfigSchema = z.object({
 
   /** Host execution configuration. Does not affect governance authority. */
   host: z
-    .object({
+    .strictObject({
       /** Default host for flowguard run/serve when no CLI --host is provided. */
       defaultHost: z.enum(HOST_IDS).optional(),
     })
@@ -259,10 +259,10 @@ export const FlowGuardConfigSchema = z.object({
     .default({ executionTimeoutMs: REVIEWER_EXECUTION_TIMEOUT_MS_DEFAULT }),
   /** Archive configuration. */
   archive: z
-    .object({
+    .strictObject({
       /** Export redaction constraints for archive artifacts. */
       redaction: z
-        .object({
+        .strictObject({
           /** Allowed redaction modes. Must contain at least one. */
           allowedModes: z
             .array(z.enum(['none', 'basic', 'pseudonymous']))
@@ -287,6 +287,20 @@ export const FlowGuardConfigSchema = z.object({
       },
     }),
 });
+
+/** Format Zod validation issues with exact Configuration paths for CLI/persistence errors. */
+export function formatFlowGuardConfigIssues(error: z.ZodError): string {
+  return error.issues
+    .map((issue) => {
+      const path = issue.path.length > 0 ? issue.path.join('.') : '<root>';
+      if (issue.code === 'unrecognized_keys') {
+        const keys = issue.keys.map((key) => `'${key}'`).join(', ');
+        return `${path}: unrecognized key(s): ${keys}`;
+      }
+      return `${path}: ${issue.message}`;
+    })
+    .join('; ');
+}
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 

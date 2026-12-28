@@ -70,7 +70,7 @@ export async function main(argv: string[]): Promise<number> {
 
   const cliLog = initCliLogger(
     resolveTarget(args.installScope, args.installPlatform ?? 'opencode'),
-    args.logMode ?? 'console',
+    args.dryRun === true ? 'console' : (args.logMode ?? 'console'),
   );
 
   cliLog.info('cli', 'command_started', {

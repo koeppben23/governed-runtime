@@ -1,9 +1,16 @@
 name: Node Compatibility
 
 on:
+  workflow_call:
   schedule:
     - cron: '0 4 * * 2' # Tuesdays 04:00 UTC
   workflow_dispatch:
+  pull_request:
+    paths:
+      - package.json
+      - package-lock.json
+      - .node-version
+      - .github/workflows/node-compat.yml
 
 permissions:
   contents: read
@@ -60,18 +67,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - node: '20'
-            status: supported-runtime
+          - node: '22.19.0'
+            status: supported-runtime-minimum
             continue-on-error: false
+            engine_strict: true
           - node: '22'
             status: supported-runtime
             continue-on-error: false
+            engine_strict: true
+          - node: '24.0.0'
+            status: supported-runtime-minimum
+            continue-on-error: false
+            engine_strict: true
           - node: '24'
             status: supported-runtime
             continue-on-error: false
+            engine_strict: true
           - node: '26'
             status: forward-compatibility-probe
             continue-on-error: true
+            engine_strict: false
     steps:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # actions/setup-node v7.2.0
@@ -87,8 +102,9 @@ jobs:
         id: verify-artifact
         run: |
           mkdir /tmp/compat-test && cd /tmp/compat-test
-          npm init -y >/dev/null 2>&1
-          npm install "$GITHUB_WORKSPACE/flowguard-core-"*.tgz >/dev/null 2>&1
+          npm init -y
+          npm config set engine-strict ${{ matrix.engine_strict }}
+          npm install "$GITHUB_WORKSPACE/flowguard-core-"*.tgz
           node --input-type=module -e "
             await import('@flowguard/core');
             await import('@flowguard/core/integration');
@@ -96,7 +112,7 @@ jobs:
             await import('@flowguard/core/testing');
             await import('@flowguard/core/tsa');
           "
-          npx flowguard --help >/dev/null 2>&1
+          npx flowguard --help
           echo "ok: artifact install and import on Node ${{ matrix.node }} (status: ${{ matrix.status }})"
         continue-on-error: ${{ matrix.continue-on-error }}
 

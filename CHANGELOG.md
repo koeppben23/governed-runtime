@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Remove check-then-read filesystem races from the installer zero-side-effect
+  and mandatory-scope test snapshots by traversing with `readdir` Dirent types
+  instead of `existsSync`/`stat`; this resolves CodeQL alerts #144 and #145.
 - Start the forensic CodeQL triage for the `v2.0.0-tp.3` release diff. Fix
   confirmed findings in Markdown/diagnostic escaping, file reads, owner-file
   removal, the Java method detector, transport error responses, changelog
@@ -35,6 +38,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add a zero-side-effect `flowguard install --dry-run` preview that verifies
+  inputs and reports planned operations without creating files, configuration,
+  dependency trees, lock files, running npm, probing writability, or signaling
+  the host. Dry-run rejects persistent file-log modes and uses a console-only
+  CLI logger. Add `--allow-policy-downgrade` for explicit authorization of a
+  weaker or conservatively incomparable policy change (requires
+  `--policy-mode`). Extend `flowguard doctor` with read-only configured,
+  resolved-effective, and bound-session policy projection backed by the
+  canonical session pointer and authority resolution.
 - Correct the base mutation target inventory: reclassify the interface-only
   `host-adapter.ts` and the TypeScript-checker-rejected `finding-identity.ts`
   as not mutation suitable with measured evidence, and remove their stale
@@ -1070,6 +1082,37 @@ last read` without a click, while a completion in another session left the
 
 ### Fixed
 
+- Preserve the selected host in installer and doctor recovery commands
+  (`--host opencode|claude-code|codex`), including dry-run transaction recovery,
+  and state that following install recovery commands performs a real
+  installation/repair rather than a preview; cover OpenCode, Claude Code, and
+  Codex in regression tests.
+- Address the forensic Gate-1 re-review: make the native `smoke` matrix
+  (including `opencode-validation-resume`) a required `ci-gate` dependency and
+  fix the activation-wait retry for the pinned host's client-mapped 503; run
+  fresh-clone onboarding smoke on both Linux x64 and macOS arm64 (explicit
+  architecture assertion); extend fresh scope-change policy inheritance to the
+  Claude Code and Codex host config pairs; inspect pending dependency recovery
+  before `ALREADY_INSTALLED` and include complete `--install-scope`,
+  `--core-tarball`, and `--force` recovery guidance with valid-journal
+  regression tests.
+- Address Gate-1 safety review findings: authorize and plan policy/config before
+  lock acquisition and all installation mutations; apply one policy-planning
+  authority to fresh installs, reinstalls, and scope changes including inherited
+  global policy and config overrides; reject duplicate/conflicting scope, host,
+  and policy flags; share one read-only preflight between preview and apply
+  (ownership, native target, partial install, mandate ownership, and recovery
+  state); resolve doctor policy sessions from the canonical global session
+  pointer; correct invalid inspect/upgrade and recovery command guidance; and
+  support npm 11 with verified Node 24 minimums. Runtime compatibility and
+  onboarding smoke are now merge-blocking through `ci-gate`.
+- Correct installer policy-reset and config-stripping defects: `--force`
+  reinstalls no longer reset a stronger configured policy to `team`, invalid or
+  obsolete config keys are no longer silently dropped, and non-OpenCode config
+  updates use the same strict validation and preservation rules as OpenCode.
+  Reconcile retired `presentation.opencode` documentation, project-first install
+  examples, Node 20 references, and the pinned OpenCode API baseline with the
+  current contracts.
 - Run the native OpenCode API update integration suite without load-sensitive
   PERF timing and measure PERF separately with the dedicated single-worker
   command. The 2.4.3 API candidate had passed type, baseline and SDK contract
@@ -2258,6 +2301,37 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- **Breaking installer contract:** require an explicit `--install-scope repo|global`
+  for `flowguard install` and `flowguard uninstall`; missing or implicit scope
+  fails before any file, lock, dependency, or host change. Reinstalls preserve
+  the existing `flowguard.json` policy mode unless `--policy-mode` is explicit;
+  weaker or incomparable protection changes require `--allow-policy-downgrade`
+  and any explicit change below `FLOWGUARD_POLICY_PATH` central minimum is
+  rejected. Policy protection is compared by canonical effective dimensions, not
+  mode names alone. Document the changed CLI contract and synchronize
+  installation, upgrade, troubleshooting, air-gapped, and distribution guides.
+- **Breaking configuration contract:** validate `flowguard.json` strictly at
+  every declared object level (including policy, logging, profile, host,
+  archive, presentation, and IdP claim mapping). Unknown and retired keys fail
+  closed with an exact configuration path instead of being silently stripped or
+  normalized; valid configurations remain usable. Doctor and persistence report
+  path-specific validation errors and point to manual recovery.
+- **Runtime support:** require Node.js `^22.19.0 || ^24.0.0` and npm
+  `^10.0.0 || ^11.0.0` in `package.json` and the lockfile to match transitive
+  native dependencies and npm 11 on Node 24. Update the Node compatibility
+  workflow to verify the packed distribution artifact at the 22.19.0 and 24.0.0
+  minimums plus supported and probe releases without suppressing errors, and
+  align onboarding and deployment documentation and scripts with Node.js
+  22.19+.
+- **Onboarding smoke hardening:** require npm >= 10.9.2 before measuring, pass
+  the isolated npm cache to every measured command, fail the run when the
+  10-minute target is missed (exit status 1), and mark the historical acceptance
+  measurement as version-bound rather than current-head evidence. Run the
+  onboarding smoke and the packed-artifact runtime compatibility matrix
+  (22.19.0, 22, 24.0.0, 24) as merge-blocking jobs through `ci-gate`. A
+  fresh-clone check with npm 10.9.7 and an empty cache installed the platform
+  Rolldown binding from the existing lockfile and passed the full suite; no
+  lockfile regeneration was needed.
 - Updated native OpenCode API packages and type baselines to 2.6.7; installed Desktop/CLI support is not certified by this update. Align the native install smoke assertion with the structured `GuiEntrypoint` contract while keeping the 2.2.5 CLI smoke pin and installed acceptance NOT_VERIFIED.
 - Updated native OpenCode API packages and type baselines to 2.6.6; installed Desktop/CLI support is not certified by this update. Align the native install smoke assertion with the structured `GuiEntrypoint` contract while keeping the 2.2.5 CLI smoke pin and installed acceptance NOT_VERIFIED.
 - Bump `fast-check` to 5.0.1 and update the fuzz and property tests for the

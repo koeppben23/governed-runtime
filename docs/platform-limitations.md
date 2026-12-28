@@ -8,8 +8,9 @@ This document enumerates each gap with its impact assessment, mitigation strateg
 
 Terminals or fonts that cannot display FlowGuard's canonical Unicode status
 markers can set `presentation.glyphProfile` to `ascii` in `flowguard.json`. The
-earlier `presentation.opencode.glyphProfile` key keeps its meaning and remains
-readable. This affects only transient `presentation.markdown` markers;
+retired `presentation.opencode.glyphProfile` key is rejected fail-closed, like
+other unknown configuration keys; manual recovery is documented in
+`docs/configuration.md`. This affects only transient `presentation.markdown` markers;
 canonical Unicode `reviewCard` artifacts and arbitrary content are unchanged.
 See [Configuration](./configuration.md#presentationglyphprofile).
 
@@ -37,7 +38,7 @@ FlowGuard operates at different enforcement levels depending on the host platfor
 
 For OpenCode V2.2.4/2.2.5, synchronous denial is not a universal host/OS
 containment guarantee. Native pre-prompt shell and other unobservable host paths
-are outside that claim. The later 2.2.7 API baseline refresh does not re-certify
+are outside that claim. Later API baseline refreshes (see `.sdk-baselines/opencode/version.json`) do not re-certify
 this boundary; installed-host evidence remains version-bound. Under the untrusted co-installed plugins contract, the
 public APIs cannot guarantee final reviewer-input integrity: R4 is `NOT_SUPPORTED`.
 The 2026-11-06 operator decision accepts this as a documented host limitation
@@ -180,7 +181,7 @@ Additional HTTP-mode residual risks that the server cannot eliminate from the in
 
 **Mitigation implemented**:
 
-1. **Self-documenting tool output**: All 14 FlowGuard MCP tools return `phase` in their response. Governance state is embedded in every tool interaction.
+1. **Self-documenting tool output**: All 18 registered FlowGuard MCP tools return `phase` in their response. Governance state is embedded in every tool interaction.
 2. **AGENTS.md instructions**: Document `flowguard_status` as the re-orientation command after compaction.
 3. **Status tool**: `flowguard_status` returns comprehensive governance state (phase, policy mode, obligations, completeness matrix).
 
@@ -213,7 +214,7 @@ Additional HTTP-mode residual risks that the server cannot eliminate from the in
 
 **Code reference**: `scripts/codex-cloud-setup.sh`
 
-**Residual Risk**: LOW — Standard Codex cloud deployment pattern. Requires Node.js >= 20 (available in Codex containers).
+**Residual Risk**: LOW — Standard Codex cloud deployment pattern. Requires Node.js >= 22.19 (available in Codex containers).
 
 ---
 
