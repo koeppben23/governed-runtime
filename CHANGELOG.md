@@ -2262,6 +2262,8 @@ stop`, reviewer child reported it could not complete the falsification).
   `@opentelemetry/auto-instrumentations-node` 0.85.0, exporter/sdk
   0.303.0/3.2.0 packages. No governance authority, evidence format or
   transition contract changed.
+- Bump `actions/upload-pages-artifact` to 5.0.1, keeping the workflow reference
+  SHA-pinned. No runtime, policy or threshold change.
 - Update `github/codeql-action` init and analyze to 4.39.7 together, keeping
   both steps on the same SHA-pinned version. No runtime, policy or threshold
   change.
