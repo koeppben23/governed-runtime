@@ -3,11 +3,18 @@
 FlowGuard is distributed as a pre-built proprietary release artifact via GitHub Releases. No build step required.
 Release publication is tag-driven (`v*`): if no release tag has been published yet, the Releases page can be empty for that repository snapshot.
 
+This page describes the `develop` documentation snapshot. For a published
+artifact, use the documentation at the matching release tag; see
+[Documentation Channels](./documentation-channels.md).
+
 ## Prerequisites
 
 - Node.js 22.19+ (or Node.js 24.x)
 - npm 10.x or 11.x
-- OpenCode V2 (native API baseline: 2.6.7; independently verified host smoke pin: 2.2.5; complete product acceptance remains NO-GO)
+- OpenCode V2 (native API package baseline and native CLI smoke candidate are
+  pinned in `.sdk-baselines/opencode/`; see
+  [Native OpenCode Host Baseline](./native-host-baseline.md); complete product
+  acceptance remains NO-GO)
 
 Choose the installation path that matches your use case: the host plugin
 installation below installs FlowGuard for OpenCode, Claude Code, or Codex; to
@@ -274,6 +281,7 @@ Expected output (truncated):
     [NOTE] policy.configured — defaultMode=... source=...
     [NOTE] policy.resolved — requested=... effective=... source=... gate=...
     [NOTE] policy.session — session-effective ... or NOT_VERIFIED
+
   Status: HEALTHY_WITH_WARNINGS
   M/N actionable checks passed
   Readiness: installation/configuration checks do not prove native host registration, plugin load, or governance activation.

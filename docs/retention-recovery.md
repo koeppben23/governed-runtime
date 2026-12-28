@@ -43,12 +43,12 @@ FlowGuard manages several types of data with different retention requirements. T
 
 ### Retention Triggers
 
-| Event                | FlowGuard Action      | Customer Action                                                                                    |
-| -------------------- | --------------------- | -------------------------------------------------------------------------------------------------- |
-| **Session complete** | Preserves state       | Archive recommended                                                                                |
-| **Session abort**    | Preserves state       | Preserve evidence for analysis; an aborted session is not exportable as a verifiable audit package |
-| **Workspace change** | Marks session invalid | Complete the session before the change; archive it once terminal                                   |
-| **Version upgrade**  | Installs new version  | Complete active sessions (archive terminal ones) with the previous artifact                        |
+| Event                                | FlowGuard Action      | Customer Action                                                                                                                          |
+| ------------------------------------ | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **Session reaches a terminal phase** | Preserves state       | Archive or export according to phase (`COMPLETE`, `ARCH_COMPLETE`, `PEER_REVIEW_COMPLETE`, `REJECTED`); active phases cannot be archived |
+| **Session abort**                    | Preserves state       | Preserve evidence for analysis; an aborted session is not exportable as a verifiable audit package                                       |
+| **Workspace change**                 | Marks session invalid | Complete the session before the change; archive it once terminal                                                                         |
+| **Version upgrade**                  | Installs new version  | Complete active sessions (archive terminal ones) with the previous artifact                                                              |
 
 ---
 
@@ -56,12 +56,18 @@ FlowGuard manages several types of data with different retention requirements. T
 
 ### Archive Creation
 
-| Step | Command    | Description                    |
-| ---- | ---------- | ------------------------------ |
-| 1    | `/review`  | Verify session completeness    |
-| 2    | `/archive` | Create `.tar.gz` with manifest |
-| 3    | Verify     | Run integrity checks           |
-| 4    | Store      | Move to archival storage       |
+`/archive` requires a terminal, non-aborted session (`COMPLETE`,
+`ARCH_COMPLETE`, `PEER_REVIEW_COMPLETE`, or `REJECTED`). Active sessions block
+with `COMMAND_NOT_ALLOWED`; aborted sessions are preserved but block and are not
+exportable as verifiable audit packages. See
+[Archive](./archive.md#archive-process).
+
+| Step | Command               | Description                            |
+| ---- | --------------------- | -------------------------------------- |
+| 1    | Complete the workflow | Reach an eligible terminal phase       |
+| 2    | `/archive`            | Create `.tar.gz` with current manifest |
+| 3    | Verify                | Run integrity checks                   |
+| 4    | Store                 | Move to archival storage               |
 
 **Currently Delivered:**
 
@@ -125,18 +131,21 @@ shown above.
 
 ### Session Recovery
 
-| Scenario         | Recovery Method                 | Notes                       |
-| ---------------- | ------------------------------- | --------------------------- |
-| **State lost**   | Extract from archive            | Verify hash chain integrity |
-| **Audit lost**   | Extract from archive            | Verify hash chain integrity |
-| **Disk failure** | Fresh install + archive extract | Restore session files       |
+| Scenario         | Recovery Method                 | Notes                                                      |
+| ---------------- | ------------------------------- | ---------------------------------------------------------- |
+| **State lost**   | Extract from archive            | Verify archive and hash-chain integrity first              |
+| **Audit lost**   | Extract from archive            | Verify archive and hash-chain integrity first              |
+| **Disk failure** | Fresh install + archive extract | Verify schema compatibility before restoring session files |
 
 **Procedure:**
 
-1. Install FlowGuard on new machine
-2. Extract archive: `tar -xzf session-{id}.tar.gz`
-3. Verify archive integrity
-4. Review state in OpenCode using `/review`
+1. Install FlowGuard on the new machine (with the matching release for the
+   archived schema contract).
+2. Verify the archive integrity with the archive verifier or the offline
+   verifier documented in [Archive](./archive.md#verification).
+3. Extract the archive: `tar -xzf {sessionId}.tar.gz`.
+4. Preserve the extracted evidence and inspect reasons with `/status`; do not
+   mutate persisted state to force cross-schema compatibility.
 
 **Version scope:** archive restore re-creates evidence at the schema version
 that wrote it. A pre-hard-cut session stays unreadable after restore; use the

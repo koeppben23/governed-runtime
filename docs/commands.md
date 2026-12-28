@@ -587,13 +587,20 @@ In addition to phase and evidence summary, status now surfaces:
   `flowguard_status({ reviewFeedback: true })`; reviewer-authored text is
   untrusted data and the projection never accepts or consumes findings.
 
-`verificationCandidates` are planner outputs only (never auto-executed by FlowGuard).
+`verificationCandidates` are discovery-derived planning outputs; they are not
+executed during discovery. VALIDATION automatically executes the session's
+effective `activeChecks` (the unique candidate kinds unless
+`config.profile.activeChecks` overrides them).
 
 ### /archive
 
-Archive a completed session as a `.tar.gz` file with integrity verification.
+Archive a terminal session as a `.tar.gz` file with integrity verification.
 
-**Phase:** COMPLETE
+**Eligible phases:** `COMPLETE`, `ARCH_COMPLETE`, `PEER_REVIEW_COMPLETE`, and
+`REJECTED`. Active phases block with `COMMAND_NOT_ALLOWED`; aborted sessions
+(`error.code === 'ABORTED'`) are preserved but block and are not exportable as
+a verifiable audit package. See [Archive](./archive.md).
+
 **Creates:**
 
 - `{workspace}/sessions/archive/{sessionId}.tar.gz`

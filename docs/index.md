@@ -8,6 +8,16 @@ platform-limited guarantees.
 
 ## Getting Started
 
+### [Documentation Channels: Release vs Develop](./documentation-channels.md)
+
+Choose the documentation that matches a published release artifact or a
+`develop` snapshot, and understand the version boundary between them.
+
+### [Native OpenCode Host Baseline](./native-host-baseline.md)
+
+Canonical summary of the native API package baseline, native CLI smoke candidate,
+and retained historical host baseline.
+
 ### [Installation](./installation.md)
 
 Learn how to install and configure FlowGuard.

@@ -23,6 +23,11 @@ This document describes how FlowGuard releases are produced, distributed, and su
 FlowGuard uses semantic versioning and distributes pre-built proprietary artifacts via GitHub Releases.
 Release publication is tag-driven (`v*`): if no release tag has been published yet, the Releases page can be empty for that repository snapshot.
 
+Documentation follows the release boundary: published release artifacts are
+documented at their release tag, while `develop` documentation describes the
+post-release development snapshot. See
+[Documentation Channels](./documentation-channels.md) for the selection guide.
+
 ---
 
 ## Delivery Scope
@@ -88,7 +93,9 @@ runs this verification in strict mode and requires the read-only
 
 After a release, `main` and `develop` remain genealogically divergent by design;
 release metadata is synced back to `develop` through a protected PR instead of
-merging the branch histories.
+merging the branch histories. Until that sync, `develop` keeps its own snapshot
+metadata and must not be presented as the published release; see
+[Documentation Channels](./documentation-channels.md).
 
 ### Artifact Creation
 

@@ -91,10 +91,12 @@ observer plugin. It passed 1/1 against the exact packed artifact with the
 repository-pinned native CLI candidate `2.2.5`; a one-off rerun with the
 installed Desktop `2.2.6` CLI (temporary candidate-version override, restored
 afterwards) also passed 1/1. The recorded installed evidence remains
-version-bound to the `2.2.5` run. The repository's current native API baseline
-is `2.6.7`, while the independently verified host smoke pin remains `2.2.5`; the
-API baseline update does not extend this installed evidence. The real active
-profile was not uninstalled. Zero-restart upgrade still requires an external
+version-bound to the `2.2.5` run. At the time of this record the native API
+baseline was `2.6.7`, while the independently verified host smoke pin remained
+`2.2.5`; current baseline authorities are consolidated in
+[Native OpenCode Host Baseline](../native-host-baseline.md). The API baseline
+update does not extend this installed evidence. The real active profile was not
+uninstalled. Zero-restart upgrade still requires an external
 revision-A-to-B runtime fingerprint proof; the installer self-restart guard
 remains untouched.
 

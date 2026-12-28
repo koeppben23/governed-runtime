@@ -38,6 +38,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Harden documentation and release integrity: separate published release and
+  `develop` documentation channels, align release status across README and the
+  product one-pager, remove stale version examples, consolidate the native
+  OpenCode API/CLI/historical baseline reference in one canonical page backed by
+  the `.sdk-baselines/opencode/` JSON authorities, synchronize archive and
+  session-lifecycle eligibility/digest/schema guidance, align documented doctor
+  output with the formatter contract, and add semantic cross-document
+  consistency tests for these surfaces.
 - Harden the end-user journey: add a reproducible host-selectable quickstart
   with manual checksum verification before the first `npx` execution, add
   `flowguard doctor --strict` as an installation/configuration CI gate that

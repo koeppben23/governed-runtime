@@ -404,6 +404,7 @@ This gives operators and compliance stakeholders a concrete vocabulary for syste
 ## Product Facts
 
 - **Version:** 2.0.0-tp.2
+- **Released Technical Preview:** 2.0.0-tp.3 (2026-11-26; not the `develop` snapshot)
 - **Language:** TypeScript (100%, zero-bridge architecture)
 - **Distribution:** Pre-built proprietary release artifact (`flowguard-core-{version}.tgz`) via GitHub Releases
 - **Release Integrity:** SHA-256 checksums + CycloneDX SBOM + GitHub provenance attestation

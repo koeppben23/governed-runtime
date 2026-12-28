@@ -1,7 +1,10 @@
 # MUT4: Host Mutation Completion Verification
 
 Date: 2026-10-22. Finding: [#1172](https://github.com/koeppben23/governed-runtime/issues/1172).
-Host: OpenCode **1.19.3**, pinned by `.sdk-baselines/opencode/host-version.json`.
+Host at execution: OpenCode **1.19.3**. This is a historical evidence record;
+current native baseline authorities are consolidated in
+[Native OpenCode Host Baseline](../native-host-baseline.md), and the retained
+historical `host-version.json` is not V2 certification.
 Upstream commit: `e3c4eb242585dcd77be1a867391b7c25fd47ce52`.
 Executed locally on macOS with Node 22.22.2 and a deterministic local capture
 provider; no external model credentials are needed.
@@ -86,8 +89,9 @@ npm run mutation -- --mutate src/machine/workflow-directive.ts,src/state/evidenc
 - `NOT_VERIFIED`: the original `development-05-implement` raw artifacts were not
   available. The new reproduction is independent evidence of the same failure
   mechanism, not a claimed replay of that historical run.
-- `NOT_VERIFIED`: OpenCode 1.19.4 has not been accepted as equivalent. Run the
-  relevant host experiment separately before upgrading the exact baseline.
+- `NOT_VERIFIED`: OpenCode 1.19.4 has not been accepted as equivalent to the
+  historical 1.19.3 execution host. Run the relevant host experiment separately
+  before upgrading the exact baseline.
 - MUT5 remains open. The edit fix makes no universal shell/process-quiescence
   claim and does not introduce a shell command-string classifier.
 - `NOT_VERIFIED`: full base-profile mutation admission has not been established

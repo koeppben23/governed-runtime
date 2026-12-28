@@ -170,7 +170,7 @@ for the superseded migration proposal.
 **FlowGuard validates state on read.** A release that requires an incompatible
 schema or evidence contract rejects the state at hydrate time with an explicit
 BLOCKED `SCHEMA_VALIDATION_FAILED` (or `SESSION_STATE_INCOMPATIBLE` at the
-`readState` contract preflight for pre-v10 state).
+`readState` contract preflight for pre-v11 state).
 Do not edit persisted state to bridge that boundary. Complete an active session
 or archive a terminal one with the release that wrote it, then start a fresh
 session after upgrading — see the operator recovery tree below.
@@ -260,7 +260,11 @@ or mandate digests to bridge the version boundary.
 
 ### Archive Compatibility
 
-Archives are tar.gz files containing structured JSON. Archive readability depends on the archive format used by each version.
+Archives are tar.gz files containing structured JSON and a manifest with the
+current hard-cut schema `archive-manifest.v4`. Older manifest versions are
+rejected fail-closed at verification with `manifest_parse_error`/schema
+validation; there is no in-place migration or re-sealing of older archives. See
+[Archive](./archive.md#manifest-schema-versions).
 
 **Customer Responsibility:**
 

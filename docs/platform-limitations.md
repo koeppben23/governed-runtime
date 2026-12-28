@@ -36,10 +36,12 @@ FlowGuard operates at different enforcement levels depending on the host platfor
 | `hook_gated`  | Claude Code, Codex  | Out-of-process hook evaluation. Best-effort fail-closed — platform may proceed on hook failure.                           |
 | `advisory`    | Any (MCP-only)      | Governance decisions returned as tool output. LLM must comply voluntarily.                                                |
 
-For OpenCode V2.2.4/2.2.5, synchronous denial is not a universal host/OS
-containment guarantee. Native pre-prompt shell and other unobservable host paths
-are outside that claim. Later API baseline refreshes (see `.sdk-baselines/opencode/version.json`) do not re-certify
-this boundary; installed-host evidence remains version-bound. Under the untrusted co-installed plugins contract, the
+For the OpenCode V2.2.4/2.2.5 evidence line, synchronous denial is not a
+universal host/OS containment guarantee. Native pre-prompt shell and other
+unobservable host paths are outside that claim. Later API baseline refreshes do
+not re-certify this boundary; installed-host evidence remains version-bound.
+Current baseline authorities are consolidated in
+[Native OpenCode Host Baseline](./native-host-baseline.md). Under the untrusted co-installed plugins contract, the
 public APIs cannot guarantee final reviewer-input integrity: R4 is `NOT_SUPPORTED`.
 The 2026-11-06 operator decision accepts this as a documented host limitation
 under the trusted-plugin operating model; untrusted co-installed plugins are

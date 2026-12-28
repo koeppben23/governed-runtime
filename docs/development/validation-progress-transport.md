@@ -57,9 +57,12 @@ acceptance and confirmed subprocess start. No local live update is claimed.
 
 Reference source: `develop` at `41b2932e32fc84b64af435486c0ecfa3ad837c15`.
 Local execution: 11 November 2026, macOS arm64, Node 22.22.2 / npm 10.9.7,
-exact native CLI candidate `@opencode/cli@2.2.5`. The repository API dependencies
-remain `@opencode/plugin` / `@opencode/client` 2.2.7. The independently declared
-CLI candidate remains owned by `.sdk-baselines/opencode/cli-candidate.json`.
+exact native CLI candidate `@opencode/cli@2.2.5`. At that execution the
+repository API dependencies were `@opencode/plugin` / `@opencode/client` 2.2.7;
+current baselines are owned by `.sdk-baselines/opencode/` and summarized in
+[Native OpenCode Host Baseline](../native-host-baseline.md). The independently
+declared CLI candidate remains owned by
+`.sdk-baselines/opencode/cli-candidate.json`.
 
 ## Executable evidence
 
