@@ -6,7 +6,7 @@
  *
  * If these packages are not installed, importing this module will throw.
  *
- * ```ts
+ * ```ts flowguard-example
  * import {
  *   HttpTimestampAuthorityProvider,
  *   PkijsTimestampVerifier,

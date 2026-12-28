@@ -7,7 +7,7 @@
  *
  * Usage in tests:
  *
- * ```ts
+ * ```ts flowguard-example
  * import { createTestContext } from '@flowguard/core/testing';
  *
  * const ctx = createTestContext('2026-01-01T00:00:00.000Z');

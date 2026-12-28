@@ -3,6 +3,18 @@
  * Compile every documented public TypeScript example against the packed
  * `@flowguard/core` artifact.
  *
+ * Public Markdown and public entry-point JSDoc TypeScript fences must be
+ * explicitly classified in the fence info string:
+ *
+ *   ```ts flowguard-example
+ *   ```ts flowguard-example=<group-id>   # grouped multi-part example
+ *   ```ts flowguard-illustrative        # explicitly not compiled
+ *
+ * Standalone examples are compiled separately. Only blocks with the same
+ * `flowguard-example=<group-id>` in the same source file are concatenated.
+ * Add `flowguard-run` to a standalone example to also execute its emitted
+ * JavaScript against the installed packed artifact.
+ *
  * The check also verifies that every `package.json#exports` entry point is
  * inventoried in README.md and the public API JSDoc table, and that documented
  * imports use only declared package export paths.
@@ -29,7 +41,28 @@ import ts from 'typescript';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..');
 const PACKAGE_NAME = '@flowguard/core';
-const IGNORED_DIRS = new Set(['.git', '.opencode', 'coverage', 'dist', 'node_modules', 'vendor']);
+const TS_LANGUAGES = new Set(['ts', 'typescript']);
+const IGNORED_DIRS = new Set([
+  '.git',
+  '.opencode',
+  'coverage',
+  'dist',
+  'host-probes',
+  'node_modules',
+  'vendor',
+]);
+const GROUP_MARKER = /^flowguard-example=([A-Za-z0-9][A-Za-z0-9._-]*)$/;
+const COMPILER_OPTIONS = {
+  target: ts.ScriptTarget.ES2022,
+  module: ts.ModuleKind.NodeNext,
+  moduleResolution: ts.ModuleResolutionKind.NodeNext,
+  strict: true,
+  exactOptionalPropertyTypes: true,
+  noEmit: true,
+  skipLibCheck: true,
+  verbatimModuleSyntax: true,
+  forceConsistentCasingInFileNames: true,
+};
 
 export class PublicApiExampleError extends Error {
   constructor(message, details = []) {
@@ -72,63 +105,223 @@ function exportTargetToSource(root, target) {
   return resolve(root, sourcePath);
 }
 
-export function extractMarkdownTsBlocks(source) {
+function dedent(lines, indent) {
+  if (indent === 0) return lines;
+  return lines.map((line) => {
+    let count = 0;
+    while (count < indent && line[count] === ' ') count += 1;
+    return line.slice(count);
+  });
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function parseFencedBlocks(source, { sourceRel = '<input>', startLineOffset = 0 } = {}) {
   const lines = source.split('\n');
   const blocks = [];
   let open;
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index] ?? '';
     if (!open) {
-      const fence = /^```\s*(ts|typescript)\s*$/.exec(line);
-      if (fence) open = { startLine: index + 1, language: fence[1], lines: [] };
+      const match = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line);
+      if (!match) continue;
+      const fence = match[2];
+      const rest = match[3] ?? '';
+      if (fence[0] === '`' && rest.includes('`')) continue;
+      open = {
+        char: fence[0],
+        length: fence.length,
+        indent: (match[1] ?? '').length,
+        info: rest.trim(),
+        startLine: index + 1 + startLineOffset,
+        lines: [],
+      };
       continue;
     }
-    if (/^```\s*$/.test(line)) {
+    const closing = new RegExp(`^\\s*${escapeRegExp(open.char)}{${open.length},}\\s*$`);
+    if (closing.test(line)) {
+      const tokens = open.info.length > 0 ? open.info.split(/\s+/) : [];
       blocks.push({
         startLine: open.startLine,
-        language: open.language,
-        code: open.lines.join('\n'),
+        info: open.info,
+        language: (tokens[0] ?? '').toLowerCase(),
+        metadata: tokens.slice(1),
+        code: dedent(open.lines, open.indent).join('\n'),
       });
       open = undefined;
       continue;
     }
     open.lines.push(line);
   }
-  return blocks;
-}
-
-export function extractSourceTsBlocks(source) {
-  const lines = source.split('\n');
-  const blocks = [];
-  let open;
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index] ?? '';
-    if (!open) {
-      const fence = /^\s*\*\s*```\s*(ts|typescript)\s*$/.exec(line);
-      if (fence) open = { startLine: index + 1, language: fence[1], lines: [] };
-      continue;
-    }
-    if (/^\s*\*\s*```\s*$/.test(line)) {
-      blocks.push({
-        startLine: open.startLine,
-        language: open.language,
-        code: open.lines.join('\n'),
-      });
-      open = undefined;
-      continue;
-    }
-    open.lines.push(line.replace(/^\s*\*\s?/, ''));
+  if (open) {
+    throw new PublicApiExampleError('Unclosed fenced code block', [
+      `${sourceRel}:${open.startLine}: fence opened but not closed`,
+    ]);
   }
   return blocks;
 }
 
+export function extractMarkdownBlocks(source, sourceRel = '<markdown>') {
+  return parseFencedBlocks(source, { sourceRel });
+}
+
+export function extractSourceBlocks(source, sourceRel = '<source>') {
+  const blocks = [];
+  const commentPattern = /\/\*\*[\s\S]*?\*\//g;
+  let match;
+  while ((match = commentPattern.exec(source)) !== null) {
+    const startLine = source.slice(0, match.index).split('\n').length;
+    const stripped = match[0]
+      .split('\n')
+      .map((line, index) => {
+        if (index === 0) return line.replace(/^\s*\/\*\*\s?/, '');
+        return line.replace(/^\s*\*\s?/, '').replace(/\s*\*\/\s*$/, '');
+      })
+      .join('\n');
+    blocks.push(
+      ...parseFencedBlocks(stripped, {
+        sourceRel,
+        startLineOffset: startLine - 1,
+      }),
+    );
+  }
+  return blocks;
+}
+
+export function classifyFencedBlocks(sourceRel, blocks) {
+  const classified = [];
+  for (const block of blocks) {
+    const markers = block.metadata.filter((token) => token.startsWith('flowguard-'));
+    const isTs = TS_LANGUAGES.has(block.language);
+    if (!isTs) {
+      if (markers.length > 0) {
+        throw new PublicApiExampleError('Unsupported public example language', [
+          `${sourceRel}:${block.startLine}: marker '${markers[0]}' is only supported for ts/typescript blocks (found '${block.language || 'none'}')`,
+        ]);
+      }
+      continue;
+    }
+    if (markers.length === 0) {
+      throw new PublicApiExampleError('Unclassified public TypeScript code block', [
+        `${sourceRel}:${block.startLine}: add flowguard-example, flowguard-example=<group-id>, or flowguard-illustrative to the fence info string`,
+      ]);
+    }
+    let kind;
+    let group = null;
+    let run = false;
+    for (const marker of markers) {
+      if (marker === 'flowguard-illustrative') {
+        if (kind !== undefined) {
+          throw new PublicApiExampleError('Conflicting public example classification', [
+            `${sourceRel}:${block.startLine}: block has multiple classification markers`,
+          ]);
+        }
+        kind = 'illustrative';
+        continue;
+      }
+      if (marker === 'flowguard-example') {
+        if (kind !== undefined) {
+          throw new PublicApiExampleError('Conflicting public example classification', [
+            `${sourceRel}:${block.startLine}: block has multiple classification markers`,
+          ]);
+        }
+        kind = 'example';
+        continue;
+      }
+      const groupMatch = GROUP_MARKER.exec(marker);
+      if (groupMatch) {
+        if (kind !== undefined) {
+          throw new PublicApiExampleError('Conflicting public example classification', [
+            `${sourceRel}:${block.startLine}: block has multiple classification markers`,
+          ]);
+        }
+        kind = 'example';
+        group = groupMatch[1];
+        continue;
+      }
+      if (marker === 'flowguard-run') {
+        if (run) {
+          throw new PublicApiExampleError('Duplicate flowguard-run marker', [
+            `${sourceRel}:${block.startLine}: flowguard-run may appear only once`,
+          ]);
+        }
+        run = true;
+        continue;
+      }
+      throw new PublicApiExampleError('Unsupported public example marker', [
+        `${sourceRel}:${block.startLine}: unsupported marker '${marker}'`,
+      ]);
+    }
+    if (kind === undefined) {
+      throw new PublicApiExampleError('Missing public example classification', [
+        `${sourceRel}:${block.startLine}: block has flowguard-run but no classification marker`,
+      ]);
+    }
+    if (run && (kind !== 'example' || group !== null)) {
+      throw new PublicApiExampleError('Invalid flowguard-run usage', [
+        `${sourceRel}:${block.startLine}: flowguard-run is only valid on a standalone flowguard-example block`,
+      ]);
+    }
+    classified.push({ block, kind, group, run });
+  }
+  return classified;
+}
+
+export function examplesFromBlocks(sourceRel, blocks) {
+  const classified = classifyFencedBlocks(sourceRel, blocks);
+  const entries = [];
+  const groups = new Map();
+  for (const item of classified) {
+    if (item.kind === 'illustrative') continue;
+    if (item.group === null) {
+      entries.push({
+        source: sourceRel,
+        origins: [item.block.startLine],
+        group: null,
+        run: item.run,
+        code: item.block.code,
+      });
+      continue;
+    }
+    let group = groups.get(item.group);
+    if (!group) {
+      group = {
+        source: sourceRel,
+        origins: [],
+        group: item.group,
+        run: false,
+        parts: [],
+      };
+      groups.set(item.group, group);
+      entries.push(group);
+    }
+    group.origins.push(item.block.startLine);
+    group.parts.push(item.block.code);
+  }
+  return entries.map((entry) => {
+    if (!entry.parts) return entry;
+    return {
+      source: entry.source,
+      origins: entry.origins,
+      group: entry.group,
+      run: entry.run,
+      code: entry.parts.join('\n\n'),
+    };
+  });
+}
+
+export function examplesFromMarkdown(sourceRel, source) {
+  return examplesFromBlocks(sourceRel, extractMarkdownBlocks(source, sourceRel));
+}
+
+export function examplesFromSource(sourceRel, source) {
+  return examplesFromBlocks(sourceRel, extractSourceBlocks(source, sourceRel));
+}
+
 const PACKAGE_IMPORT =
   /(?:from\s+|import\s*\(\s*|import\s+)['"](@flowguard\/core(?:\/[^'"]*)?)['"]/g;
-
-export function hasPackageImport(code) {
-  PACKAGE_IMPORT.lastIndex = 0;
-  return PACKAGE_IMPORT.test(code);
-}
 
 export function extractPackageImportSpecifiers(code) {
   PACKAGE_IMPORT.lastIndex = 0;
@@ -165,30 +358,15 @@ function collectPublicEntrySources(root) {
   return [...sources.values()].sort();
 }
 
-function combineBlocks(sourceRel, blocks) {
-  const origins = blocks.map((block) => block.startLine);
-  const code =
-    blocks
-      .map((block) => `// Source: ${sourceRel}:${block.startLine}\n${block.code}`)
-      .join('\n\n') + '\n';
-  return { source: sourceRel, origins, code };
-}
-
 export function extractPublicApiExamples(root = REPO_ROOT) {
   const examples = [];
   for (const file of collectMarkdownFiles(root)) {
     const sourceRel = relative(root, file).split('\\').join('/');
-    const blocks = extractMarkdownTsBlocks(readText(file)).filter((block) =>
-      hasPackageImport(block.code),
-    );
-    if (blocks.length > 0) examples.push(combineBlocks(sourceRel, blocks));
+    examples.push(...examplesFromMarkdown(sourceRel, readText(file)));
   }
   for (const file of collectPublicEntrySources(root)) {
     const sourceRel = relative(root, file).split('\\').join('/');
-    const blocks = extractSourceTsBlocks(readText(file)).filter((block) =>
-      hasPackageImport(block.code),
-    );
-    if (blocks.length > 0) examples.push(combineBlocks(sourceRel, blocks));
+    examples.push(...examplesFromSource(sourceRel, readText(file)));
   }
   return examples;
 }
@@ -250,18 +428,7 @@ function formatDiagnostics(diagnostics, tempRoot) {
   return ts.formatDiagnostics(diagnostics, host).trim();
 }
 
-export function typecheckExamples(tempRoot, rootNames) {
-  const options = {
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.NodeNext,
-    moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    strict: true,
-    exactOptionalPropertyTypes: true,
-    noEmit: true,
-    skipLibCheck: true,
-    verbatimModuleSyntax: true,
-    forceConsistentCasingInFileNames: true,
-  };
+export function typecheckExamples(tempRoot, rootNames, options = COMPILER_OPTIONS) {
   const program = ts.createProgram(rootNames, options);
   const diagnostics = ts.getPreEmitDiagnostics(program);
   if (diagnostics.length > 0) {
@@ -285,6 +452,40 @@ function installPackedArtifact(tempRoot, tarballPath) {
       [result.error?.message, result.stdout, result.stderr].filter(Boolean),
     );
   }
+}
+
+function runExamples(tempRoot, examplesDir, runnable) {
+  if (runnable.length === 0) return 0;
+  const outDir = join(tempRoot, 'run-build');
+  const options = { ...COMPILER_OPTIONS, noEmit: false, outDir, rootDir: examplesDir };
+  const program = ts.createProgram(
+    runnable.map(({ filePath }) => filePath),
+    options,
+  );
+  const preEmit = ts.getPreEmitDiagnostics(program);
+  const emit = program.emit();
+  const diagnostics = [...preEmit, ...emit.diagnostics];
+  if (diagnostics.length > 0 || emit.emitSkipped) {
+    throw new PublicApiExampleError(
+      'Documented runnable public TypeScript example failed to emit',
+      formatDiagnostics(diagnostics, tempRoot).split('\n'),
+    );
+  }
+  for (const { example, filePath } of runnable) {
+    const jsPath = join(outDir, `${basename(filePath).replace(/\.ts$/, '.js')}`);
+    const result = spawnSync(process.execPath, [jsPath], {
+      cwd: tempRoot,
+      encoding: 'utf8',
+      env: { ...process.env, FORCE_COLOR: '0' },
+    });
+    if (result.error || result.status !== 0) {
+      throw new PublicApiExampleError(
+        `Documented runnable public example failed: ${example.source}`,
+        [result.error?.message, result.stdout, result.stderr].filter(Boolean),
+      );
+    }
+  }
+  return runnable.length;
 }
 
 export function compilePublicApiExamples({ tarball, root = REPO_ROOT, log = console.log } = {}) {
@@ -314,21 +515,25 @@ export function compilePublicApiExamples({ tarball, root = REPO_ROOT, log = cons
     installPackedArtifact(tempRoot, tarballPath);
     const examplesDir = join(tempRoot, 'examples');
     mkdirSync(examplesDir, { recursive: true });
-    const files = examples.map((example, index) => {
+    const files = [];
+    const runnable = [];
+    examples.forEach((example, index) => {
       const filePath = join(
         examplesDir,
         `${String(index).padStart(2, '0')}-${safeFileStem(example.source)}.ts`,
       );
+      const groupNote = example.group ? ` [group ${example.group}]` : '';
       writeFileSync(
         filePath,
-        `// Public API example from ${example.source} (lines ${example.origins.join(', ')})\n${example.code}`,
+        `// Public API example from ${example.source} (lines ${example.origins.join(', ')})${groupNote}\n${example.code}\n\nexport {};\n`,
       );
-      return filePath;
+      files.push(filePath);
+      if (example.run) runnable.push({ example, filePath });
     });
     const entrypointProbe = join(examplesDir, 'entrypoints.ts');
     writeFileSync(
       entrypointProbe,
-      `${packageSpecifiers.map((specifier) => `import '${specifier}';`).join('\n')}\n`,
+      `${packageSpecifiers.map((specifier) => `import '${specifier}';`).join('\n')}\nexport {};\n`,
     );
     files.push(entrypointProbe);
     writeFileSync(
@@ -353,10 +558,11 @@ export function compilePublicApiExamples({ tarball, root = REPO_ROOT, log = cons
       )}\n`,
     );
     typecheckExamples(tempRoot, files);
+    const executed = runExamples(tempRoot, examplesDir, runnable);
     log(
-      `[public-api-examples] OK: compiled ${examples.length} documented example file(s) and ${packageSpecifiers.length} export entry point(s) against ${basename(tarballPath)}`,
+      `[public-api-examples] OK: compiled ${examples.length} documented example file(s), executed ${executed} runnable example(s), and verified ${packageSpecifiers.length} export entry point(s) against ${basename(tarballPath)}`,
     );
-    return { examples: examples.length, entrypoints: packageSpecifiers.length };
+    return { examples: examples.length, executed, entrypoints: packageSpecifiers.length };
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }

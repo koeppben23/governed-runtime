@@ -26,7 +26,7 @@
  *
  * ## Quick Start
  *
- * ```ts
+ * ```ts flowguard-example
  * import { getPolicyPreset, type FlowGuardPolicy } from '@flowguard/core';
  *
  * const policy: FlowGuardPolicy = getPolicyPreset('regulated');

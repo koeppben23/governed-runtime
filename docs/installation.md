@@ -9,6 +9,11 @@ Release publication is tag-driven (`v*`): if no release tag has been published y
 - npm 10.x or 11.x
 - OpenCode V2 (native API baseline: 2.6.7; independently verified host smoke pin: 2.2.5; complete product acceptance remains NO-GO)
 
+Choose the installation path that matches your use case: the host plugin
+installation below installs FlowGuard for OpenCode, Claude Code, or Codex; to
+embed `@flowguard/core` in your own Node.js/TypeScript program, use
+[Programmatic / Library Integration](#programmatic--library-integration).
+
 ## Installation Steps
 
 ### 1. Download the Release Artifact
@@ -226,6 +231,99 @@ a command file. Install and `doctor` refuse a target that contains
 `commands/start.md`, whoever owns it, with `MANAGED_ARTIFACT_CONFLICT`: such a
 file would collide with the native command. Move or rename it, then retry;
 `--force` does not remove it.
+
+## Programmatic / Library Integration
+
+Use this path when importing `@flowguard/core` in your own Node.js/TypeScript
+application or library. The host plugin installer above places
+`@flowguard/core` under the host configuration directory (for example
+`.opencode/node_modules/@flowguard/core`); it does not add the package to your
+project root's dependencies, so a root-level `import ... from '@flowguard/core'`
+fails with `ERR_MODULE_NOT_FOUND`. Library consumers install the release
+tarball directly into their own project, using the same artifact path the
+`public-api-examples` CI gate verifies.
+
+### 1. Download and Verify the Release Artifact
+
+Download `flowguard-core-{version}.tgz` and `checksums.sha256` from the
+[Releases page](https://github.com/koeppben23/governed-runtime/releases) into
+the same directory (for example `vendor/`). Verify the checksum before
+installing or executing any package code:
+
+```bash
+sha256sum -c checksums.sha256
+```
+
+On macOS use `shasum -a 256 -c checksums.sha256`; on Windows compare
+`Get-FileHash .\flowguard-core-{version}.tgz -Algorithm SHA256` with the hash in
+`checksums.sha256`. Do not install when verification fails.
+
+### 2. Install as a Project Dependency
+
+The package is ESM-only (`"type": "module"`) and ships TypeScript declarations
+through NodeNext-compatible subpath exports. In your consumer project:
+
+```bash
+# package.json must declare "type": "module"
+npm install --ignore-scripts --no-audit --no-fund ./vendor/flowguard-core-{version}.tgz
+npm install --save-dev typescript
+```
+
+The `public-api-examples` gate uses the same local-tarball dependency install
+(`npm install --ignore-scripts --no-audit --no-fund --no-package-lock <tarball>`)
+in an isolated consumer project before strict NodeNext typechecking. No host
+plugin installation or global installation is required.
+
+### 3. Configure TypeScript and ESM
+
+Use `module: "NodeNext"` and `moduleResolution: "NodeNext"` so TypeScript
+resolves the package's `exports` map. For example, `tsconfig.json`:
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src/**/*.ts"]
+}
+```
+
+### 4. Compile and Run a Public API Example
+
+Create `src/example.ts`:
+
+```ts flowguard-example flowguard-run
+import { getPolicyPreset, type FlowGuardPolicy } from '@flowguard/core';
+
+const policy: FlowGuardPolicy = getPolicyPreset('team');
+console.log(policy.mode);
+```
+
+Compile and execute it:
+
+```bash
+npx tsc
+node dist/example.js
+```
+
+Expected output:
+
+```
+team
+```
+
+This example is compiled and executed against the packed artifact by the
+`public-api-examples` CI gate. For all exported entry points (including
+`@flowguard/core/testing` and `@flowguard/core/tsa`), see the package table in
+[README](../README.md#canonical-import-paths).
 
 ## Install from Local Source Checkout
 

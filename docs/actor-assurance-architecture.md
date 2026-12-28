@@ -123,7 +123,7 @@ The following tiers are defined in ascending order of assurance strength:
 
 This is the canonical actor identity structure used throughout FlowGuard.
 
-```typescript
+```typescript flowguard-illustrative
 interface ActorIdentity {
   /** Stable identifier for audit attribution. */
   id: string | null;
@@ -156,7 +156,7 @@ interface ActorIdentity {
 
 For regulated approval attribution (four-eyes, review decisions).
 
-```typescript
+```typescript flowguard-illustrative
 interface DecisionIdentity {
   actorId: string;
   actorEmail: string | null;
@@ -174,7 +174,7 @@ interface DecisionIdentity {
 
 Replaces `requireVerifiedActorsForApproval: boolean`.
 
-```typescript
+```typescript flowguard-illustrative
 type MinimumAssurance = 'best_effort' | 'claim_validated' | 'idp_verified';
 
 interface FlowGuardPolicy {

@@ -17,7 +17,7 @@ The response is assembled in
 [`src/integration/tools/validation/run-check-presentation.ts`](../../src/integration/tools/validation/run-check-presentation.ts)
 by `formatRunCheckResponse`. The data already exists there as `remainingChecks`:
 
-```ts
+```ts flowguard-illustrative
 const remainingChecks = input.finalState.activeChecks.filter(
   (checkId) =>
     !finalValidation.some(
@@ -29,7 +29,7 @@ const remainingChecks = input.finalState.activeChecks.filter(
 Extend the response literal next to `remainingChecks` (the added line is the
 last one):
 
-```ts
+```ts flowguard-illustrative
         derivedRepairGuidance: input.derivedRepairGuidance,
         remainingChecks,
         remainingCheckCount: remainingChecks.length,
@@ -59,7 +59,7 @@ only asserts when exactly one active check exists, so its central assertion can
 be skipped. Use an explicit fixture instead (the parallel-checks test in the same
 file shows the state-write pattern):
 
-```ts
+```ts flowguard-illustrative
 it('returns the remaining checks and their count', async () => {
   await driveToValidation();
   const sd = await getSessDir();

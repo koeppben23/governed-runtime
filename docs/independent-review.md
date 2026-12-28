@@ -689,7 +689,7 @@ Independent subagent review is mandatory in every policy mode. It is not configu
 
 ## ReviewFindings Schema
 
-```typescript
+```typescript flowguard-illustrative
 {
   iteration:            number    // 0-based, must match expected iteration
   planVersion:          number    // positive integer, must match current plan version

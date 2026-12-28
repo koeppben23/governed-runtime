@@ -94,11 +94,11 @@ These features are available in FlowGuard 1.2.0.
 
 These features exist but are not enabled by default. Customer must explicitly configure.
 
-| Feature                    | How to Enable                                                              | Notes                                                                        |
-| -------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| **Regulated mode**         | `--policy-mode regulated` or `flowguard.json`                              | Enforces four-eyes principle                                                 |
-| **Custom profiles**        | Programmatic `defaultProfileRegistry` / `ProfileRegistry` API (in-process) | Extends stack-specific rules for embedding consumers; not loaded from config |
-| **Project-scoped install** | `--install-scope repo`                                                     | Commits `.opencode/` to repo                                                 |
+| Feature                    | How to Enable                                                              | Notes                                                                                                              |
+| -------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **Regulated mode**         | `--policy-mode regulated` or `flowguard.json`                              | Enforces four-eyes principle                                                                                       |
+| **Custom profiles**        | Programmatic `defaultProfileRegistry` / `ProfileRegistry` API (in-process) | Adds stack detection and LLM guidance for embedding consumers; not loaded from config and does not activate checks |
+| **Project-scoped install** | `--install-scope repo`                                                     | Commits `.opencode/` to repo                                                                                       |
 
 ---
 
@@ -106,18 +106,18 @@ These features exist but are not enabled by default. Customer must explicitly co
 
 FlowGuard does not provide these capabilities. Customer must address separately.
 
-| Gap                                           | Impact                                      | Workaround                                                                    |
-| --------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------- |
-| **Multi-user sessions**                       | No collaboration, no shared state           | External workflow or ticket system                                            |
-| **CI/CD native integration**                  | No pipeline commands                        | Custom script wrappers                                                        |
-| **Hosted / SaaS deployment**                  | No managed service                          | Self-hosted only                                                              |
-| **Config-loaded custom reason/check plugins** | No dynamic loader for code or reason codes  | Use built-in reasons/checks or contribute an explicit FlowGuard source change |
-| **Per-profile config overrides**              | `profile.overrides` is rejected fail-closed | Use global `profile.activeChecks` or an in-process registered custom profile  |
-| **Compliance certification**                  | No SOC 2, ISO 27001, etc.                   | Customer assessment required                                                  |
-| **LLM output validation**                     | No code correctness guarantees              | External test suite                                                           |
-| **Distributed sessions**                      | No cross-machine state                      | Single-machine only                                                           |
-| **Remote attestation**                        | No third-party verification                 | Manual verification                                                           |
-| **Policy versioning**                         | No audit of policy changes                  | External version control                                                      |
+| Gap                                           | Impact                                      | Workaround                                                                         |
+| --------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------- |
+| **Multi-user sessions**                       | No collaboration, no shared state           | External workflow or ticket system                                                 |
+| **CI/CD native integration**                  | No pipeline commands                        | Custom script wrappers                                                             |
+| **Hosted / SaaS deployment**                  | No managed service                          | Self-hosted only                                                                   |
+| **Config-loaded custom reason/check plugins** | No dynamic loader for code or reason codes  | Use built-in reasons/checks or contribute an explicit FlowGuard source change      |
+| **Per-profile config overrides**              | `profile.overrides` is rejected fail-closed | Use global `profile.activeChecks`; custom profiles add detection/LLM guidance only |
+| **Compliance certification**                  | No SOC 2, ISO 27001, etc.                   | Customer assessment required                                                       |
+| **LLM output validation**                     | No code correctness guarantees              | External test suite                                                                |
+| **Distributed sessions**                      | No cross-machine state                      | Single-machine only                                                                |
+| **Remote attestation**                        | No third-party verification                 | Manual verification                                                                |
+| **Policy versioning**                         | No audit of policy changes                  | External version control                                                           |
 
 ---
 

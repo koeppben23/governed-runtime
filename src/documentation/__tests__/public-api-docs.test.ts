@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import * as flowguard from '../../index.js';
+import { FlowGuardConfigSchema } from '../../config/flowguard-config.js';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
@@ -75,6 +76,31 @@ describe('public API documentation contract', () => {
     expect(profiles).not.toContain('ProfileDefinition');
     expect(profiles).not.toMatch(/\bdisplayName\s*:/);
     expect(profiles).not.toMatch(/\bsignals\s*:\s*\{/);
+  });
+
+  it('documents valid profile configuration and the actual activeChecks semantics', () => {
+    const profiles = read('docs/profiles.md');
+    expect(profiles).not.toMatch(/"rules"\s*:/);
+    expect(profiles).toContain('declarative profile metadata');
+    expect(profiles.replace(/\s+/g, ' ')).toContain('does not by itself activate checks');
+    expect(profiles).toContain('instructions');
+    const jsonBlocks = [...profiles.matchAll(/```json\n([\s\S]*?)```/g)].map(
+      (match) => match[1] ?? '',
+    );
+    expect(jsonBlocks.length).toBeGreaterThan(0);
+    for (const block of jsonBlocks) {
+      expect(FlowGuardConfigSchema.safeParse(JSON.parse(block)).success, block).toBe(true);
+    }
+  });
+
+  it('documents a separate programmatic library consumer install path', () => {
+    const installation = read('docs/installation.md');
+    expect(installation).toContain('## Programmatic / Library Integration');
+    expect(installation).toContain('ERR_MODULE_NOT_FOUND');
+    expect(installation).toContain('npm install --ignore-scripts --no-audit --no-fund');
+    expect(installation).toContain('"moduleResolution": "NodeNext"');
+    expect(installation).toContain('getPolicyPreset');
+    expect(installation).toContain('flowguard-example flowguard-run');
   });
 
   it('limits extension-point claims to public in-process APIs', () => {

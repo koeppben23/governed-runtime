@@ -75,8 +75,9 @@ minimums and current majors; `onboarding-smoke` runs the documented fresh-clone
 `npm ci`/`npm run check`/`npm test` path with an isolated npm cache on Linux x64
 and macOS arm64 (macOS runner architecture asserted); `smoke` aggregates every
 native OpenCode smoke group, including `opencode-validation-resume`;
-`public-api-examples` compiles documented public TypeScript examples against the
-checksum-bound packed artifact and verifies the package export inventory. All
+`public-api-examples` compiles standalone and explicitly grouped documented
+public TypeScript examples, executes designated runnable examples against the
+checksum-bound packed artifact, and verifies the package export inventory. All
 are transitively merge-blocking through the required `ci-gate` aggregator.
 
 The `format` check is the merge-blocking Prettier gate for both protected

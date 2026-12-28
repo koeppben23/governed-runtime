@@ -675,6 +675,12 @@ When an explicit override lists a kind not present in
 
 Applies only to new sessions. Existing sessions retain their snapshot value.
 
+`FlowGuardProfile.activeChecks` is declarative metadata and does not activate
+checks for a new session. A registered custom profile records its declared
+array in `profile-resolution.json` when `config.profile.activeChecks` is unset,
+but effective session checks follow the resolution priority above. Use
+`config.profile.activeChecks` to select checks explicitly.
+
 > **No per-profile config overrides.** The `profile.overrides.<id>.activeChecks`
 > override map is **not** declared in `FlowGuardConfigSchema`
 > (`src/config/flowguard-config.ts`). Unknown keys are rejected fail-closed,
