@@ -986,9 +986,7 @@ describe('raw string masking and traversal guards', () => {
 
     expect(redactSessionState(deepObject(60), 'basic')).toBeDefined();
     expect(() => redactSessionState(deepObject(70), 'basic')).toThrow(/maximum nesting depth/);
-    expect(() => redactSessionState(deepArray(70) as never, 'basic')).toThrow(
-      /maximum nesting depth/,
-    );
+    expect(() => redactSessionState(deepArray(70), 'basic')).toThrow(/maximum nesting depth/);
   });
 
   it('rejects circular references', () => {

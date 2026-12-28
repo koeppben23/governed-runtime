@@ -125,7 +125,7 @@ describe('mapReviewFindingsToReport: challenges reach the author', () => {
     ['an entry without an outcome', { challenges: [challenge({ outcome: undefined })] }],
     ['an entry without a scenario', { challenges: [challenge({ scenario: undefined })] }],
   ])('ignores %s rather than emitting a hollow finding', (_label, input) => {
-    expect(mapReviewFindingsToReport(reviewFindings(input as Record<string, unknown>))).toEqual([]);
+    expect(mapReviewFindingsToReport(reviewFindings(input))).toEqual([]);
   });
 
   it('rejects obsolete findings without the required challenges field at the schema boundary', () => {
