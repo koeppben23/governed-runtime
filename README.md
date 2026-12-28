@@ -277,16 +277,21 @@ Codex are technical previews.
 ### Installation
 
 FlowGuard is distributed as a pre-built proprietary release artifact via GitHub Releases.
+`flowguard` is invoked through `npx --package <tarball>` and is not added to PATH
+by installation. For repository scope, change into the target repository root
+first: relative target paths and relative artifact paths such as `./flowguard-core-{version}.tgz`
+resolve against the current working directory. Keep the tarball and `checksums.sha256`
+in that directory or pass absolute paths.
 
-1. Download `flowguard-core-{version}.tgz` and `checksums.sha256` from the [Releases page](https://github.com/koeppben23/governed-runtime/releases) and keep both files in the same directory. Verify the checksum manually **before the first `npx` execution** (`sha256sum -c checksums.sha256`; macOS `shasum -a 256 -c checksums.sha256`; Windows `Get-FileHash ... -Algorithm SHA256`). Missing or mismatched checksum evidence blocks installation before any artifacts are written.
-2. Preview the isolated evaluation install: `npx --package ./flowguard-core-{version}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --checksums-file ./checksums.sha256 --no-restart-host --dry-run`
-3. Install: `npx --package ./flowguard-core-{version}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --checksums-file ./checksums.sha256 --no-restart-host`
-4. OpenCode V2 watches plugin/config changes; its native reload action forces rediscovery. Installation does not activate governance. Verify the installed host with `flowguard doctor --install-scope repo`; remaining installed Desktop/product and accessibility acceptance is tracked in #1196.
-5. Verify: `npx --package ./flowguard-core-{version}.tgz flowguard doctor --install-scope repo` (use `--strict` in CI to require `HEALTHY` and fail on warnings such as unverified native load/trust).
+1. Download `flowguard-core-{version}.tgz` and `checksums.sha256` from the [Releases page](https://github.com/koeppben23/governed-runtime/releases) into the target repository root and keep both files in the same directory (or pass absolute paths for both). Verify the checksum manually **before the first `npx` execution** (`sha256sum -c checksums.sha256`; macOS `shasum -a 256 -c checksums.sha256`; Windows `Get-FileHash ... -Algorithm SHA256`). Missing or mismatched checksum evidence blocks installation before any artifacts are written.
+2. Preview the isolated evaluation install from the target repository root: `npx --package ./flowguard-core-{version}.tgz flowguard install --host opencode --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --checksums-file ./checksums.sha256 --no-restart-host --dry-run`
+3. Install: `npx --package ./flowguard-core-{version}.tgz flowguard install --host opencode --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --checksums-file ./checksums.sha256 --no-restart-host`
+4. OpenCode V2 watches plugin/config changes; its native reload action forces rediscovery. Installation does not activate governance. Verify the installed host with `npx --package ./flowguard-core-{version}.tgz flowguard doctor --host opencode --install-scope repo`; remaining installed Desktop/product and accessibility acceptance is tracked in #1196.
+5. Verify: `npx --package ./flowguard-core-{version}.tgz flowguard doctor --host opencode --install-scope repo` (use `--strict` in CI to fail on installation/configuration warnings; operational runtime/trust warnings remain explicitly `NOT_VERIFIED` and do not fail the strict installation gate).
 
 `--install-scope repo|global` is required for `install` and `uninstall`: choose
 `repo` for isolated evaluation or `global` deliberately for a machine-wide
-install. Use the same scope for `doctor` and `uninstall`. Reinstalls with
+install. Use the same `--host` and scope for `doctor` and `uninstall`. Reinstalls with
 `--force` preserve the existing policy mode unless `--policy-mode` is explicit;
 a weaker or incomparable policy change also requires `--allow-policy-downgrade`.
 `--dry-run` leaves files, configuration, dependencies, locks, and host processes

@@ -36,9 +36,20 @@ later `develop` documentation does not describe the published artifact.
 
 ### 1. Verify the artifact before its first execution
 
+All commands invoke FlowGuard through `npx` with the verified tarball
+(`--package <tarball>`); installation does not add the `flowguard` binary to
+PATH. Repository-scoped targets and relative artifact paths resolve against the
+current working directory. Change into the repository you want to govern first:
+
+```bash
+cd /path/to/your-repository
+```
+
 Download `flowguard-core-{version}.tgz` and `checksums.sha256` from the same
-approved build into one directory. Verify the checksum **before the first
-`npx` execution**, because `npx` starts package code while resolving the local
+approved build into that repository root (or note absolute paths for both files).
+The examples below use `./flowguard-core-{version}.tgz` and `./checksums.sha256`
+relative to the repository root. Verify the checksum **before the first `npx`
+execution**, because `npx` starts package code while resolving the local
 tarball:
 
 ```bash
@@ -98,7 +109,7 @@ npx --package ./flowguard-core-{version}.tgz flowguard doctor \
 npx --package ./flowguard-core-{version}.tgz flowguard doctor \
   --host codex --install-scope repo
 
-# CI gate: warning checks fail unless the installation is HEALTHY
+# CI installation gate: fail on installation/configuration warnings
 npx --package ./flowguard-core-{version}.tgz flowguard doctor \
   --host opencode --install-scope repo --strict
 ```
@@ -116,23 +127,56 @@ npx --package ./flowguard-core-{version}.tgz flowguard doctor \
   never proves this readiness.
 
 Default `doctor` exits 0 for `HEALTHY` or `HEALTHY_WITH_WARNINGS`; `--strict`
-requires `HEALTHY` and is intended for CI. Both exit non-zero for `NOT_VERIFIED`
-or any `missing`, `modified`, `unmanaged`, `version_mismatch`, or `error` check.
+requires every installation/configuration check to pass and fails on
+installation/configuration warnings. Operational runtime/trust warnings remain
+explicitly `NOT_VERIFIED` and do not fail the strict installation gate. Both
+modes exit non-zero for `NOT_VERIFIED` status or any `missing`, `modified`,
+`unmanaged`, `version_mismatch`, or `error` check.
 
 ### 4. Upgrade, recover, and uninstall
+
+Run these commands from the target repository root for repository scope, keep
+the referenced tarball/checksum files there (or use absolute paths), and use the
+same `--host` (`opencode`, `claude-code`, or `codex`) and `--install-scope`
+(`repo` or `global`) selected for installation.
 
 - **Upgrade:** download and manually verify the new tarball, then reinstall with
   the same host/scope and `--force`; existing policy is preserved unless you
   explicitly authorize a change. See
   [Upgrade and Rollback](./upgrade-rollback.md).
+
+  ```bash
+  npx --package ./flowguard-core-{new}.tgz flowguard install \
+    --host <host> --install-scope <repo|global> \
+    --core-tarball ./flowguard-core-{new}.tgz \
+    --checksums-file ./checksums.sha256 --force
+  ```
+
 - **Recover:** read the doctor check detail and recovery plan. Repair the
-  reported condition, then rerun `doctor`; a real reinstall/repair uses
-  `flowguard install --host <host> --install-scope <repo|global> --core-tarball <path> --force`.
+  reported condition, then rerun `doctor`; a real reinstall/repair using the
+  verified `{version}` artifact uses:
+
+  ```bash
+  npx --package ./flowguard-core-{version}.tgz flowguard install \
+    --host <host> --install-scope <repo|global> \
+    --core-tarball ./flowguard-core-{version}.tgz \
+    --checksums-file ./checksums.sha256 --force
+
+  npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+    --host <host> --install-scope <repo|global>
+  ```
+
   Invalid `flowguard.json` is never migrated: follow
   [Manual Configuration Recovery](./configuration.md#breaking-change-manual-configuration-recovery).
+
 - **Uninstall:** use the same host and scope:
-  `flowguard uninstall --host <host> --install-scope <repo|global>`. See
-  [Host Installation](./host-installation.md) and
+
+  ```bash
+  npx --package ./flowguard-core-{version}.tgz flowguard uninstall \
+    --host <host> --install-scope <repo|global>
+  ```
+
+  See [Host Installation](./host-installation.md) and
   [Installation](./installation.md#uninstall).
 
 ## Start a Session

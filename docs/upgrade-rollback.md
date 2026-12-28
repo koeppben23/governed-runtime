@@ -49,26 +49,40 @@ Use the [native load recovery procedure](./installation.md#native-v2-layout-and-
 after active work is safely stopped, then verify the affected Desktop server's
 plugin and command APIs rather than a separate fresh CLI server.
 
+Run these commands from the target repository root for repository scope (or
+any directory for global scope); relative artifact paths resolve against the
+current working directory. Keep the matching tarball and `checksums.sha256` in
+that directory or pass absolute paths. FlowGuard is invoked through `npx
+--package <tarball> flowguard ...`; installation does not add `flowguard` to
+PATH. Replace `{current}` and `{new}` with the verified artifact versions used
+for the upgrade.
+
 ```bash
 # 0. Pre-upgrade preflight (read-only, workspace-scoped). Exits 1 when this
 #    workspace is not upgrade-ready; historical archives are warnings only.
-flowguard inspect --upgrade-check
+npx --package ./flowguard-core-{current}.tgz flowguard inspect --upgrade-check
 
-# 1. Download new release artifact from your approved release source
-#    (e.g., GitHub Releases, internal artifact store)
+# 1. Download new release artifact and checksums.sha256 into the working
+#    directory from your approved release source (e.g., GitHub Releases).
 
-# 2. Verify checksum manually, or keep checksums.sha256 next to the tarball so
-#    flowguard install verifies it by default
-sha256sum -c checksums.sha256
+# 2. Verify checksum manually; the installer re-checks the same evidence.
+sha256sum -c ./checksums.sha256
 
-# 3. Reinstall with new artifact
-flowguard install --install-scope global --core-tarball ./flowguard-core-{new}.tgz --force
+# 3. Reinstall with the new artifact (same --host and --install-scope as the
+#    original installation; opencode/global shown here).
+npx --package ./flowguard-core-{new}.tgz flowguard install \
+  --host opencode --install-scope global \
+  --core-tarball ./flowguard-core-{new}.tgz \
+  --checksums-file ./checksums.sha256 --force
 
-# 4. Verify installation
-flowguard doctor --install-scope global
+# 4. Verify installation/configuration (strict fails on installation warnings;
+#    operational runtime/trust remains NOT_VERIFIED).
+npx --package ./flowguard-core-{new}.tgz flowguard doctor \
+  --host opencode --install-scope global --strict
 ```
 
-`flowguard inspect --upgrade-check` answers exactly one question: must this
+`npx --package ./flowguard-core-{current}.tgz flowguard inspect --upgrade-check`
+answers exactly one question: must this
 workspace be cleaned up before the upgrade? Active sessions, incompatible or
 unreadable state, missing state with a live audit trail, and invalid live audit
 trails are reported as blockers. Historical archives are inventoried and
@@ -78,10 +92,16 @@ this preflight.
 
 ### Upgrade with Project Installation
 
+Replace `<host>` with `opencode`, `claude-code`, or `codex` and use the same
+host as the original repository-scoped installation.
+
 ```bash
-# In repository directory
 cd /path/to/repository
-flowguard install --core-tarball ./flowguard-core-{new}.tgz --install-scope repo --force
+# Keep the verified tarball and checksums.sha256 in this directory or use absolute paths.
+npx --package ./flowguard-core-{new}.tgz flowguard install \
+  --host <host> --install-scope repo \
+  --core-tarball ./flowguard-core-{new}.tgz \
+  --checksums-file ./checksums.sha256 --force
 ```
 
 If the checksum file is not adjacent to the tarball, pass it explicitly with
@@ -171,11 +191,13 @@ and do not restore session files across a schema boundary — a restored
 pre-boundary session is rejected again at the next read.
 
 1. **Preflight (when the installed release supports it).** Run
-   `flowguard inspect --upgrade-check` with the currently installed artifact and
-   resolve every `blocker` before upgrading. A directory that is not a git
-   worktree reports `WORKSPACE_UNRESOLVED`; a resolvable worktree without an
-   initialized FlowGuard workspace reports `WORKSPACE_NOT_INITIALIZED` — run
-   `flowguard install` for that worktree first. A worktree whose identity
+   `npx --package ./flowguard-core-{current}.tgz flowguard inspect --upgrade-check`
+   with the currently installed artifact and resolve every `blocker` before
+   upgrading. A directory that is not a git worktree reports
+   `WORKSPACE_UNRESOLVED`; a resolvable worktree without an initialized FlowGuard
+   workspace reports `WORKSPACE_NOT_INITIALIZED` — run
+   `npx --package ./flowguard-core-{current}.tgz flowguard install --host <host> --install-scope repo --core-tarball ./flowguard-core-{current}.tgz --checksums-file ./checksums.sha256`
+   for that worktree first. A worktree whose identity
    changed (for example a git remote was added or removed) reports
    `WORKSPACE_IDENTITY_CHANGED` while a session of the prior fingerprint still
    belongs to this worktree and is unresolved — active, or carrying a state or
@@ -251,17 +273,26 @@ Archives are tar.gz files containing structured JSON. Archive readability depend
 
 ### Standard Rollback
 
+Run rollback from the target repository root for repository scope (or any
+directory for global scope), using the same `--host` and `--install-scope` as
+the original installation. Keep the previous tarball and its matching checksum
+file in that directory or pass absolute paths.
+
 ```bash
-# 1. Ensure previous artifact is available
-ls -la vendor/flowguard-core-{old}.tgz
+# 1. Ensure the previous artifact and matching checksum file are available
+ls -la ./flowguard-core-{old}.tgz ./checksums.sha256
 
-# 2. If not available, obtain from backup or approved release source
+# 2. If not available, obtain both from backup or approved release source
 
-# 3. Rollback installation
-flowguard install --install-scope global --core-tarball ./flowguard-core-{old}.tgz --force
+# 3. Rollback installation (opencode/global shown; use your original host/scope)
+npx --package ./flowguard-core-{old}.tgz flowguard install \
+  --host opencode --install-scope global \
+  --core-tarball ./flowguard-core-{old}.tgz \
+  --checksums-file ./checksums.sha256 --force
 
 # 4. Verify
-flowguard doctor --install-scope global
+npx --package ./flowguard-core-{old}.tgz flowguard doctor \
+  --host opencode --install-scope global --strict
 ```
 
 Rollback requires checksum evidence for the previous tarball as well. Keep the
@@ -271,11 +302,12 @@ matching `checksums.sha256` beside the rollback tarball or pass
 ### Rollback Verification
 
 ```bash
-# Verify installation (also reports the installed version in its banner)
-flowguard doctor --install-scope global
+# Verify installation/configuration (strict fails on installation warnings)
+npx --package ./flowguard-core-{old}.tgz flowguard doctor \
+  --host opencode --install-scope global --strict
 
-# Or read the shipped VERSION file directly
-cat "$(npm root -g)/@flowguard/core/VERSION"
+# Or read the shipped VERSION file directly for OpenCode global scope
+cat ~/.config/opencode/node_modules/@flowguard/core/VERSION
 ```
 
 ---
@@ -326,11 +358,16 @@ checksums:
 mkdir /tmp/flowguard-test
 cd /tmp/flowguard-test
 
-# 2. Install new version into this isolated repo scope (with matching checksums.sha256 beside the tarball)
-flowguard install --install-scope repo --core-tarball /path/to/new/flowguard-core-{new}.tgz
+# 2. Install new version into this isolated repo scope
+#    (pass matching checksums.sha256 via --checksums-file or keep it beside the tarball)
+npx --package /path/to/new/flowguard-core-{new}.tgz flowguard install \
+  --host opencode --install-scope repo \
+  --core-tarball /path/to/new/flowguard-core-{new}.tgz \
+  --checksums-file /path/to/new/checksums.sha256
 
-# 3. Test installation
-flowguard doctor --install-scope repo
+# 3. Test installation/configuration
+npx --package /path/to/new/flowguard-core-{new}.tgz flowguard doctor \
+  --host opencode --install-scope repo --strict
 
 # 4. Clean up
 cd /tmp && rm -rf flowguard-test
@@ -339,11 +376,12 @@ cd /tmp && rm -rf flowguard-test
 ### Post-Upgrade Verification
 
 ```bash
-# 1. Verify installation (the doctor banner reports the installed version)
-flowguard doctor --install-scope global
+# 1. Verify installation/configuration
+npx --package ./flowguard-core-{new}.tgz flowguard doctor \
+  --host opencode --install-scope global --strict
 
-# 2. (Optional) Read the shipped VERSION file directly
-cat "$(npm root -g)/@flowguard/core/VERSION"
+# 2. (Optional) Read the shipped VERSION file directly for OpenCode global scope
+cat ~/.config/opencode/node_modules/@flowguard/core/VERSION
 ```
 
 ---

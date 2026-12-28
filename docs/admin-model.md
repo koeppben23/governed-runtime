@@ -99,9 +99,9 @@ FlowGuard supports two roles within a session:
 
 **Currently Delivered:**
 
-- `flowguard install --install-scope <repo|global> --core-tarball <path>`
-- `flowguard uninstall --install-scope <repo|global>`
-- `flowguard doctor --install-scope <repo|global>` for integrity checks
+- `npx --package ./flowguard-core-{version}.tgz flowguard install --host <host> --install-scope <repo|global> --core-tarball ./flowguard-core-{version}.tgz --checksums-file ./checksums.sha256`
+- `npx --package ./flowguard-core-{version}.tgz flowguard uninstall --host <host> --install-scope <repo|global>`
+- `npx --package ./flowguard-core-{version}.tgz flowguard doctor --host <host> --install-scope <repo|global>` for integrity checks
 
 **Customer Responsibility:**
 

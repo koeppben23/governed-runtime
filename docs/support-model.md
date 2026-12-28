@@ -42,7 +42,7 @@ Open a [GitHub Issue](https://github.com/koeppben23/governed-runtime/issues).
 
 Include:
 
-- FlowGuard version (`flowguard doctor --install-scope global` reports the installed version, or read the shipped `VERSION` file)
+- FlowGuard version (`npx --package ./flowguard-core-{version}.tgz flowguard doctor --host opencode --install-scope global` verifies the installation, or read the shipped `VERSION` file)
 - Node.js version (`node --version`)
 - Operating system
 - Steps to reproduce
@@ -114,13 +114,13 @@ available as historical artifacts but are not actively maintained. The
 
 Before opening an issue, check these resources:
 
-| Resource           | Location                                          | Content                                                  |
-| ------------------ | ------------------------------------------------- | -------------------------------------------------------- |
-| Installation guide | [docs/installation.md](./installation.md)         | Standard installation steps                              |
-| Air-gapped guide   | [docs/air-gapped-guide.md](./air-gapped-guide.md) | Offline installation                                     |
-| Troubleshooting    | [docs/troubleshooting.md](./troubleshooting.md)   | FAQ and common errors                                    |
-| Reason codes       | FlowGuard output                                  | Every block includes a reason code and recovery guidance |
-| Doctor command     | `flowguard doctor`                                | Verifies installation integrity                          |
+| Resource           | Location                                                                                                     | Content                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| Installation guide | [docs/installation.md](./installation.md)                                                                    | Standard installation steps                              |
+| Air-gapped guide   | [docs/air-gapped-guide.md](./air-gapped-guide.md)                                                            | Offline installation                                     |
+| Troubleshooting    | [docs/troubleshooting.md](./troubleshooting.md)                                                              | FAQ and common errors                                    |
+| Reason codes       | FlowGuard output                                                                                             | Every block includes a reason code and recovery guidance |
+| Doctor command     | `npx --package ./flowguard-core-{version}.tgz flowguard doctor --host <host> --install-scope <repo\|global>` | Verifies installation integrity                          |
 
 ### Using Reason Codes
 

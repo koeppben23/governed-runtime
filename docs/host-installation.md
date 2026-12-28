@@ -4,14 +4,22 @@ This guide contains the host-specific installation, activation, and trust
 details. Start with [Installation](./installation.md) for release artifact
 verification and the standard install path.
 
+All commands invoke FlowGuard through `npx` with the verified tarball
+(`--package <tarball>`); installation does not add the `flowguard` binary to
+PATH. For repository scope, change into
+the target repository root first: relative plugin/config paths and relative
+artifact paths resolve against the current working directory. Keep the matching
+tarball and `checksums.sha256` in that directory or pass absolute paths.
+
 Before the first `npx` execution for any host, download the matching
 `flowguard-core-{version}.tgz` and `checksums.sha256` and verify them manually
 (`sha256sum -c checksums.sha256`, macOS `shasum -a 256 -c checksums.sha256`, or
 Windows `Get-FileHash ... -Algorithm SHA256`). Keep both files beside each
 other or pass `--checksums-file <path>`; a missing or mismatched checksum blocks
 the install before writes. Use the same `--host` and `--install-scope` for
-`install`, `doctor`, and `uninstall`, and use `doctor --strict` in CI to require
-`HEALTHY` rather than accepting warnings.
+`install`, `doctor`, and `uninstall`, and use `doctor --strict` in CI to fail on
+installation/configuration warnings while runtime/trust readiness remains
+explicitly `NOT_VERIFIED`.
 
 ## Claude Code
 
@@ -19,9 +27,9 @@ Install the approved local artifact with the Claude Code target:
 
 ```bash
 npx --package ./flowguard-core-{version}.tgz flowguard install \
-  --host claude-code \
+  --host claude-code --install-scope repo \
   --core-tarball ./flowguard-core-{version}.tgz \
-  --install-scope repo
+  --checksums-file ./checksums.sha256
 ```
 
 The plugin is installed at `.claude/flowguard-plugin/` for repository scope or
@@ -49,9 +57,9 @@ Install and register the local Codex plugin:
 
 ```bash
 npx --package ./flowguard-core-{version}.tgz flowguard install \
-  --host codex \
+  --host codex --install-scope repo \
   --core-tarball ./flowguard-core-{version}.tgz \
-  --install-scope repo
+  --checksums-file ./checksums.sha256
 ```
 
 Repository scope writes `.agents/plugins/marketplace.json` and
@@ -82,7 +90,7 @@ Use `doctor` for the installed host:
 npx --package ./flowguard-core-{version}.tgz flowguard doctor --host claude-code --install-scope repo
 npx --package ./flowguard-core-{version}.tgz flowguard doctor --host codex --install-scope repo
 
-# CI: warnings (including unverified native load/trust) fail the gate
+# CI installation gate: fail on installation/configuration warnings; runtime/trust remains NOT_VERIFIED
 npx --package ./flowguard-core-{version}.tgz flowguard doctor --host claude-code --install-scope repo --strict
 npx --package ./flowguard-core-{version}.tgz flowguard doctor --host codex --install-scope repo --strict
 ```

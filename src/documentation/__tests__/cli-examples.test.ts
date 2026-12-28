@@ -2,10 +2,11 @@
  * @module documentation/__tests__/cli-examples
  * @description Automated validation of documented FlowGuard CLI examples.
  *
- * Extracts command examples from fenced shell blocks and inline code spans in
- * public documentation and validates verbs/options against the CLI contract.
+ * Extracts shell command examples and documented npm scripts from public
+ * documentation without filtering by known verbs, then validates every
+ * invocation against the canonical npx package invocation and the CLI parser.
  *
- * @test-policy HAPPY, BAD, CORNER
+ * @test-policy HAPPY, BAD, CORNER, EDGE
  */
 
 import { readFileSync, readdirSync } from 'node:fs';
@@ -101,10 +102,12 @@ const BOOLEAN_OPTIONS = new Set([
   '-h',
 ]);
 
-interface CommandExample {
+export interface CommandExample {
   readonly file: string;
   readonly line: number;
   readonly command: string;
+  readonly source: 'fence' | 'inline' | 'npm-script';
+  readonly label?: string;
 }
 
 function collectMarkdown(dir: string): string[] {
@@ -122,84 +125,6 @@ function collectMarkdown(dir: string): string[] {
   return files;
 }
 
-function extractExamples(): CommandExample[] {
-  const examples: CommandExample[] = [];
-  const files = [
-    'README.md',
-    ...collectMarkdown(join(ROOT, 'docs')).map((f) => relative(ROOT, f)),
-  ].sort();
-  for (const relativePath of files) {
-    const lines = readFileSync(join(ROOT, relativePath), 'utf8').replace(/\r\n/g, '\n').split('\n');
-    let fence: string | undefined;
-    let inBlock = false;
-    let current = '';
-    let currentLine = 0;
-    const record = (line: number, command: string) => {
-      const trimmed = command
-        .replace(/^[$]\s*/, '')
-        .replace(/\s+#.*$/, '')
-        .trim();
-      if (
-        !trimmed.startsWith('#') &&
-        /^(?:flowguard|npx)\s+/.test(trimmed) &&
-        /\bflowguard\s+(?:install|uninstall|doctor|inspect|debug-export|run|serve)\b/.test(trimmed)
-      ) {
-        examples.push({ file: relativePath, line, command: trimmed });
-      }
-    };
-    for (let index = 0; index < lines.length; index += 1) {
-      const line = lines[index] ?? '';
-      const fenceMatch = /^\s*```\s*([a-zA-Z0-9-]*)\s*$/.exec(line);
-      if (fenceMatch) {
-        if (!inBlock) {
-          inBlock = true;
-          fence = fenceMatch[1]?.toLowerCase() ?? '';
-        } else {
-          inBlock = false;
-          fence = undefined;
-          if (current) {
-            record(currentLine, current);
-            current = '';
-          }
-        }
-        continue;
-      }
-      if (inBlock) {
-        if (
-          fence === 'json' ||
-          fence === 'jsonc' ||
-          fence === 'mermaid' ||
-          fence === 'yaml' ||
-          fence === 'yml'
-        ) {
-          continue;
-        }
-        const trimmed = line.trimEnd();
-        if (!current) {
-          currentLine = index + 1;
-          current = trimmed.trimStart();
-        } else {
-          current += ` ${trimmed.trimStart()}`;
-        }
-        if (current.endsWith('\\')) {
-          current = current.slice(0, -1).trimEnd();
-          continue;
-        }
-        record(currentLine, current);
-        current = '';
-      } else {
-        for (const match of line.matchAll(/`([^`]*\bflowguard\s+[^`]*)`/g)) {
-          const span = match[1] ?? '';
-          if (!/\s--|\bnpx\b/.test(span)) continue;
-          record(index + 1, span);
-        }
-      }
-    }
-    if (current) record(currentLine, current);
-  }
-  return examples;
-}
-
 function tokenize(command: string): string[] {
   const tokens: string[] = [];
   for (const match of command.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)) {
@@ -208,23 +133,212 @@ function tokenize(command: string): string[] {
   return tokens;
 }
 
-function extractInvocation(command: string): { verb: string; args: string[] } | null {
+function isFlowGuardCliCommand(command: string): boolean {
   const tokens = tokenize(command);
-  const index = tokens.findIndex((token) => token === 'flowguard');
+  if (tokens[0] === 'flowguard') return true;
+  if (tokens[0] !== 'npx') return false;
+  return tokens.slice(1).includes('flowguard');
+}
+
+function normalizeCommand(command: string): string {
+  return command
+    .replace(/^\$\s*/, '')
+    .replace(/\s+#.*$/, '')
+    .trim();
+}
+
+function record(
+  examples: CommandExample[],
+  file: string,
+  line: number,
+  rawCommand: string,
+  source: CommandExample['source'],
+  label?: string,
+): void {
+  const command = normalizeCommand(rawCommand);
+  if (command.length === 0 || command.startsWith('#')) return;
+  if (!isFlowGuardCliCommand(command)) return;
+  examples.push({
+    file,
+    line,
+    command,
+    source,
+    ...(label !== undefined ? { label } : {}),
+  });
+}
+
+function extractJsonScriptExamples(
+  examples: CommandExample[],
+  file: string,
+  startLine: number,
+  block: string,
+): void {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(block);
+  } catch {
+    return;
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+  const scripts = (parsed as { scripts?: unknown }).scripts;
+  if (scripts === null || typeof scripts !== 'object' || Array.isArray(scripts)) return;
+  for (const [name, value] of Object.entries(scripts as Record<string, unknown>)) {
+    if (typeof value !== 'string') continue;
+    record(examples, file, startLine, value, 'npm-script', name);
+  }
+}
+
+export function extractExamplesFromMarkdown(
+  relativePath: string,
+  markdown: string,
+): CommandExample[] {
+  const examples: CommandExample[] = [];
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  let fence:
+    | {
+        char: '`' | '~';
+        length: number;
+        language: string;
+        startLine: number;
+        lines: string[];
+      }
+    | undefined;
+
+  const closeFence = (): void => {
+    if (!fence) return;
+    const block = fence.lines.join('\n');
+    if (fence.language === 'json' || fence.language === 'jsonc') {
+      extractJsonScriptExamples(examples, relativePath, fence.startLine, block);
+      fence = undefined;
+      return;
+    }
+    if (!['mermaid', 'yaml', 'yml', 'ts', 'typescript'].includes(fence.language)) {
+      let current = '';
+      let currentLine = fence.startLine;
+      for (let index = 0; index < fence.lines.length; index += 1) {
+        const raw = fence.lines[index] ?? '';
+        const trimmed = raw.trim();
+        if (current.length === 0) {
+          if (trimmed.length === 0 || trimmed.startsWith('#')) continue;
+          currentLine = fence.startLine + index + 1;
+          current = trimmed;
+        } else {
+          current = `${current} ${trimmed}`;
+        }
+        if (/\\\s*$/.test(current)) {
+          current = current.replace(/\\\s*$/, '').trimEnd();
+          continue;
+        }
+        record(examples, relativePath, currentLine, current, 'fence');
+        current = '';
+      }
+      if (current.length > 0) {
+        record(examples, relativePath, currentLine, current, 'fence');
+      }
+    }
+    fence = undefined;
+  };
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? '';
+    if (!fence) {
+      const open = /^(\s*)(`{3,}|~{3,})\s*(.*)$/.exec(line);
+      if (open) {
+        const delimiter = open[2] ?? '';
+        const info = (open[3] ?? '').trim();
+        const language = info.length > 0 ? (info.split(/\s+/)[0]?.toLowerCase() ?? '') : '';
+        fence = {
+          char: delimiter[0] as '`' | '~',
+          length: delimiter.length,
+          language,
+          startLine: index + 1,
+          lines: [],
+        };
+        continue;
+      }
+      for (const match of line.matchAll(/`([^`\n]+)`/g)) {
+        const span = (match[1] ?? '').trim();
+        if (!isFlowGuardCliCommand(span)) continue;
+        const tokens = tokenize(span);
+        // Plain prose references such as `flowguard doctor` are not executable
+        // examples; option-bearing invocations, npx invocations, and unknown
+        // verbs are captured so typos cannot hide in inline documentation.
+        if (tokens[0] === 'flowguard') {
+          const verb = tokens[1];
+          if (!verb) continue;
+          const hasOption = tokens.some((token) => token.startsWith('-'));
+          if (
+            !hasOption &&
+            COMMANDS.has(verb as typeof COMMANDS extends Set<infer T> ? T : never)
+          ) {
+            continue;
+          }
+        }
+        record(examples, relativePath, index + 1, span, 'inline');
+      }
+      continue;
+    }
+    const closing = new RegExp(`^\\s*${fence.char === '`' ? '`' : '~'}{${fence.length},}\\s*$`);
+    if (closing.test(line)) {
+      closeFence();
+      continue;
+    }
+    fence.lines.push(line);
+  }
+  if (fence) closeFence();
+  return examples;
+}
+
+function extractExamples(): CommandExample[] {
+  const files = [
+    'README.md',
+    'PRODUCT_IDENTITY.md',
+    'PRODUCT_ONE_PAGER.md',
+    ...collectMarkdown(join(ROOT, 'docs')).map((f) => relative(ROOT, f)),
+  ].sort();
+  return files.flatMap((file) =>
+    extractExamplesFromMarkdown(file, readFileSync(join(ROOT, file), 'utf8')),
+  );
+}
+
+function extractInvocation(
+  command: string,
+): { verb: string; args: string[]; prefix: string[] } | null {
+  const tokens = tokenize(command);
+  const index = tokens.indexOf('flowguard');
   if (index < 0) return null;
   const verb = tokens[index + 1];
   if (!verb) return null;
-  return { verb, args: tokens.slice(index + 2) };
+  return {
+    verb,
+    args: tokens.slice(index + 2),
+    prefix: tokens.slice(0, index + 1),
+  };
 }
 
-function validateExample(example: CommandExample): string[] {
+function issuePrefix(example: CommandExample): string {
+  const label = example.label ? ` (npm script ${example.label})` : '';
+  return `${example.file}:${example.line}${label}`;
+}
+
+export function validateExample(example: CommandExample): string[] {
   const errors: string[] = [];
+  const tokens = tokenize(example.command);
+  const flowguardIndex = tokens.indexOf('flowguard');
+  if (flowguardIndex < 0) return [`${issuePrefix(example)}: missing flowguard invocation`];
+  if (tokens[0] !== 'npx') {
+    errors.push(
+      `${issuePrefix(example)}: use the canonical 'npx --package <tarball> flowguard ...' invocation`,
+    );
+  } else if (flowguardIndex < 2 || !tokens.slice(1, flowguardIndex).includes('--package')) {
+    errors.push(`${issuePrefix(example)}: npx invocation must pass --package <tarball>`);
+  }
   const invocation = extractInvocation(example.command);
-  if (!invocation) return [`${example.file}:${example.line}: missing flowguard invocation`];
+  if (!invocation) return [...errors, `${issuePrefix(example)}: missing flowguard command`];
   const { verb, args } = invocation;
   if (verb === '--help' || verb === '-h') return errors;
   if (!COMMANDS.has(verb as typeof COMMANDS extends Set<infer T> ? T : never)) {
-    return [`${example.file}:${example.line}: unknown command '${verb}'`];
+    return [...errors, `${issuePrefix(example)}: unknown command '${verb}'`];
   }
   const optionSet =
     verb === 'install' || verb === 'uninstall'
@@ -245,30 +359,30 @@ function validateExample(example: CommandExample): string[] {
     const token = args[index] ?? '';
     if (!token.startsWith('-')) continue;
     if (!optionSet.has(token) && !(verb === 'doctor' && token === '--help')) {
-      errors.push(`${example.file}:${example.line}: unsupported ${verb} option '${token}'`);
+      errors.push(`${issuePrefix(example)}: unsupported ${verb} option '${token}'`);
       continue;
     }
     if (VALUE_OPTIONS.has(token)) {
       const value = args[index + 1];
       if (!value || value.startsWith('--')) {
-        errors.push(`${example.file}:${example.line}: option '${token}' is missing a value`);
+        errors.push(`${issuePrefix(example)}: option '${token}' is missing a value`);
       } else {
         index += 1;
       }
     } else if (!BOOLEAN_OPTIONS.has(token)) {
-      errors.push(`${example.file}:${example.line}: unknown option form '${token}'`);
+      errors.push(`${issuePrefix(example)}: unknown option form '${token}'`);
     }
   }
   if (verb === 'install') {
     if (!args.includes('--install-scope')) {
-      errors.push(`${example.file}:${example.line}: install example lacks --install-scope`);
+      errors.push(`${issuePrefix(example)}: install example lacks --install-scope`);
     }
     if (!args.includes('--core-tarball')) {
-      errors.push(`${example.file}:${example.line}: install example lacks --core-tarball`);
+      errors.push(`${issuePrefix(example)}: install example lacks --core-tarball`);
     }
   }
   if (verb === 'uninstall' && !args.includes('--install-scope')) {
-    errors.push(`${example.file}:${example.line}: uninstall example lacks --install-scope`);
+    errors.push(`${issuePrefix(example)}: uninstall example lacks --install-scope`);
   }
   if (verb === 'install' || verb === 'uninstall' || verb === 'doctor') {
     if (!args.includes('--help') && !args.includes('-h')) {
@@ -296,11 +410,9 @@ function validateExample(example: CommandExample): string[] {
       }
       const parsed = parseArgs([verb, ...normalized]);
       if (parsed.kind === 'error') {
-        errors.push(
-          `${example.file}:${example.line}: CLI parser rejected example: ${parsed.error}`,
-        );
+        errors.push(`${issuePrefix(example)}: CLI parser rejected example: ${parsed.error}`);
       } else if (parsed.kind === 'help') {
-        errors.push(`${example.file}:${example.line}: unexpected help result`);
+        errors.push(`${issuePrefix(example)}: unexpected help result`);
       }
     }
   }
@@ -310,13 +422,21 @@ function validateExample(example: CommandExample): string[] {
 describe('documented CLI examples', () => {
   const examples = extractExamples();
 
-  it('finds public CLI examples', () => {
+  it('finds public CLI examples including npm scripts', () => {
     expect(examples.length).toBeGreaterThan(20);
     expect(examples.some((example) => example.file === 'README.md')).toBe(true);
     expect(examples.some((example) => example.file === 'docs/quick-start.md')).toBe(true);
+    expect(
+      examples.some(
+        (example) =>
+          example.file === 'docs/installation.md' &&
+          example.source === 'npm-script' &&
+          example.label === 'flowguard:install',
+      ),
+    ).toBe(true);
   });
 
-  it('every documented CLI example uses a supported verb and option set', () => {
+  it('every documented CLI example uses the canonical invocation and supported options', () => {
     expect(examples.flatMap(validateExample)).toEqual([]);
   });
 
@@ -326,6 +446,7 @@ describe('documented CLI examples', () => {
     const firstNpx = quickStart.indexOf('npx --package');
     expect(verification).toBeGreaterThan(-1);
     expect(firstNpx).toBeGreaterThan(verification);
+    expect(quickStart).toContain('cd /path/to/your-repository');
     for (const host of ['opencode', 'claude-code', 'codex']) {
       expect(quickStart).toContain(`--host ${host}`);
     }
@@ -334,5 +455,106 @@ describe('documented CLI examples', () => {
     expect(quickStart).toContain('Native host registration');
     expect(quickStart).toContain('Operational readiness');
     expect(quickStart).toContain('Upgrade, recover, and uninstall');
+  });
+});
+
+describe('CLI example extractor regressions', () => {
+  const markdown = (block: string): string => `\`\`\`bash\n${block}\n\`\`\`\n`;
+
+  it('captures unknown verbs before validation instead of filtering them out', () => {
+    const typo = extractExamplesFromMarkdown(
+      'docs/synthetic.md',
+      markdown(
+        'npx --package ./flowguard-core.tgz flowguard instal --install-scope repo --core-tarball ./flowguard-core.tgz',
+      ),
+    );
+    expect(typo).toHaveLength(1);
+    expect(validateExample(typo[0]!)).toContain("docs/synthetic.md:2: unknown command 'instal'");
+
+    const doctorTypo = extractExamplesFromMarkdown(
+      'docs/synthetic.md',
+      markdown('npx --yes --package ./flowguard-core.tgz flowguard doctro --strict'),
+    );
+    expect(doctorTypo).toHaveLength(1);
+    expect(validateExample(doctorTypo[0]!)).toEqual(
+      expect.arrayContaining([expect.stringContaining("unknown command 'doctro'")]),
+    );
+
+    const inlineTypo = extractExamplesFromMarkdown(
+      'docs/synthetic.md',
+      'Run `flowguard instal` to install.',
+    );
+    expect(inlineTypo).toHaveLength(1);
+    expect(validateExample(inlineTypo[0]!)).toEqual(
+      expect.arrayContaining([expect.stringContaining("unknown command 'instal'")]),
+    );
+  });
+
+  it('rejects non-canonical invocations, unsupported flags, and missing required parameters', () => {
+    const cases: Array<[string, RegExp]> = [
+      ['flowguard doctor --strict', /canonical 'npx --package/],
+      ['npx flowguard doctor --strict', /must pass --package/],
+      [
+        'npx --package ./flowguard-core.tgz flowguard doctor --bogus',
+        /unsupported doctor option '--bogus'/,
+      ],
+      [
+        'npx --package ./flowguard-core.tgz flowguard install --install-scope repo',
+        /install example lacks --core-tarball/,
+      ],
+      [
+        'npx --package ./flowguard-core.tgz flowguard uninstall --host opencode',
+        /uninstall example lacks --install-scope/,
+      ],
+      [
+        'npx --package ./flowguard-core.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core.tgz --strict',
+        /unsupported install option '--strict'/,
+      ],
+    ];
+    for (const [command, expected] of cases) {
+      const extracted = extractExamplesFromMarkdown('docs/synthetic.md', markdown(command));
+      expect(extracted, command).toHaveLength(1);
+      expect(validateExample(extracted[0]!), command).toEqual(
+        expect.arrayContaining([expect.stringMatching(expected)]),
+      );
+    }
+  });
+
+  it('validates documented npm scripts inside JSON code fences', () => {
+    const validJson = [
+      '```json',
+      '{',
+      '  "scripts": {',
+      '    "flowguard:install": "npx --yes --package ./vendor/flowguard-core.tgz flowguard install --install-scope repo --core-tarball ./vendor/flowguard-core.tgz --no-restart-host",',
+      '    "flowguard:doctor": "npx --yes --package ./vendor/flowguard-core.tgz flowguard doctor --host opencode --install-scope repo --strict"',
+      '  }',
+      '}',
+      '```',
+    ].join('\n');
+    const valid = extractExamplesFromMarkdown('docs/synthetic.md', validJson);
+    expect(valid.map((example) => example.label)).toEqual([
+      'flowguard:install',
+      'flowguard:doctor',
+    ]);
+    expect(valid.flatMap(validateExample)).toEqual([]);
+
+    const invalidJson = validJson.replace('flowguard doctor', 'flowguard doctro');
+    const invalid = extractExamplesFromMarkdown('docs/synthetic.md', invalidJson);
+    expect(invalid.flatMap(validateExample)).toEqual(
+      expect.arrayContaining([expect.stringContaining("unknown command 'doctro'")]),
+    );
+  });
+
+  it('parses indented and tilde shell fences and multiline continuations', () => {
+    const source = [
+      '  ~~~bash',
+      '  npx --package ./flowguard-core.tgz flowguard doctor \\',
+      '    --host codex --install-scope repo --strict',
+      '  ~~~',
+    ].join('\n');
+    const extracted = extractExamplesFromMarkdown('docs/synthetic.md', source);
+    expect(extracted).toHaveLength(1);
+    expect(extracted[0]!.command).toContain('--host codex');
+    expect(validateExample(extracted[0]!)).toEqual([]);
   });
 });

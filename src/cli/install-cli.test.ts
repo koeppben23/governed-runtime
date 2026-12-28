@@ -115,12 +115,14 @@ describe('cli/formatResult', () => {
         };
         const output = formatResult(result, { host, scope: 'repo' });
         expect(output).toContain(
-          `flowguard doctor --host ${host} --install-scope repo → diagnose remaining issues`,
+          `npx --package <flowguard-core-tarball> flowguard doctor --host ${host} --install-scope repo → diagnose remaining issues`,
         );
         expect(output).toContain(
-          `flowguard install --host ${host} --install-scope repo --core-tarball <path> --force`,
+          `npx --package <flowguard-core-tarball> flowguard install --host ${host} --install-scope repo --core-tarball <flowguard-core-tarball> --force`,
         );
-        expect(output).toContain(`flowguard uninstall --host ${host} --install-scope repo`);
+        expect(output).toContain(
+          `npx --package <flowguard-core-tarball> flowguard uninstall --host ${host} --install-scope repo`,
+        );
         expect(output).toContain('performs a real install/repair');
       },
     );
@@ -142,7 +144,7 @@ describe('cli/formatResult', () => {
       };
       const output = formatResult(result, { host: 'opencode', scope: 'repo' });
       expect(output).toContain(
-        'flowguard install --host codex --install-scope global --core-tarball <path>',
+        'npx --package <flowguard-core-tarball> flowguard install --host codex --install-scope global --core-tarball <flowguard-core-tarball>',
       );
       expect(output).toContain('without --dry-run');
       expect(output).toContain('real recovery install');

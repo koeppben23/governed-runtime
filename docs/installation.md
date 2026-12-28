@@ -16,9 +16,21 @@ embed `@flowguard/core` in your own Node.js/TypeScript program, use
 
 ## Installation Steps
 
+All commands invoke FlowGuard through `npx` with the verified tarball
+(`--package <tarball>`); installation does not add the `flowguard` binary to
+PATH. For repository scope, change
+into the target repository root first: relative target paths (`.opencode/`,
+`.claude/`, `plugins/flowguard/`) and relative artifact paths resolve against
+the current working directory. Keep the tarball and `checksums.sha256` in that
+directory or pass absolute paths.
+
+```bash
+cd /path/to/your-repository
+```
+
 ### 1. Download the Release Artifact
 
-Download `flowguard-core-{version}.tgz` and `checksums.sha256` from the [Releases page](https://github.com/koeppben23/governed-runtime/releases).
+Download `flowguard-core-{version}.tgz` and `checksums.sha256` from the [Releases page](https://github.com/koeppben23/governed-runtime/releases) into the target repository root (or note absolute paths).
 
 The installer verifies the tarball by default. Keep `checksums.sha256` next to
 the tarball, or pass its location with `--checksums-file`. Missing or mismatched
@@ -42,7 +54,7 @@ For automated integrity verification with an explicit checksum path, use the
 
 ```bash
 npx --package ./flowguard-core-{version}.tgz flowguard install \
-  --install-scope repo \
+  --host opencode --install-scope repo \
   --core-tarball ./flowguard-core-{version}.tgz \
   --checksums-file ./checksums.sha256
 ```
@@ -181,11 +193,12 @@ The approved local tarball is the authoritative package source. npm/npx may use 
 
 ```bash
 npx --package ./flowguard-core-{version}.tgz flowguard install \
-  --install-scope repo \
-  --core-tarball ./flowguard-core-{version}.tgz --no-restart-host
+  --host opencode --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz \
+  --checksums-file ./checksums.sha256 --no-restart-host
 
 # Verify
-npx --package ./flowguard-core-{version}.tgz flowguard doctor --install-scope repo
+npx --package ./flowguard-core-{version}.tgz flowguard doctor --host opencode --install-scope repo
 ```
 
 ### 2b. Initialize Claude Code Or Codex Plugin
@@ -196,7 +209,7 @@ and uninstall guidance, see [Host Installation](./host-installation.md).
 ### 3. Verify Installation
 
 ```bash
-npx --package ./flowguard-core-{version}.tgz flowguard doctor --install-scope repo
+npx --package ./flowguard-core-{version}.tgz flowguard doctor --host opencode --install-scope repo
 npx --package ./flowguard-core-{version}.tgz flowguard doctor --host claude-code --install-scope repo
 npx --package ./flowguard-core-{version}.tgz flowguard doctor --host codex --install-scope repo
 ```
@@ -219,14 +232,17 @@ Read a doctor result in three separate layers:
 
 Default `doctor` exits `0` when the status is `HEALTHY` or
 `HEALTHY_WITH_WARNINGS`; `NOT_VERIFIED` and actionable failures exit non-zero.
-For CI use `flowguard doctor --strict`, which keeps the same status vocabulary
-but requires `HEALTHY`: warning checks (for example unverified runtime load or
-trust) fail the command. This is an exit-criterion flag only, not a new status
-or a claim that the host became ready.
+For CI use `npx --package ./flowguard-core-{version}.tgz flowguard doctor --strict`,
+which keeps the same status vocabulary and requires every
+installation/configuration check to pass; any
+installation/configuration warning fails the gate. Operational runtime/trust
+warnings remain explicitly `NOT_VERIFIED` and do not fail the strict
+installation gate. This is an exit-criterion flag only, not a new status or a
+claim that the host became ready.
 
 ```bash
 npx --package ./flowguard-core-{version}.tgz flowguard doctor \
-  --install-scope repo --strict
+  --host opencode --install-scope repo --strict
 ```
 
 `doctor` also validates the shipped executable surface: every command declared in the package `bin` map (`flowguard`, `flowguard-mcp`, and the `flowguard-hook-*` binaries) must exist, be a regular file, and carry the Node shebang. A missing or corrupt runtime binary — or a missing/invalid `bin` manifest — is reported as a failure and makes `doctor` exit non-zero (fail-closed).
@@ -244,19 +260,23 @@ For Codex, `doctor --host codex` also reports `NOT_VERIFIED_NATIVE_LOAD`, requir
 Expected output (truncated):
 
 ```
-  [ok] ~/.config/opencode/flowguard-mandates.md
-  [ok] ~/.config/opencode/plugins/flowguard/index.ts
-  [ok] ~/.config/opencode/commands/hydrate.md
-  ...
-  [warn] OpenCode V2 runtime load, INACTIVE parity, operator UI and reviewer assurance NOT_VERIFIED
-  [ok] flowguard.json — config valid (defaults only)
-
+  Installation and configuration checks:
+    [ok] ~/.config/opencode/flowguard-mandates.md
+    [ok] ~/.config/opencode/plugins/flowguard/index.ts
+    [ok] ~/.config/opencode/commands/hydrate.md
+    ...
+    [ok] flowguard.json — config valid (defaults only)
+  Host registration, capabilities, and trust projection:
+    [NOTE] ... configured / NOT_VERIFIED_NATIVE_LOAD / NOT_VERIFIED_RUNTIME
+  Operational readiness checks:
+    [warn] OpenCode V2 runtime load, INACTIVE parity, operator UI and reviewer assurance NOT_VERIFIED
   Policy resolution:
     [NOTE] policy.configured — defaultMode=... source=...
     [NOTE] policy.resolved — requested=... effective=... source=... gate=...
     [NOTE] policy.session — session-effective ... or NOT_VERIFIED
   Status: HEALTHY_WITH_WARNINGS
   M/N actionable checks passed
+  Readiness: installation/configuration checks do not prove native host registration, plugin load, or governance activation.
 ```
 
 `/start` is registered natively by the FlowGuard plugin and is never installed as
@@ -280,16 +300,18 @@ tarball directly into their own project, using the same artifact path the
 
 Download `flowguard-core-{version}.tgz` and `checksums.sha256` from the
 [Releases page](https://github.com/koeppben23/governed-runtime/releases) into
-the same directory (for example `vendor/`). Verify the checksum before
-installing or executing any package code:
+the same directory (for example `vendor/`). Run verification from that
+directory before installing or executing any package code:
 
 ```bash
+cd vendor
 sha256sum -c checksums.sha256
+cd ..
 ```
 
 On macOS use `shasum -a 256 -c checksums.sha256`; on Windows compare
-`Get-FileHash .\flowguard-core-{version}.tgz -Algorithm SHA256` with the hash in
-`checksums.sha256`. Do not install when verification fails.
+`Get-FileHash .\vendor\flowguard-core-{version}.tgz -Algorithm SHA256` with the
+hash in `vendor\checksums.sha256`. Do not install when verification fails.
 
 ### 2. Install as a Project Dependency
 
@@ -372,8 +394,8 @@ For teams that want FlowGuard integrated into their project workflow:
 ```json
 {
   "scripts": {
-    "flowguard:install": "npx --yes --package ./vendor/flowguard-core-{version}.tgz flowguard install --install-scope repo --core-tarball ./vendor/flowguard-core-{version}.tgz --no-restart-host",
-    "flowguard:doctor": "npx --yes --package ./vendor/flowguard-core-{version}.tgz flowguard doctor --install-scope repo"
+    "flowguard:install": "npx --yes --package ./vendor/flowguard-core-{version}.tgz flowguard install --host opencode --install-scope repo --core-tarball ./vendor/flowguard-core-{version}.tgz --checksums-file ./vendor/checksums.sha256 --no-restart-host",
+    "flowguard:doctor": "npx --yes --package ./vendor/flowguard-core-{version}.tgz flowguard doctor --host opencode --install-scope repo"
   }
 }
 ```
@@ -394,7 +416,7 @@ npm run flowguard:doctor
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `--install-scope global`                       | Required choice for global target `~/.config/opencode/` (deliberate opt-in)                         |
 | `--install-scope repo`                         | Required choice for project-local `.opencode/` (recommended for evaluation)                         |
-| `--host opencode\|claude-code\|codex`          | Host alias for `--platform` during install; runtime host for `flowguard run/serve`                  |
+| `--host opencode\|claude-code\|codex`          | Host alias for `--platform` during install; runtime host for headless `run`/`serve`                 |
 | `--platform opencode\|claude-code\|codex`      | Select host integration target                                                                      |
 | `--policy-mode solo\|team\|team-ci\|regulated` | Explicitly set default policy mode (persisted to `flowguard.json`); fresh install default is `team` |
 | `--allow-policy-downgrade`                     | Explicitly authorize a weaker or incomparable policy-mode change (requires `--policy-mode`)         |
@@ -411,7 +433,15 @@ Malformed OpenCode JSON/JSONC blocks installation without changing the file.
 For installer-managed `package.json` recovery, FlowGuard writes a timestamped
 `.flowguard-backup-*` before replacement; a failed backup blocks the write.
 
-Inspect the backup, repair the malformed JSON if needed, then rerun `flowguard install --install-scope repo --core-tarball <path> --force`.
+Inspect the backup, repair the malformed JSON if needed, then rerun from the
+repository root:
+
+```bash
+npx --package ./flowguard-core-{version}.tgz flowguard install \
+  --host opencode --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz \
+  --checksums-file ./checksums.sha256 --force
+```
 
 ## Headless Runtime Host Selection
 
@@ -455,7 +485,8 @@ remaining artifacts are independently verified.
 ## Uninstall
 
 ```bash
-npx --package ./flowguard-core-{version}.tgz flowguard uninstall --install-scope repo
+npx --package ./flowguard-core-{version}.tgz flowguard uninstall \
+  --host opencode --install-scope repo
 ```
 
 Uninstall removes the proven managed OpenCode entrypoint and restores recorded
@@ -501,7 +532,7 @@ for ACP's experimental STDIN/STDOUT integration path.
 
 ```
 ERROR: --core-tarball is required.
-Usage: npx --package ./flowguard-core-{version}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-{version}.tgz
+Usage: npx --package ./flowguard-core-{version}.tgz flowguard install --host opencode --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --checksums-file ./checksums.sha256
 Download from: https://github.com/koeppben23/governed-runtime/releases
 ```
 
@@ -511,7 +542,10 @@ Ensure you have downloaded `flowguard-core-{version}.tgz` from the releases page
 
 ```bash
 # Reinstall tools (requires --core-tarball again)
-npx --package ./flowguard-core-{version}.tgz flowguard install --install-scope repo --core-tarball /path/to/flowguard-core-{version}.tgz --force
+npx --package ./flowguard-core-{version}.tgz flowguard install \
+  --host opencode --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz \
+  --checksums-file ./checksums.sha256 --force
 
 # Check the host version and plugin discovery
 opencode --version

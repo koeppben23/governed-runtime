@@ -13,6 +13,7 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
@@ -357,6 +358,93 @@ describe('install-verify', () => {
   afterAll(async () => {
     await timedStep('cleanup(rm)', () => cleanTmpDir(tmpDir));
   }, 180_000);
+
+  describe('Documented npx user path against the packed artifact', () => {
+    it('installs, passes the strict installation doctor gate, and uninstalls using npx --package', async () => {
+      const target = path.join(tmpDir, 'documented-user-path');
+      await fs.mkdir(target, { recursive: true });
+      execFileSync('git', ['init', '--quiet', target], { cwd: tmpDir });
+      const tarballName = path.basename(tarballPath);
+      const artifactPath = path.join(target, tarballName);
+      await fs.copyFile(tarballPath, artifactPath);
+      const digest = createHash('sha256')
+        .update(await fs.readFile(artifactPath))
+        .digest('hex');
+      const checksumsPath = path.join(target, 'checksums.sha256');
+      await fs.writeFile(checksumsPath, `${digest}  ${tarballName}\n`, 'utf-8');
+
+      const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+      const install = await runFile(
+        npx,
+        [
+          '--yes',
+          '--package',
+          `./${tarballName}`,
+          'flowguard',
+          'install',
+          '--host',
+          'opencode',
+          '--install-scope',
+          'repo',
+          '--core-tarball',
+          `./${tarballName}`,
+          '--checksums-file',
+          './checksums.sha256',
+          '--no-restart-host',
+          '--log-mode',
+          'console',
+        ],
+        target,
+        420_000,
+      );
+      assertSuccess(install, 'documented npx install');
+
+      const doctor = await runFile(
+        npx,
+        [
+          '--yes',
+          '--package',
+          `./${tarballName}`,
+          'flowguard',
+          'doctor',
+          '--host',
+          'opencode',
+          '--install-scope',
+          'repo',
+          '--strict',
+          '--log-mode',
+          'console',
+        ],
+        target,
+        120_000,
+      );
+      assertSuccess(doctor, 'documented npx strict doctor');
+      expect(doctor.stdout).toContain('Strict CI gate: PASS');
+      expect(doctor.stdout).toContain('NOT_VERIFIED');
+      expect(doctor.stdout).not.toContain('Strict CI gate: FAIL');
+
+      const uninstall = await runFile(
+        npx,
+        [
+          '--yes',
+          '--package',
+          `./${tarballName}`,
+          'flowguard',
+          'uninstall',
+          '--host',
+          'opencode',
+          '--install-scope',
+          'repo',
+          '--log-mode',
+          'console',
+        ],
+        target,
+        120_000,
+      );
+      assertSuccess(uninstall, 'documented npx uninstall');
+      expect(existsSync(path.join(target, '.opencode', 'flowguard.json'))).toBe(false);
+    });
+  });
 
   describe('Tarball', () => {
     it('package.json has @opentelemetry/api in dependencies', async () => {

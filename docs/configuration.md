@@ -812,7 +812,7 @@ to match the OpenCode host generation.
 4. Retry the failed installation or authorized operation after saving valid
    JSON. The reader reports `SCHEMA_VALIDATION_FAILED` with the file path and
    rejected fields; ACTIVE OpenCode operations report `CONFIG_INVALID`.
-   `flowguard install --host opencode --install-scope <repo|global> --core-tarball <path> --force`
+   `npx --package ./flowguard-core-{version}.tgz flowguard install --host opencode --install-scope <repo|global> --core-tarball ./flowguard-core-{version}.tgz --checksums-file ./checksums.sha256 --force`
    is **not** a migration command: it validates the existing config and fails
    without rewriting unsupported keys. Correct the file manually first.
 

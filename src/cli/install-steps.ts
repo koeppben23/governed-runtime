@@ -101,7 +101,7 @@ export async function validateTarball(ctx: InstallContext): Promise<ValidatedTar
       ctx,
       'MISSING_CORE_TARBALL',
       `ERROR: --core-tarball is required.\n` +
-        `Usage: npx --package ./flowguard-core-${PACKAGE_VERSION()}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-${PACKAGE_VERSION()}.tgz\n` +
+        `Usage: npx --package ./flowguard-core-${PACKAGE_VERSION()}.tgz flowguard install --host opencode --install-scope repo --core-tarball ./flowguard-core-${PACKAGE_VERSION()}.tgz --checksums-file ./checksums.sha256\n` +
         `Download from: https://github.com/koeppben23/governed-runtime/releases`,
     );
   }

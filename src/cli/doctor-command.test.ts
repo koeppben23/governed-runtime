@@ -99,7 +99,7 @@ describe('formatDoctor', () => {
     expect(result).toContain('Status: HEALTHY_WITH_WARNINGS');
     expect(result).toContain('shipped-executable warning');
     expect(result).toContain(
-      'flowguard install --host opencode --install-scope <repo|global> --core-tarball <path> --force',
+      'npx --package <flowguard-core-tarball> flowguard install --host opencode --install-scope <repo|global> --core-tarball <flowguard-core-tarball> --force',
     );
     expect(result).toContain('real install/repair');
     expect(result).toContain('trust/context warning');
@@ -115,7 +115,7 @@ describe('formatDoctor', () => {
     );
     expect(result).toContain('Status: NOT_VERIFIED');
     expect(result).toContain(
-      'flowguard install --host opencode --install-scope <repo|global> --core-tarball <path> --force',
+      'npx --package <flowguard-core-tarball> flowguard install --host opencode --install-scope <repo|global> --core-tarball <flowguard-core-tarball> --force',
     );
     expect(result).toContain('real install/repair');
   });
@@ -125,9 +125,11 @@ describe('formatDoctor', () => {
     (host) => {
       const result = formatDoctor([{ file: 'x', status: 'missing' }], host);
       expect(result).toContain(
-        `flowguard install --host ${host} --install-scope <repo|global> --core-tarball <path> --force`,
+        `npx --package <flowguard-core-tarball> flowguard install --host ${host} --install-scope <repo|global> --core-tarball <flowguard-core-tarball> --force`,
       );
-      expect(result).toContain(`flowguard doctor --host ${host} --install-scope <repo|global>`);
+      expect(result).toContain(
+        `npx --package <flowguard-core-tarball> flowguard doctor --host ${host} --install-scope <repo|global>`,
+      );
       expect(result).toContain('real install/repair');
     },
   );
@@ -146,9 +148,19 @@ describe('formatDoctor', () => {
     expect(result).toContain('Claude Code');
   });
 
-  it('labels strict CI mode in the doctor summary', () => {
-    const result = formatDoctor([{ file: 'x', status: 'warn' }], 'opencode', { strict: true });
-    expect(result).toContain('Strict CI mode: HEALTHY is required');
+  it('labels strict CI mode as an installation gate without claiming runtime readiness', () => {
+    const result = formatDoctor(
+      [
+        { file: 'x', status: 'ok' },
+        { file: 'trust://opencode/activation', status: 'warn', category: 'operational' },
+      ],
+      'opencode',
+      { strict: true },
+    );
+    expect(result).toContain(
+      'Strict CI mode: installation/configuration checks must pass; operational readiness warnings remain NOT_VERIFIED.',
+    );
+    expect(result).toContain('Strict CI gate: PASS');
   });
 
   it('separates installation checks from host registration and operational readiness', () => {
@@ -156,11 +168,18 @@ describe('formatDoctor', () => {
       [
         { file: 'x', status: 'ok' },
         { file: 'trust://opencode/runtime', status: 'info', detail: 'not verified' },
+        {
+          file: 'trust://opencode/activation',
+          status: 'warn',
+          category: 'operational',
+          detail: 'configured; runtime load not verified',
+        },
       ],
       'opencode',
     );
     expect(result).toContain('Installation and configuration checks:');
     expect(result).toContain('Host registration, capabilities, and trust projection:');
+    expect(result).toContain('Operational readiness checks:');
     expect(result).toContain('Readiness: installation/configuration checks do not prove');
   });
 });
@@ -173,13 +192,41 @@ describe('doctorExitCode', () => {
     expect(doctorExitCode([{ file: 'x', status: 'error' }], true)).toBe(1);
   });
 
-  it('permits warnings by default but rejects them in strict CI mode', () => {
+  it('permits warnings by default and rejects installation warnings in strict CI mode', () => {
     const checks: DoctorCheck[] = [
       { file: 'x', status: 'ok' },
-      { file: 'y', status: 'warn', detail: 'runtime not verified' },
+      { file: 'y', status: 'warn', detail: 'reviewer agent missing frontmatter' },
     ];
     expect(doctorExitCode(checks)).toBe(0);
     expect(doctorExitCode(checks, true)).toBe(1);
+  });
+
+  it('allows honest operational readiness warnings in strict CI mode while reporting them', () => {
+    const checks: DoctorCheck[] = [
+      { file: 'x', status: 'ok' },
+      {
+        file: 'trust://opencode/activation',
+        status: 'warn',
+        category: 'operational',
+        detail: 'runtime load NOT_VERIFIED',
+      },
+    ];
+    expect(doctorExitCode(checks)).toBe(0);
+    expect(doctorExitCode(checks, true)).toBe(0);
+    const output = formatDoctor(checks, 'opencode', { strict: true });
+    expect(output).toContain('Status: HEALTHY_WITH_WARNINGS');
+    expect(output).toContain('Operational readiness checks:');
+    expect(output).toContain('NOT_VERIFIED');
+    expect(output).toContain('Strict CI gate: PASS');
+  });
+
+  it('fails strict mode for operational errors even when installation checks pass', () => {
+    const checks: DoctorCheck[] = [
+      { file: 'x', status: 'ok' },
+      { file: 'y', status: 'error', category: 'operational' },
+    ];
+    expect(doctorExitCode(checks, true)).toBe(1);
+    expect(formatDoctor(checks, 'opencode', { strict: true })).toContain('Strict CI gate: FAIL');
   });
 
   it('passes when strict mode sees only healthy actionable checks', () => {

@@ -328,7 +328,9 @@ describe('documentation/user-docs-drift', () => {
   describe('EDGE — upgrade/recovery docs match the installer CLI contract', () => {
     it('uses supported inspect flags and repo-isolated non-production install commands', () => {
       const content = readDoc('docs/upgrade-rollback.md');
-      expect(content).toContain('flowguard inspect --upgrade-check');
+      expect(content).toContain(
+        'npx --package ./flowguard-core-{current}.tgz flowguard inspect --upgrade-check',
+      );
       expect(content).not.toContain('inspect --install-scope');
       const nonProduction = content.slice(
         content.indexOf('### Non-Production Testing'),
@@ -336,7 +338,12 @@ describe('documentation/user-docs-drift', () => {
       );
       expect(nonProduction).toContain('--install-scope repo');
       expect(nonProduction).not.toContain('--install-scope global');
-      expect(nonProduction).toContain('flowguard install --install-scope repo --core-tarball');
+      expect(nonProduction).toContain(
+        'npx --package /path/to/new/flowguard-core-{new}.tgz flowguard install',
+      );
+      expect(nonProduction).toContain('--host opencode --install-scope repo');
+      expect(nonProduction).toContain('--core-tarball /path/to/new/flowguard-core-{new}.tgz');
+      expect(nonProduction).toContain('--checksums-file /path/to/new/checksums.sha256');
     });
   });
 

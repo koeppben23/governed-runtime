@@ -149,7 +149,7 @@ be updated through reviewed dependency PRs instead of mutable workflow execution
 | 1 | Operator downloads artifact from release source |
 | 2 | Verify checksum |
 | 3 | Transfer to air-gapped environment |
-| 4 | Install via `flowguard install --install-scope global --core-tarball <path>` | |
+| 4 | Install via `npx --package ./flowguard-core-{version}.tgz flowguard install --host <host> --install-scope global --core-tarball ./flowguard-core-{version}.tgz --checksums-file ./checksums.sha256` | |
 
 **Customer Responsibility:**
 

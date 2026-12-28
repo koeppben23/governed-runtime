@@ -37,6 +37,8 @@ import {
   sha256,
 } from './install-helpers.js';
 import {
+  CLI_INVOCATION_PREFIX,
+  FLOWGUARD_TARBALL_PLACEHOLDER,
   PACKAGE_VERSION,
   type CliArgs,
   type DoctorCheck,
@@ -174,7 +176,7 @@ async function checkCommandFiles(target: string, checks: DoctorCheck[]): Promise
 }
 
 function repairInstallCommand(scope: InstallScope, platform: HostId): string {
-  return `flowguard install --host ${platform} --install-scope ${scope} --core-tarball <path> --force`;
+  return `${CLI_INVOCATION_PREFIX} install --host ${platform} --install-scope ${scope} --core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER} --force`;
 }
 
 async function checkReviewerAgent(
@@ -288,6 +290,7 @@ async function checkNativeOpenCodeInstallation(
         'Native V2 discovery is configured without global mandates or permission rewrites. ' +
         'Runtime load, INACTIVE parity, operator UI provenance and reviewer assurance are NOT_VERIFIED; installation does not activate governance.',
       check: 'opencode-native-v2-installation',
+      category: 'operational',
     },
   ];
 }
@@ -311,8 +314,7 @@ async function checkWorkspaceConfig(
         checks.push({
           file: cfgPath,
           status: 'error',
-          detail:
-            'CONFIG_MISSING: FlowGuard global config not found; run flowguard install --host opencode --install-scope global --core-tarball <path> first',
+          detail: `CONFIG_MISSING: FlowGuard global config not found; run ${CLI_INVOCATION_PREFIX} install --host opencode --install-scope global --core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER} first`,
         });
         return checks;
       }
@@ -334,8 +336,7 @@ async function checkWorkspaceConfig(
         checks.push({
           file: cfgPath,
           status: 'error',
-          detail:
-            'CONFIG_MISSING: FlowGuard repo config not found; run flowguard install --host opencode --install-scope repo --core-tarball <path> first',
+          detail: `CONFIG_MISSING: FlowGuard repo config not found; run ${CLI_INVOCATION_PREFIX} install --host opencode --install-scope repo --core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER} first`,
         });
         return checks;
       }
@@ -507,7 +508,7 @@ async function checkBrokenInstall(
     checks.push({
       file: mandatesPath,
       status: 'error',
-      detail: `FlowGuard files installed but dependencies unresolved — run \`${repairInstallCommand(scope, platform)}\` to repair, or \`flowguard uninstall --host ${platform} --install-scope ${scope}\` to remove completely.`,
+      detail: `FlowGuard files installed but dependencies unresolved — run \`${repairInstallCommand(scope, platform)}\` to repair, or \`${CLI_INVOCATION_PREFIX} uninstall --host ${platform} --install-scope ${scope}\` to remove completely.`,
     });
   }
   return checks;

@@ -24,11 +24,15 @@ start window advances.
 **Solution:**
 
 ```bash
-# Reinstall tools (--core-tarball is required)
-npx --yes --package ./flowguard-core-{version}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --force
+# Reinstall tools from the target repository root (--core-tarball is required)
+npx --yes --package ./flowguard-core-{version}.tgz flowguard install \
+  --host opencode --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz \
+  --checksums-file ./checksums.sha256 --force
 
 # Verify installation
-npx --yes --package ./flowguard-core-{version}.tgz flowguard doctor --install-scope repo
+npx --yes --package ./flowguard-core-{version}.tgz flowguard doctor \
+  --host opencode --install-scope repo
 ```
 
 ### Session Not Found
@@ -249,8 +253,8 @@ stash inside the active session: the control-plane marker includes `HEAD`.
 | `NO_SESSION`                     | No session exists for the current workspace                                                        | Follow the installed host's documented start procedure: native activation for OpenCode V2, installed MCP Start skill for Claude/Codex. Missing or damaged existing authority must be restored, not recreated.                                                                                |
 | `MISSING_SESSION_ID`             | Tool call missing session id                                                                       | Re-invoke via OpenCode (the runtime injects sessionId)                                                                                                                                                                                                                                       |
 | `MISSING_WORKTREE`               | Workspace fingerprint cannot be resolved                                                           | Run from inside a git worktree                                                                                                                                                                                                                                                               |
-| `INVALID_FINGERPRINT`            | Workspace fingerprint missing or malformed (expected 24 hex chars)                                 | Run `flowguard doctor`                                                                                                                                                                                                                                                                       |
-| `CONFIG_MISSING`                 | Config file is absent                                                                              | Re-run `flowguard install --host <host> --install-scope repo --core-tarball <path>` for this workspace (choose `opencode`, `claude-code`, or `codex`)                                                                                                                                        |
+| `INVALID_FINGERPRINT`            | Workspace fingerprint missing or malformed (expected 24 hex chars)                                 | Run `npx --package ./flowguard-core-{version}.tgz flowguard doctor --host <host> --install-scope repo`                                                                                                                                                                                       |
+| `CONFIG_MISSING`                 | Config file is absent                                                                              | Re-run `npx --package ./flowguard-core-{version}.tgz flowguard install --host <host> --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --checksums-file ./checksums.sha256` for this workspace (choose `opencode`, `claude-code`, or `codex`)                               |
 | `CONFIG_INVALID`                 | Config file failed schema validation                                                               | Back up the reported file, manually correct only invalid fields and preserve unrelated supported settings; see [manual configuration recovery](./configuration.md#breaking-change-manual-configuration-recovery). Do not delete the config; `install --force` does not migrate it.           |
 | `SCHEMA_VALIDATION_FAILED`       | Persisted session state failed an incompatible schema or evidence contract                         | Follow the operator recovery tree in [Upgrade and Rollback](./upgrade-rollback.md#operator-recovery-for-incompatible-persisted-state): complete an active session or archive a terminal one with the release that wrote it, then upgrade; never edit persisted state                         |
 | `SESSION_STATE_INCOMPATIBLE`     | Persisted session state predates the current schema hard cut and is rejected at the read preflight | Same operator recovery tree: complete an active session or archive a terminal one with the release that wrote it, then upgrade and start a fresh session; archive restore does not make the old session readable                                                                             |
@@ -853,9 +857,14 @@ Config file location: `~/.config/opencode/flowguard.json` (global) or `.opencode
 The CLI uses a separate flag because it has no OpenCode plugin context:
 
 ```bash
-flowguard install --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --log-mode console
-flowguard doctor --install-scope repo --log-mode file
-flowguard uninstall --install-scope repo --log-mode file+console
+npx --package ./flowguard-core-{version}.tgz flowguard install \
+  --host opencode --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz \
+  --checksums-file ./checksums.sha256 --log-mode console
+npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+  --host opencode --install-scope repo --log-mode file
+npx --package ./flowguard-core-{version}.tgz flowguard uninstall \
+  --host opencode --install-scope repo --log-mode file+console
 ```
 
 Console mode writes formatted lines to stderr/stdout. File mode writes JSONL to the target `.opencode/logs/` directory.
@@ -952,7 +961,7 @@ Status tags used:
 
 - `[ok]`, `[MISSING]`, `[MODIFIED]`, `[UNMANAGED]`, `[VERSION]`, `[INSTR_MISSING]`, `[INSTR_STALE]`, `[ERROR]`, `[WARN]` — actionable installation/configuration doctor check results
 - `[NOTE]` — host registration, capabilities, policy resolution, and readiness projection shown by doctor
-- `doctor --strict` keeps the same status vocabulary but requires `HEALTHY` for CI; warning checks fail the run
+- `doctor --strict` keeps the same status vocabulary and fails on installation/configuration warnings while operational runtime/trust warnings remain `NOT_VERIFIED`
 - `[written]`, `[merged]`, `[skipped]`, `[removed]` — install/uninstall file operations
 - `[error]`, `[warn]` — install/uninstall diagnostics
 - `[next]`, `[status]` — activation hints and informational notices
@@ -961,7 +970,7 @@ Status tags used:
 
 1. Check `/status` for session status
 2. Run `/why` for a diagnostic explanation of the current next-action
-3. Run `flowguard doctor` for installation/workspace diagnostics
+3. Run `npx --package ./flowguard-core-{version}.tgz flowguard doctor --host <host> --install-scope <repo|global>` for installation/workspace diagnostics
 4. Review audit trail in the session directory: `~/.config/opencode/workspaces/{fingerprint}/sessions/{sessionId}/audit.jsonl`
 5. Inspect the persisted state: `~/.config/opencode/workspaces/{fingerprint}/sessions/{sessionId}/session-state.json`
 

@@ -18,7 +18,11 @@ import { classifyInstallOutcome } from './install-outcome.js';
 import { applyHostLifecycle, runOpenCodeHostLifecycle } from './opencode-host-lifecycle.js';
 import { doctorExitCode, formatDoctor, formatResult } from './install-output.js';
 import { uninstall } from './uninstall-command.js';
-import { resolvePackageRoot, SHIPPED_EXECUTABLE_CHECK } from './install-types.js';
+import {
+  CLI_INVOCATION_PREFIX,
+  resolvePackageRoot,
+  SHIPPED_EXECUTABLE_CHECK,
+} from './install-types.js';
 import type {
   CliAction,
   CliArgs,
@@ -149,7 +153,7 @@ async function executeDoctorAction(args: CliArgs, cliLog: FlowGuardLogger): Prom
       );
       console.error(`[status] FlowGuard artifacts were also found at ${altDisplay}.`);
       console.error(
-        `[next] To inspect them, run: flowguard doctor --host ${platform} --install-scope ${altScope}`,
+        `[next] To inspect them, run: ${CLI_INVOCATION_PREFIX} doctor --host ${platform} --install-scope ${altScope}`,
       );
       console.error('');
     }
