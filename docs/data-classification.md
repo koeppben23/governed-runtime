@@ -91,7 +91,7 @@ External references recorded on `/ticket`, including URLs, tracker IDs, and bran
 
 **Currently Delivered:**
 
-- Configuration stored in `flowguard.json` (materialized by flowguard install as a required artifact)
+- Configuration stored in `flowguard.json` (materialized by the FlowGuard installer as a required artifact)
 - Profile auto-detection from repository signals
 
 ### Installation Artifacts

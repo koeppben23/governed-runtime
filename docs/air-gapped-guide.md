@@ -188,11 +188,11 @@ Download from: https://github.com/koeppben23/governed-runtime/releases
 
 Ensure you have downloaded `flowguard-core-{version}.tgz` and provide the correct path.
 
-### `flowguard doctor` reports `MISSING` files
+### Doctor reports `MISSING` files
 
 Run `npx --package ./flowguard-core-{version}.tgz flowguard install --host opencode --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --checksums-file ./checksums.sha256 --no-restart-host` from the target repository root with the release `checksums.sha256` next to the tarball (or with `--force` if upgrading). Doctor only checks — it does not create files.
 
-### `flowguard doctor` reports `VERSION` mismatch
+### Doctor reports `VERSION` mismatch
 
 The installed `flowguard-mandates.md` was written by a different FlowGuard version. Run `npx --package ./flowguard-core-{version}.tgz flowguard install --host opencode --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --checksums-file ./checksums.sha256 --no-restart-host` from the target repository root to update it.
 

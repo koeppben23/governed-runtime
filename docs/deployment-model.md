@@ -115,10 +115,10 @@ FlowGuard integrates with OpenCode via:
 
 | Component           | Purpose                              | Installed By        |
 | ------------------- | ------------------------------------ | ------------------- |
-| **Custom Tools**    | Bridge between LLM and state machine | `flowguard install` |
-| **Command Prompts** | Phase-specific behavioral guidance   | `flowguard install` |
-| **Audit Plugin**    | Automatic event recording            | `flowguard install` |
-| **Mandates**        | FlowGuard rules for LLM              | `flowguard install` |
+| **Custom Tools**    | Bridge between LLM and state machine | FlowGuard installer |
+| **Command Prompts** | Phase-specific behavioral guidance   | FlowGuard installer |
+| **Audit Plugin**    | Automatic event recording            | FlowGuard installer |
+| **Mandates**        | FlowGuard rules for LLM              | FlowGuard installer |
 
 ### Adapter Layer
 

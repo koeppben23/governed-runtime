@@ -643,7 +643,7 @@ path. The separate MCP surface is not proof of native V2 plugin enforcement.
 
 ## OpenCode Configuration
 
-The installer (`flowguard install`) automatically deploys all required artifacts.
+The FlowGuard installer automatically deploys all required artifacts.
 
 ### 1. Review Subagent Definition (auto-deployed)
 
@@ -867,7 +867,7 @@ the projection is read-only and cannot be resubmitted as `reviewFindings`.
 
 ## Installed Artifacts
 
-The `flowguard install` command deploys:
+The FlowGuard installer command deploys:
 
 | Artifact        | Path                                                        | Purpose                                                                       |
 | --------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------- |

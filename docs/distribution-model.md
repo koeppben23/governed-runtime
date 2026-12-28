@@ -46,12 +46,12 @@ The `flowguard-core-{version}.tgz` contains:
 Each tagged release on GitHub Releases additionally publishes the following
 companion artifacts alongside the tarball:
 
-| Companion artifact | Purpose                                                                    |
-| ------------------ | -------------------------------------------------------------------------- |
-| `checksums.sha256` | SHA-256 of `flowguard-core-{version}.tgz`; consumed by `flowguard install` |
-| `sbom.cdx.json`    | CycloneDX 1.6 SBOM enumerating runtime dependencies                        |
-| Build provenance   | SLSA-style provenance attestation via `actions/attest-build-provenance`    |
-| `LICENSE`          | Plain-text copy of the FlowGuard license accompanying the release          |
+| Companion artifact | Purpose                                                                        |
+| ------------------ | ------------------------------------------------------------------------------ |
+| `checksums.sha256` | SHA-256 of `flowguard-core-{version}.tgz`; consumed by the FlowGuard installer |
+| `sbom.cdx.json`    | CycloneDX 1.6 SBOM enumerating runtime dependencies                            |
+| Build provenance   | SLSA-style provenance attestation via `actions/attest-build-provenance`        |
+| `LICENSE`          | Plain-text copy of the FlowGuard license accompanying the release              |
 
 ---
 
@@ -164,7 +164,7 @@ See [docs/experimental-acp.md](./experimental-acp.md) for research findings.
 #    (e.g., GitHub Releases, internal artifact store)
 
 # Verify checksum manually, or keep checksums.sha256 next to the tarball so
-# flowguard install verifies it by default.
+# the FlowGuard installer verifies it by default.
 sha256sum -c checksums.sha256
 ```
 

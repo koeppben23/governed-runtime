@@ -262,7 +262,7 @@ Sets the default policy mode for new sessions when `/hydrate` is called without 
   than central minimum, hydrate blocks (`EXISTING_POLICY_WEAKER_THAN_CENTRAL`).
 
 The installer persists `--policy-mode` into this field only when supplied
-explicitly during `flowguard install`. A reinstall with `--force` preserves the
+explicitly during installation. A reinstall with `--force` preserves the
 existing policy mode unless `--policy-mode` is supplied explicitly. Changing to
 a weaker or incomparable (conservatively treated as a potential downgrade)
 protection level requires both `--policy-mode` and `--allow-policy-downgrade`;
@@ -278,7 +278,7 @@ pair. Duplicate or conflicting `--install-scope`,
 `--host`/`--platform`, and `--policy-mode` flags are rejected before any
 change. Installer and doctor recovery commands preserve the selected host with
 an explicit `--host` flag; preview recovery guidance identifies the suggested
-`flowguard install` command as a real install/repair because following it
+FlowGuard installer command as a real install/repair because following it
 without `--dry-run` applies changes.
 
 `team-ci` degrades to `team` when no CI context is detected (`ci_context_missing`).
@@ -743,7 +743,7 @@ runtime; setting it has no effect.
 `FLOWGUARD_REVIEWER_MODEL` and `FLOWGUARD_REVIEWER_EFFORT` adapt only the
 **operative reviewer transport** (which model runs the review and how hard it
 reasons). They are applied as frontmatter directives when the reviewer agent is
-written during `flowguard install`. They do **not** change any governance
+written during installation. They do **not** change any governance
 mandate, prompt body, or risk logic — the mandate body is byte-identical
 regardless of these values (governance stays model-invariant).
 

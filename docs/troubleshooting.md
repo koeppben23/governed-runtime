@@ -387,7 +387,7 @@ stash inside the active session: the control-plane marker includes `HEAD`.
 | `ENVELOPE_SUBJECT_MISMATCH`           | Reviewer evidence bound to wrong artifact digest  | Re-invoke the reviewer for the correct artifact version                                 |
 | `ENVELOPE_OBLIGATION_NOT_OPEN`        | Review obligation is not in pending state         | Verify obligation status; start a fresh review cycle if consumed                        |
 | `ENVELOPE_STALE_ATTEMPT`              | Review attempt superseded by a newer attempt      | Use the latest attempt; re-invoke if needed                                             |
-| `ENVELOPE_RETRY_BUDGET_EXHAUSTED`     | Reviewer capture retries exhausted                | Inspect diagnostics for each failed attempt; run `flowguard doctor`                     |
+| `ENVELOPE_RETRY_BUDGET_EXHAUSTED`     | Reviewer capture retries exhausted                | Inspect diagnostics for each failed attempt; run the documented doctor command          |
 
 ### Identity & Approvals
 

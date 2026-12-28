@@ -22,7 +22,7 @@ conditions).
 FlowGuard is **not** published to the npm registry and does **not** ship as
 an OpenCode plugin-registry entry. The only supported install source is a
 GitHub Release tarball named `flowguard-core-{version}.tgz`, consumed by the
-`flowguard install` CLI. See `docs/distribution-model.md` for the full
+FlowGuard installer CLI. See `docs/distribution-model.md` for the full
 contract. All install commands in this guide use that tarball-driven flow.
 
 ## OpenCode Plugin (Primary)

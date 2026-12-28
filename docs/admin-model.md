@@ -39,7 +39,7 @@ FlowGuard has a flat ownership model:
 **Currently Delivered:**
 
 - CLI with upgrade, uninstall, doctor commands
-- `flowguard.json` configuration artifact (materialized by flowguard install; missing config is an integrity error in doctor)
+- `flowguard.json` configuration artifact (materialized by the FlowGuard installer; missing config is an integrity error in doctor)
 - Archive management
 
 **Customer Responsibility:**
@@ -199,7 +199,7 @@ For teams sharing a single installation:
 
 | Category                   | First Response           | Resolution              |
 | -------------------------- | ------------------------ | ----------------------- |
-| **Installation failure**   | Self-service             | `flowguard doctor`      |
+| **Installation failure**   | Self-service             | FlowGuard doctor        |
 | **Session blocked**        | Self-service             | Reason codes + recovery |
 | **Bug in FlowGuard**       | GitHub issue             | Best-effort             |
 | **Security vulnerability** | GitHub security advisory | Per SECURITY.md         |
@@ -225,12 +225,12 @@ User → Installation Owner → FlowGuard Maintainer (via GitHub)
 
 ### New Team Member Onboarding
 
-| Step | Owner              | Action                                |
-| ---- | ------------------ | ------------------------------------- |
-| 1    | Installation Owner | Ensure FlowGuard installed            |
-| 2    | Installation Owner | Share installation location           |
-| 3    | New Member         | Verify with `flowguard doctor`        |
-| 4    | New Member         | Complete first session under guidance |
+| Step | Owner              | Action                                    |
+| ---- | ------------------ | ----------------------------------------- |
+| 1    | Installation Owner | Ensure FlowGuard installed                |
+| 2    | Installation Owner | Share installation location               |
+| 3    | New Member         | Verify with the documented doctor command |
+| 4    | New Member         | Complete first session under guidance     |
 
 ### Incident Response
 

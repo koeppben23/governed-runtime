@@ -127,13 +127,13 @@ merging the branch histories.
 
 All FlowGuard releases are distributed via GitHub Releases (or an approved internal mirror):
 
-| Asset                          | Purpose                                                          |
-| ------------------------------ | ---------------------------------------------------------------- |
-| `flowguard-core-{version}.tgz` | Pre-built npm package                                            |
-| `checksums.sha256`             | Checksum file for verification (consumed by `flowguard install`) |
-| `sbom.cdx.json`                | CycloneDX 1.6 software bill of materials                         |
-| Build provenance attestation   | SLSA-style provenance (verifiable with `gh attestation verify`)  |
-| `LICENSE`                      | Plain-text copy of the FlowGuard license                         |
+| Asset                          | Purpose                                                              |
+| ------------------------------ | -------------------------------------------------------------------- |
+| `flowguard-core-{version}.tgz` | Pre-built npm package                                                |
+| `checksums.sha256`             | Checksum file for verification (consumed by the FlowGuard installer) |
+| `sbom.cdx.json`                | CycloneDX 1.6 software bill of materials                             |
+| Build provenance attestation   | SLSA-style provenance (verifiable with `gh attestation verify`)      |
+| `LICENSE`                      | Plain-text copy of the FlowGuard license                             |
 
 ### Release Announcements
 
