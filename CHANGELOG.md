@@ -2259,6 +2259,9 @@ stop`, reviewer child reported it could not complete the falsification).
 ### Changed
 
 - Updated native OpenCode API packages and type baselines to 2.6.7; installed Desktop/CLI support is not certified by this update.
+- Bump `fast-check` to 5.0.1 and update the fuzz and property tests for the
+  package's namespace-only API and async `assert` contract by awaiting every
+  property assertion. No runtime, policy or threshold change.
 - Bump the production dependency group: `@modelcontextprotocol/sdk` 1.32.3,
   `@opentelemetry/auto-instrumentations-node` 0.85.0, exporter/sdk
   0.303.0/3.2.0 packages. No governance authority, evidence format or
