@@ -1,9 +1,9 @@
 {
   "platform": "opencode",
-  "updated": "2026-12-21T07:11:52.257Z",
+  "updated": "2026-12-28T07:13:19.400Z",
   "packages": {
-    "@opencode/plugin": "2.6.6",
-    "@opencode/client": "2.6.6"
+    "@opencode/plugin": "2.6.7",
+    "@opencode/client": "2.6.7"
   },
   "files": [
     {
@@ -32,7 +32,7 @@
     },
     {
       "label": "@opencode/client#EventSubscribeOutput/V2Event",
-      "hash": "046fd8fcb146250c0b8e180e1c942a0187638ef7676c4cd05e83430e0d1dc494"
+      "hash": "ea3acd7aa0340930c36c2371ac2005f9ac216522d7d6ea1245ab4b52791d7990"
     },
     {
       "label": "@opencode/client#SessionMessageInfo/ToolContent",
