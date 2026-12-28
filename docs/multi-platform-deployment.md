@@ -368,20 +368,21 @@ FLOWGUARD_VERSION=1.2.0-tp.1 bash scripts/codex-cloud-setup.sh
 The script downloads `flowguard-core-${FLOWGUARD_VERSION}.tgz` (and
 `checksums.sha256`) from GitHub Releases, installs it into
 `FLOWGUARD_DIR`, symlinks the `flowguard*` and `flowguard-hook-*` binaries
-into `FLOWGUARD_BIN`, and runs `flowguard install --install-scope global --host codex` to wire host
-config. Pass `FLOWGUARD_TARBALL=/path/to/local.tgz` to skip the download for
-fully air-gapped images.
+into `FLOWGUARD_BIN`, and runs
+`flowguard install --install-scope global --host codex --core-tarball <path>`
+to wire host config. Pass `FLOWGUARD_TARBALL=/path/to/local.tgz` to skip the
+download for fully air-gapped images.
 
 ### Environment Variables
 
-| Variable                      | Default                       | Description                                                                                                         |
-| ----------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `FLOWGUARD_VERSION`           | (required if no tarball)      | Release tag to install (e.g. `1.2.0-tp.1`)                                                                          |
-| `FLOWGUARD_TARBALL`           | (unset)                       | Local path or URL to a pre-staged tarball; overrides `FLOWGUARD_VERSION`                                            |
-| `FLOWGUARD_REPO`              | `koeppben23/governed-runtime` | GitHub repo to download from                                                                                        |
-| `FLOWGUARD_DIR`               | `/usr/local/lib/flowguard`    | Installation directory                                                                                              |
-| `FLOWGUARD_BIN`               | `/usr/local/bin`              | Binary symlink location                                                                                             |
-| `FLOWGUARD_SKIP_INSTALL_HOST` | `0`                           | If `1`, skip `flowguard install --install-scope global --host codex` (use when host config is mounted from outside) |
+| Variable                      | Default                       | Description                                                                                                                               |
+| ----------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `FLOWGUARD_VERSION`           | (required if no tarball)      | Release tag to install (e.g. `1.2.0-tp.1`)                                                                                                |
+| `FLOWGUARD_TARBALL`           | (unset)                       | Local path or URL to a pre-staged tarball; overrides `FLOWGUARD_VERSION`                                                                  |
+| `FLOWGUARD_REPO`              | `koeppben23/governed-runtime` | GitHub repo to download from                                                                                                              |
+| `FLOWGUARD_DIR`               | `/usr/local/lib/flowguard`    | Installation directory                                                                                                                    |
+| `FLOWGUARD_BIN`               | `/usr/local/bin`              | Binary symlink location                                                                                                                   |
+| `FLOWGUARD_SKIP_INSTALL_HOST` | `0`                           | If `1`, skip `flowguard install --install-scope global --host codex --core-tarball <path>` (use when host config is mounted from outside) |
 
 ### Requirements
 

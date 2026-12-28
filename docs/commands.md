@@ -632,6 +632,24 @@ synchronous archive creation + verification. The `regulatedArchiveStatus` field 
 
 **Note:** This is an operational export action. The original session is preserved.
 
+### `flowguard doctor` — Installation and readiness diagnostics
+
+Verifies the selected host/scope installation without mutating it. The report
+keeps installation/configuration checks separate from the host registration,
+capability, and trust projection; installed files never prove native plugin
+load or governance activation.
+
+```bash
+flowguard doctor --host opencode --install-scope repo
+flowguard doctor --host claude-code --install-scope repo --strict
+flowguard doctor --host codex --install-scope repo --strict
+```
+
+Default `doctor` exits `0` for `HEALTHY` or `HEALTHY_WITH_WARNINGS` and non-zero
+for `NOT_VERIFIED` or actionable failures. `--strict` is a CI exit criterion,
+not a new status: it requires `HEALTHY`, so warnings such as unverified native
+load or trust fail the run.
+
 ### `flowguard inspect` — Session Compliance Reporting
 
 Read-only CLI command that surfaces existing audit and compliance data without mutation.

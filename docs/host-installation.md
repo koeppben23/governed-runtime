@@ -4,6 +4,15 @@ This guide contains the host-specific installation, activation, and trust
 details. Start with [Installation](./installation.md) for release artifact
 verification and the standard install path.
 
+Before the first `npx` execution for any host, download the matching
+`flowguard-core-{version}.tgz` and `checksums.sha256` and verify them manually
+(`sha256sum -c checksums.sha256`, macOS `shasum -a 256 -c checksums.sha256`, or
+Windows `Get-FileHash ... -Algorithm SHA256`). Keep both files beside each
+other or pass `--checksums-file <path>`; a missing or mismatched checksum blocks
+the install before writes. Use the same `--host` and `--install-scope` for
+`install`, `doctor`, and `uninstall`, and use `doctor --strict` in CI to require
+`HEALTHY` rather than accepting warnings.
+
 ## Claude Code
 
 Install the approved local artifact with the Claude Code target:
@@ -72,6 +81,10 @@ Use `doctor` for the installed host:
 ```bash
 npx --package ./flowguard-core-{version}.tgz flowguard doctor --host claude-code --install-scope repo
 npx --package ./flowguard-core-{version}.tgz flowguard doctor --host codex --install-scope repo
+
+# CI: warnings (including unverified native load/trust) fail the gate
+npx --package ./flowguard-core-{version}.tgz flowguard doctor --host claude-code --install-scope repo --strict
+npx --package ./flowguard-core-{version}.tgz flowguard doctor --host codex --install-scope repo --strict
 ```
 
 The report proves installed files and projects host capability/trust status; it
@@ -79,6 +92,29 @@ does not prove native plugin load, active enforcement, trust approval, or review
 approval. Set `FLOWGUARD_HOST_PLATFORM=claude-code` or
 `FLOWGUARD_HOST_PLATFORM=codex` for MCP/tool execution so FlowGuard renders the
 appropriate pending-instruction guidance.
+
+Recovery and upgrades keep the selected host and scope. For an installed
+current-format plugin, rerun the install command with `--force` and the
+matching checksum evidence:
+
+```bash
+npx --package ./flowguard-core-{new}.tgz flowguard install \
+  --host claude-code --install-scope repo \
+  --core-tarball ./flowguard-core-{new}.tgz \
+  --checksums-file ./checksums.sha256 --force
+
+npx --package ./flowguard-core-{new}.tgz flowguard install \
+  --host codex --install-scope repo \
+  --core-tarball ./flowguard-core-{new}.tgz \
+  --checksums-file ./checksums.sha256 --force
+```
+
+For an interrupted dependency transaction, follow the CLI recovery plan with
+the exact `--host`, `--install-scope`, and `--core-tarball`; it executes a real
+install/repair without `--dry-run`. Malformed configuration is corrected
+manually before retrying; it is never migrated by `--force`. Use the same
+`--host`, `--install-scope`, and checksum evidence for rollback with the
+previous tarball.
 
 Uninstall removes only FlowGuard-owned plugin and registration surfaces:
 

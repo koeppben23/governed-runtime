@@ -24,11 +24,18 @@ The installer verifies the tarball by default. Keep `checksums.sha256` next to
 the tarball, or pass its location with `--checksums-file`. Missing or mismatched
 checksum evidence blocks installation before any FlowGuard artifacts are written.
 
-You can also verify the checksum manually before install:
+Verify the checksum manually **before the first execution of `npx` or the
+installer**. `npx` may resolve/cache the local package before the FlowGuard CLI
+starts, so the installer's own check protects artifact writes but is not the
+first boundary:
 
 ```bash
 sha256sum -c checksums.sha256
 ```
+
+On macOS use `shasum -a 256 -c checksums.sha256`; on Windows compare
+`Get-FileHash .\flowguard-core-{version}.tgz -Algorithm SHA256` with
+`checksums.sha256`. Do not run the installer when manual verification fails.
 
 For automated integrity verification with an explicit checksum path, use the
 `--checksums-file` flag:
@@ -195,6 +202,32 @@ npx --package ./flowguard-core-{version}.tgz flowguard doctor --host codex --ins
 ```
 
 `doctor --host opencode|claude-code|codex` reports host-specific installation files plus a projection-only trust/capability report. This report is diagnostic evidence only; it does not create a new runtime, approval, review, policy, or risk authority. File presence can mean `configured`, but it never proves native plugin load, active governance, trust approval, or review approval.
+
+Read a doctor result in three separate layers:
+
+1. **Installation/configuration status:** managed files, `flowguard.json`
+   validation, dependency resolution, policy resolution, and shipped executable
+   checks. A missing, modified, unmanaged, version-mismatched, or error check is
+   a failure.
+2. **Native host registration:** plugin/marketplace/command registration is
+   reported as `configured` or `NOT_VERIFIED_NATIVE_LOAD`; files do not prove
+   that the host loaded them.
+3. **Operational readiness:** the running host actually loaded the plugin, the
+   required hooks/trust are active, and a session has been explicitly started.
+   Doctor never infers this from installed files; use the host checks in
+   [Host Installation](./host-installation.md) and start governance explicitly.
+
+Default `doctor` exits `0` when the status is `HEALTHY` or
+`HEALTHY_WITH_WARNINGS`; `NOT_VERIFIED` and actionable failures exit non-zero.
+For CI use `flowguard doctor --strict`, which keeps the same status vocabulary
+but requires `HEALTHY`: warning checks (for example unverified runtime load or
+trust) fail the command. This is an exit-criterion flag only, not a new status
+or a claim that the host became ready.
+
+```bash
+npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+  --install-scope repo --strict
+```
 
 `doctor` also validates the shipped executable surface: every command declared in the package `bin` map (`flowguard`, `flowguard-mcp`, and the `flowguard-hook-*` binaries) must exist, be a regular file, and carry the Node shebang. A missing or corrupt runtime binary — or a missing/invalid `bin` manifest — is reported as a failure and makes `doctor` exit non-zero (fail-closed).
 

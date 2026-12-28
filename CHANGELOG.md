@@ -38,6 +38,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Harden the end-user journey: add a reproducible host-selectable quickstart
+  with manual checksum verification before the first `npx` execution, add
+  `flowguard doctor --strict` as a CI exit criterion that requires `HEALTHY`
+  without changing the status vocabulary, separate installation/configuration,
+  native host registration, and operational readiness in doctor output and
+  docs, document upgrade/repair/recovery/uninstall across supported hosts, and
+  add automated validation for every documented CLI example.
 - Harden the public API contract: align `docs/profiles.md` with the exported
   `FlowGuardProfile` contract and its actual `activeChecks` semantics, remove
   the unsupported `rules` configuration example, document a separate

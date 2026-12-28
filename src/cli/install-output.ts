@@ -84,11 +84,23 @@ function computeOverallStatus(
   return 'HEALTHY';
 }
 
+/**
+ * Exit contract shared by the doctor CLI. The default run fails on errors or
+ * NOT_VERIFIED but permits warnings; --strict requires HEALTHY for CI gates.
+ */
+export function doctorExitCode(checks: DoctorCheck[], strict = false): 0 | 1 {
+  const actionableChecks = checks.filter((c) => c.status !== 'info');
+  if (actionableChecks.length === 0) return 1;
+  if (actionableChecks.some((c) => c.status !== 'ok' && c.status !== 'warn')) return 1;
+  if (strict && actionableChecks.some((c) => c.status === 'warn')) return 1;
+  return 0;
+}
+
 function appendPlatformInfo(lines: string[], checks: DoctorCheck[]): void {
   if (checks.length === 0) return;
   lines.push(
     '',
-    '  Platform characteristics:',
+    '  Host registration, capabilities, and trust projection:',
     '    (see docs/platform-limitations.md for details)',
   );
   for (const check of checks) {
@@ -121,9 +133,18 @@ function appendDoctorStatusSummary(input: {
   readonly policyInfoChecks: DoctorCheck[];
   readonly host: InstallPlatform;
   readonly hostName: string;
+  readonly strict: boolean;
 }): void {
-  const { lines, checks, actionableChecks, platformInfoChecks, policyInfoChecks, host, hostName } =
-    input;
+  const {
+    lines,
+    checks,
+    actionableChecks,
+    platformInfoChecks,
+    policyInfoChecks,
+    host,
+    hostName,
+    strict,
+  } = input;
   const ok = actionableChecks.filter((c) => c.status === 'ok').length;
   const warn = actionableChecks.filter((c) => c.status === 'warn').length;
   const actionable = actionableChecks.length;
@@ -135,6 +156,12 @@ function appendDoctorStatusSummary(input: {
   if (policyInfoChecks.length > 0) {
     lines.push(`  ${policyInfoChecks.length} policy resolution note(s)`);
   }
+  if (strict) {
+    lines.push('  Strict CI mode: HEALTHY is required; warning checks fail this run.');
+  }
+  lines.push(
+    '  Readiness: installation/configuration checks do not prove native host registration, plugin load, or governance activation.',
+  );
   if (warn > 0) appendWarningSummary(checks, lines, host, hostName, warn);
   if (actionable === 0 || actionableChecks.some((c) => c.status !== 'ok' && c.status !== 'warn')) {
     lines.push(
@@ -144,7 +171,11 @@ function appendDoctorStatusSummary(input: {
 }
 
 /** Format doctor check results for console output. */
-export function formatDoctor(checks: DoctorCheck[], host: InstallPlatform): string {
+export function formatDoctor(
+  checks: DoctorCheck[],
+  host: InstallPlatform,
+  options: { readonly strict?: boolean } = {},
+): string {
   const hostNames: Record<InstallPlatform, string> = {
     opencode: 'OpenCode',
     'claude-code': 'Claude Code',
@@ -168,6 +199,7 @@ export function formatDoctor(checks: DoctorCheck[], host: InstallPlatform): stri
   const policyInfoChecks = infoChecks.filter((c) => c.check?.startsWith('policy-'));
   const platformInfoChecks = infoChecks.filter((c) => !c.check?.startsWith('policy-'));
 
+  if (actionableChecks.length > 0) lines.push('  Installation and configuration checks:');
   for (const check of actionableChecks) {
     const suffix = check.detail ? ` — ${check.detail}` : '';
     lines.push(`  [${iconMap[check.status]}] ${check.file}${suffix}`);
@@ -181,6 +213,7 @@ export function formatDoctor(checks: DoctorCheck[], host: InstallPlatform): stri
     policyInfoChecks,
     host,
     hostName,
+    strict: options.strict === true,
   });
   return lines.join('\n');
 }
@@ -232,6 +265,7 @@ Options:
                    Explicitly authorize a weaker or incomparable policy-mode change
                    (must be combined with --policy-mode)
   --dry-run        Preview install operations without changing files/config/host (console logging only)
+  --strict         Doctor only: require HEALTHY for CI; warning checks fail the run
   --force          Overwrite all managed artifacts
   --core-tarball   Path to flowguard-core-{version}.tgz (required for install)
   --checksums-file Path to checksums.sha256 (defaults to tarball-adjacent checksums.sha256)
@@ -245,6 +279,7 @@ Examples:
   npx --package ./flowguard-core-${v}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-${v}.tgz
   npx --package ./flowguard-core-${v}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-${v}.tgz --policy-mode regulated
   npx --package ./flowguard-core-${v}.tgz flowguard doctor --install-scope repo
+  npx --package ./flowguard-core-${v}.tgz flowguard doctor --strict --install-scope repo
   npx --package ./flowguard-core-${v}.tgz flowguard uninstall --install-scope repo
   flowguard run --host opencode -- "Run /hydrate policyMode=team-ci"
   flowguard run --host claude-code -- "Run /validate"

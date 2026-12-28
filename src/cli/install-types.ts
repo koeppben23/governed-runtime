@@ -38,6 +38,8 @@ export interface CliArgs {
   allowPolicyDowngrade?: boolean;
   /** Zero-side-effect installer preview; never touches the target or host. */
   dryRun?: boolean;
+  /** Doctor CI mode: treat warning checks as failures while preserving the status contract. */
+  strict?: boolean;
   coreTarball?: string;
   checksumsFile?: string;
   allowUnverifiedTarball?: boolean;

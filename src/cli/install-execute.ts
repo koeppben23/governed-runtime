@@ -16,7 +16,7 @@ import { install } from './install-command.js';
 import { detectInstalledArtifacts, formatTargetPath, resolveTarget } from './install-helpers.js';
 import { classifyInstallOutcome } from './install-outcome.js';
 import { applyHostLifecycle, runOpenCodeHostLifecycle } from './opencode-host-lifecycle.js';
-import { formatDoctor, formatResult } from './install-output.js';
+import { doctorExitCode, formatDoctor, formatResult } from './install-output.js';
 import { uninstall } from './uninstall-command.js';
 import { resolvePackageRoot, SHIPPED_EXECUTABLE_CHECK } from './install-types.js';
 import type {
@@ -155,17 +155,17 @@ async function executeDoctorAction(args: CliArgs, cliLog: FlowGuardLogger): Prom
     }
   }
 
-  console.log(formatDoctor(checks, platform));
-  const actionableChecks = checks.filter((c) => c.status !== 'info');
-  const hasFailure =
-    actionableChecks.length === 0 ||
-    actionableChecks.some((c) => c.status !== 'ok' && c.status !== 'warn');
+  const strict = args.strict === true;
+  console.log(formatDoctor(checks, platform, { strict }));
+  const exitCode = doctorExitCode(checks, strict);
+  const hasFailure = exitCode !== 0;
   logShippedExecutableFailures(checks, cliLog);
   cliLog.info('cli', 'doctor completed', {
     totalChecks: checks.length,
+    strict,
     hasFailure,
   });
-  return hasFailure ? 1 : 0;
+  return exitCode;
 }
 
 export async function executeAction(

@@ -183,11 +183,11 @@ instead of restoring session files across a schema boundary.
 
 ### Installation Data Disposal
 
-| Data              | Disposal Method                            | Notes                                                                                         |
-| ----------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| **CLI**           | `flowguard uninstall --install-scope <repo | global>`                                                                                      | Removes installed files |
-| **Configuration** | Delete `flowguard.json`                    | Must be re-created via flowguard install; doctor reports missing config as an integrity error |
-| **Mandates**      | Overwritten on update                      | Content-digested                                                                              |
+| Data              | Disposal Method                                                               | Notes                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| **CLI**           | `flowguard uninstall --install-scope repo` (or `global` for a global install) | Removes installed files                                                                       |
+| **Configuration** | Delete `flowguard.json`                                                       | Must be re-created via flowguard install; doctor reports missing config as an integrity error |
+| **Mandates**      | Overwritten on update                                                         | Content-digested                                                                              |
 
 ### Secure Disposal
 

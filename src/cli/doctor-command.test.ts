@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { doctor } from './doctor-command.js';
-import { formatDoctor } from './install.js';
+import { formatDoctor, doctorExitCode } from './install.js';
 import { repoArgs, globalArgs, setupCliTestEnvironment } from './install-test-helpers.test.js';
 import type { DoctorCheck } from './install-types.js';
 
@@ -144,5 +144,45 @@ describe('formatDoctor', () => {
       'claude-code',
     );
     expect(result).toContain('Claude Code');
+  });
+
+  it('labels strict CI mode in the doctor summary', () => {
+    const result = formatDoctor([{ file: 'x', status: 'warn' }], 'opencode', { strict: true });
+    expect(result).toContain('Strict CI mode: HEALTHY is required');
+  });
+
+  it('separates installation checks from host registration and operational readiness', () => {
+    const result = formatDoctor(
+      [
+        { file: 'x', status: 'ok' },
+        { file: 'trust://opencode/runtime', status: 'info', detail: 'not verified' },
+      ],
+      'opencode',
+    );
+    expect(result).toContain('Installation and configuration checks:');
+    expect(result).toContain('Host registration, capabilities, and trust projection:');
+    expect(result).toContain('Readiness: installation/configuration checks do not prove');
+  });
+});
+
+describe('doctorExitCode', () => {
+  it('fails closed for no actionable checks or an error status', () => {
+    expect(doctorExitCode([])).toBe(1);
+    expect(doctorExitCode([{ file: 'x', status: 'info' }])).toBe(1);
+    expect(doctorExitCode([{ file: 'x', status: 'missing' }])).toBe(1);
+    expect(doctorExitCode([{ file: 'x', status: 'error' }], true)).toBe(1);
+  });
+
+  it('permits warnings by default but rejects them in strict CI mode', () => {
+    const checks: DoctorCheck[] = [
+      { file: 'x', status: 'ok' },
+      { file: 'y', status: 'warn', detail: 'runtime not verified' },
+    ];
+    expect(doctorExitCode(checks)).toBe(0);
+    expect(doctorExitCode(checks, true)).toBe(1);
+  });
+
+  it('passes when strict mode sees only healthy actionable checks', () => {
+    expect(doctorExitCode([{ file: 'x', status: 'ok' }], true)).toBe(0);
   });
 });

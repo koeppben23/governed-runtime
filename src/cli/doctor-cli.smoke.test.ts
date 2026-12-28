@@ -85,6 +85,7 @@ describe('cli/main doctor exit code (build-dependent, #423)', () => {
       const code = await main(['doctor', '--install-scope', 'repo']);
       // Runtime acceptance remains a warning, not an invented activation PASS.
       expect(code).toBe(0);
+      expect(await main(['doctor', '--strict', '--install-scope', 'repo'])).toBe(1);
     });
     it('returns 1 for obsolete FlowGuard registration instead of treating it as a warning', async () => {
       await main([
