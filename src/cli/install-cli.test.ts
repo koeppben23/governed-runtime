@@ -6,7 +6,15 @@
 
 import { describe, it, expect, vi, afterAll, beforeEach } from 'vitest';
 import * as path from 'node:path';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  readdirSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
@@ -217,6 +225,7 @@ describe('cli/main', () => {
       ]);
       expect(code).toBe(0);
       expect(hostLifecycleMock).not.toHaveBeenCalled();
+      expect(existsSync(path.join(process.cwd(), '.opencode'))).toBe(false);
     });
 
     it('keeps host restart explicitly disabled with --no-restart-host', async () => {
@@ -244,6 +253,27 @@ describe('cli/main', () => {
     it('returns 2 for unknown command', async () => {
       await expect(main(['deploy'])).resolves.toBe(2);
     });
+
+    it.each(['file', 'file+console'])(
+      'rejects dry-run with persistent log mode %s before logger initialization',
+      async (logMode) => {
+        const tarball = await createMockTarball();
+        mkdirSync(path.join(process.cwd(), '.opencode'), { recursive: true });
+        const code = await main([
+          'install',
+          '--install-scope',
+          'repo',
+          '--core-tarball',
+          tarball,
+          '--dry-run',
+          '--log-mode',
+          logMode,
+        ]);
+        expect(code).toBe(2);
+        expect(existsSync(path.join(process.cwd(), '.opencode', 'logs'))).toBe(false);
+        expect(readdirSync(path.join(process.cwd(), '.opencode'))).toEqual([]);
+      },
+    );
 
     it('returns 1 when install is called without --core-tarball', async () => {
       await expect(main(['install', '--install-scope', 'repo'])).resolves.toBe(1);

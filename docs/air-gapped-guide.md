@@ -17,13 +17,13 @@ This guide covers the preparation (on an internet-connected machine) and the ins
 ### Internet-Connected Machine (Preparation)
 
 - Node.js 22.19+ (or Node.js 24.x)
-- npm
+- npm 10.x or 11.x
 - Access to GitHub Releases
 
 ### Air-Gapped Target Machine
 
 - Node.js 22.19+ (or Node.js 24.x)
-- npm
+- npm 10.x or 11.x
 - OpenCode (already installed)
 - A file transfer mechanism (USB drive, internal artifact repository, etc.)
 

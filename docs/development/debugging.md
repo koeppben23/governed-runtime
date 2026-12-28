@@ -31,7 +31,7 @@ not mix them.
 | Contract | Value                   |
 | -------- | ----------------------- |
 | Node     | `^22.19.0 \|\| ^24.0.0` |
-| npm      | `^10.0.0`               |
+| npm      | `^10.0.0 \|\| ^11.0.0`  |
 
 Development MUST use a Node runtime that satisfies the `devEngines` range. A
 Node version that only satisfies `engines` is supported for running released

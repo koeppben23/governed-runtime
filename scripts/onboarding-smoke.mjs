@@ -2,8 +2,9 @@
 /**
  * Measure the documented first local run on a fresh clone.
  *
- * This is acceptance evidence, not a required CI gate. It clones the requested
- * ref into a temporary directory, uses an empty npm cache, and times:
+ * The required \`onboarding-smoke\` CI job runs this measurement against the PR
+ * commit through \`ci-gate\`. It clones the requested ref into a temporary
+ * directory, uses an empty npm cache, and times:
  *   clone -> npm ci -> npm run check -> npm test
  *
  * The 10-minute target covers those four steps. `--with-build` measures

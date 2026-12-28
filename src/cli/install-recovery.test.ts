@@ -65,8 +65,13 @@ describe('formatRecoveryLines', () => {
     expect(lines.join('\n')).toContain('--force');
   });
 
-  it('falls back to the generic plan for a coded error without a map entry', () => {
+  it('falls back to scope- and tarball-complete recovery commands for an unmapped code', () => {
     const lines = formatRecoveryLines([{ code: 'TRANSACTION_PHASE_INVALID', message: 'phase' }]);
-    expect(lines.join('\n')).toContain('flowguard doctor');
+    const output = lines.join('\n');
+    expect(output).toContain('flowguard doctor --install-scope <repo|global>');
+    expect(output).toContain(
+      'flowguard install --install-scope <repo|global> --core-tarball <path> --force',
+    );
+    expect(output).toContain('flowguard uninstall --install-scope <repo|global>');
   });
 });

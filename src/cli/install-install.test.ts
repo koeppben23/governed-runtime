@@ -684,6 +684,7 @@ describe('cli/install', () => {
     });
 
     it('returns preflight permission failures as a CLI error and releases the install lock', async () => {
+      const tarball = await createMockTarball();
       const realImpl = vi.mocked(fs.writeFile).getMockImplementation()!;
       vi.mocked(fs.writeFile).mockImplementation(
         async (...args: Parameters<typeof fs.writeFile>) => {
@@ -697,7 +698,7 @@ describe('cli/install', () => {
       );
 
       try {
-        const result = await install(repoArgs());
+        const result = await install(repoArgs({ coreTarball: tarball }));
         expect(result.errors.join('\n')).toContain('EACCES: preflight permission denied');
         expect(existsSync(path.join(tmpDir, '.install.lock'))).toBe(false);
       } finally {

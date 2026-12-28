@@ -15,6 +15,7 @@ const workflow = parse(
     string,
     {
       name?: string;
+      uses?: string;
       'runs-on'?: string | string[];
       needs?: string | string[];
       if?: string;
@@ -75,6 +76,8 @@ const dependencies = [
   'provider-conformance',
   'regulated_e2e',
   'doc-drift',
+  'runtime-compat',
+  'onboarding-smoke',
 ];
 
 function executeGate(overrides: Record<string, string> = {}) {
@@ -390,6 +393,31 @@ describe('required ci-gate documentation enforcement', () => {
     expect(requiredJob('ci-runtime-report').needs).toEqual(
       expect.arrayContaining(['smoke-package', 'smoke-suite', 'smoke']),
     );
+  });
+
+  it('binds runtime compatibility and fresh-clone onboarding smoke into ci-gate', () => {
+    const runtime = requiredJob('runtime-compat');
+    expect(runtime.uses).toBe('./.github/workflows/node-compat.yml');
+    const nodeCompat = readFileSync(
+      fileURLToPath(new URL('../.github/workflows/node-compat.yml', import.meta.url)),
+      'utf8',
+    );
+    expect(nodeCompat).toContain('workflow_call:');
+    expect(nodeCompat).toContain("node: '22.19.0'");
+    expect(nodeCompat).toContain("node: '24.0.0'");
+    expect(nodeCompat).not.toContain('>/dev/null 2>&1');
+    const onboarding = requiredJob('onboarding-smoke');
+    expect(onboarding.steps.some((step) => step.run?.includes('npm run onboarding:smoke'))).toBe(
+      true,
+    );
+    expect(dependencies).toContain('runtime-compat');
+    expect(dependencies).toContain('onboarding-smoke');
+    const doc = readFileSync(
+      fileURLToPath(new URL('../docs/testing-strategy.md', import.meta.url)),
+      'utf8',
+    );
+    expect(doc).toContain('runtime-compat');
+    expect(doc).toContain('onboarding-smoke');
   });
 
   it('waits for documentation and every existing test dependency even on upstream failures', () => {

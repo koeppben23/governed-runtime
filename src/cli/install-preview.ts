@@ -2,27 +2,21 @@
  * @module cli/install-preview
  * @description Zero-side-effect dry-run planning for `flowguard install`.
  *
- * Reads and verifies inputs, but never creates a lock, writes files or config,
- * runs package managers, probes writability, or signals/restarts the host.
+ * Uses the shared read-only installer preflight and plan authority. It never
+ * creates a lock, writes files or config, runs package managers, probes
+ * writability, or signals/restarts the host.
  *
- * @version v1
+ * @version v2
  */
 
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { readConfig } from '../adapters/persistence-config.js';
-import {
-  FlowGuardConfigSchema,
-  formatFlowGuardConfigIssues,
-  type FlowGuardConfig,
-} from '../config/flowguard-config.js';
 import { CliInstallError } from './errors.js';
 import { reviewerDefinitionForPlatform, toCliError } from './install-helpers.js';
-import { parseExistingFlowGuardConfig } from './install-json.js';
-import { planPolicyModeUpdate } from './install-policy.js';
-import { initInstallContext, resolveConfigTargetDir, validateTarball } from './install-steps.js';
-import { ownershipManifestPath, readInstallOwnershipManifest } from './install-ownership.js';
+import { planInstall } from './install-preflight.js';
+import type { InstallConfigAction } from './install-policy.js';
+import { initInstallContext, resolveConfigTargetDir } from './install-steps.js';
+import { ownershipManifestPath } from './install-ownership.js';
 import { claudeCodePluginSnapshotPaths } from './claude-code-plugin-install.js';
 import { codexPluginSnapshotPaths } from './codex-plugin-install.js';
 import {
@@ -32,17 +26,8 @@ import {
   TUI_PLUGIN_RELATIVE_PATH,
   GUI_PLUGIN_RELATIVE_PATH,
 } from './templates.js';
-import type {
-  CliArgs,
-  CliError,
-  CliErrorCode,
-  CliResult,
-  FileOp,
-  InstallContext,
-} from './install-types.js';
+import type { CliArgs, CliErrorCode, CliResult, FileOp, InstallContext } from './install-types.js';
 import type { ValidatedTarball } from './install-steps.js';
-
-type ConfigAction = 'write' | 'merge' | 'preserve';
 
 function plannedOp(path: string, reason: string): FileOp {
   return { path, action: 'planned', reason: `dry-run: ${reason}` };
@@ -59,86 +44,25 @@ function failure(ctx: InstallContext, code: CliErrorCode, message: string): CliR
   };
 }
 
-async function checkExistingOwnership(
-  ctx: InstallContext,
-  args: CliArgs,
-): Promise<CliResult | null> {
-  const ownershipPath = ownershipManifestPath(ctx.target);
-  if (!existsSync(ownershipPath)) return null;
-  try {
-    const ownership = await readInstallOwnershipManifest(ctx.target);
-    if (!ownership) {
-      return failure(
-        ctx,
-        'OWNERSHIP_MANIFEST_INVALID',
-        'Unsupported installer ownership format; dry-run would block before changing files.',
-      );
-    }
-    if (ownership.platform !== ctx.installPlatform || ownership.scope !== args.installScope) {
-      return failure(
-        ctx,
-        'OWNERSHIP_MANIFEST_SCOPE_MISMATCH',
-        'Existing installer provenance belongs to another host/scope; dry-run would block.',
-      );
-    }
-    return null;
-  } catch (error) {
-    return failure(
-      ctx,
-      'OWNERSHIP_MANIFEST_INVALID',
-      error instanceof Error ? error.message : String(error),
-    );
-  }
+function resultFromContext(ctx: InstallContext): CliResult {
+  return {
+    target: ctx.target,
+    ops: ctx.ops,
+    errors: ctx.errors,
+    errorDetails: ctx.errorDetails,
+    warnings: ctx.warnings,
+    notices: ctx.notices,
+  };
 }
 
-async function readExistingConfig(
-  ctx: InstallContext,
-  args: CliArgs,
-  cfgPath: string,
-): Promise<FlowGuardConfig> {
-  if (ctx.installPlatform === 'opencode') {
-    return readConfig(args.installScope === 'repo' ? process.cwd() : undefined);
-  }
-  const existingRaw = parseExistingFlowGuardConfig(await readFile(cfgPath, 'utf-8'), cfgPath);
-  const parsed = FlowGuardConfigSchema.safeParse(existingRaw);
-  if (!parsed.success) {
-    throw new CliInstallError(
-      'NON_OPENCODE_CONFIG_INVALID',
-      `Existing FlowGuard config at ${cfgPath} is invalid (${formatFlowGuardConfigIssues(parsed.error)}).`,
-    );
-  }
-  return parsed.data;
-}
-
-async function planConfigChange(
-  ctx: InstallContext,
-  args: CliArgs,
-  cfgPath: string,
-): Promise<{ action: ConfigAction; failure?: CliResult }> {
-  if (!existsSync(cfgPath)) return { action: 'write' };
-  try {
-    const existing = await readExistingConfig(ctx, args, cfgPath);
-    const plan = await planPolicyModeUpdate(args, existing);
-    if (!plan.changed) return { action: 'preserve' };
-    ctx.notices.push({
-      kind: 'status',
-      message:
-        `Policy mode would change: ${plan.previousMode} -> ${plan.nextMode}` +
-        (plan.downgradeAuthorized ? ' (explicitly authorized downgrade)' : ''),
-    });
-    return { action: 'merge' };
-  } catch (error) {
-    const cliError: CliError = toCliError(error);
-    const code: CliErrorCode = cliError.code
-      ? cliError.code
-      : error instanceof CliInstallError
-        ? error.code
-        : 'POLICY_CONFIGURATION_INVALID';
-    return {
-      action: 'preserve',
-      failure: failure(ctx, code, error instanceof Error ? error.message : String(error)),
-    };
-  }
+function failureFromError(ctx: InstallContext, error: unknown): CliResult {
+  const cliError = toCliError(error);
+  const code: CliErrorCode = cliError.code
+    ? cliError.code
+    : error instanceof CliInstallError
+      ? error.code
+      : 'POLICY_CONFIGURATION_INVALID';
+  return failure(ctx, code, error instanceof Error ? error.message : String(error));
 }
 
 function collectOpencodePaths(ctx: InstallContext): string[] {
@@ -163,7 +87,7 @@ function collectPlannedOps(
   ctx: InstallContext,
   args: CliArgs,
   tarball: ValidatedTarball,
-  configAction: ConfigAction,
+  configAction: InstallConfigAction,
 ): FileOp[] {
   const cfgPath = join(resolveConfigTargetDir(ctx), 'flowguard.json');
   const pkgPath = join(ctx.target, 'package.json');
@@ -196,51 +120,40 @@ function collectPlannedOps(
 
 export async function previewInstall(args: CliArgs): Promise<CliResult> {
   const ctx = initInstallContext(args);
-  const ownershipFailure = await checkExistingOwnership(ctx, args);
-  if (ownershipFailure) return ownershipFailure;
-
-  const cfgPath = join(resolveConfigTargetDir(ctx), 'flowguard.json');
-  if (existsSync(cfgPath) && !args.force) {
-    return failure(
-      ctx,
-      'ALREADY_INSTALLED',
-      'FlowGuard is already installed. Use --force to reinstall (preview with --dry-run).',
-    );
-  }
-
-  const tarball = await validateTarball(ctx);
-  if (!tarball) {
-    return {
-      target: ctx.target,
-      ops: ctx.ops,
-      errors: ctx.errors,
-      errorDetails: ctx.errorDetails,
-      warnings: ctx.warnings,
-      notices: ctx.notices,
-    };
-  }
-
-  const configPlan = await planConfigChange(ctx, args, cfgPath);
-  if (configPlan.failure) return configPlan.failure;
-  ctx.ops.push(...collectPlannedOps(ctx, args, tarball, configPlan.action));
-  ctx.notices.push({
-    kind: 'status',
-    message:
-      'Dry-run complete: no files, configuration, dependency trees, lock files, or host processes were changed.',
-  });
-  if (ctx.installPlatform === 'opencode') {
+  try {
+    const plan = await planInstall(ctx);
+    if (plan === null) return resultFromContext(ctx);
+    if (plan.transactionRecoveryRequired) {
+      return failure(
+        ctx,
+        'TRANSACTION_RECOVERY_REQUIRED',
+        'A pending dependency transaction requires recovery before installation. ' +
+          `Run flowguard install --install-scope ${args.installScope} without --dry-run to recover it, then preview again.`,
+      );
+    }
+    if (plan.policyPlan.changed) {
+      ctx.notices.push({
+        kind: 'status',
+        message:
+          `Policy mode would change: ${plan.policyPlan.previousMode} -> ${plan.policyPlan.nextMode}` +
+          (plan.policyPlan.downgradeAuthorized ? ' (explicitly authorized downgrade)' : ''),
+      });
+    }
+    ctx.ops.push(...collectPlannedOps(ctx, args, plan.tarball, plan.policyPlan.configAction));
     ctx.notices.push({
       kind: 'status',
       message:
-        'A real install would verify or restart the running OpenCode service unless --no-restart-host is used; no host action was taken in dry-run.',
+        'Dry-run complete: no files, configuration, dependency trees, lock files, or host processes were changed.',
     });
+    if (ctx.installPlatform === 'opencode') {
+      ctx.notices.push({
+        kind: 'status',
+        message:
+          'A real install would verify or restart the running OpenCode service unless --no-restart-host is used; no host action was taken in dry-run.',
+      });
+    }
+    return resultFromContext(ctx);
+  } catch (error) {
+    return failureFromError(ctx, error);
   }
-  return {
-    target: ctx.target,
-    ops: ctx.ops,
-    errors: ctx.errors,
-    errorDetails: ctx.errorDetails,
-    warnings: ctx.warnings,
-    notices: ctx.notices,
-  };
 }

@@ -20,6 +20,7 @@ as a GA release claim.
 ## Prerequisites
 
 - Node.js 22.19+ (or Node.js 24.x)
+- npm 10.x or 11.x
 - OpenCode
 - `git` (FlowGuard requires running inside a git worktree; missing git BLOCKs
   `/start`)

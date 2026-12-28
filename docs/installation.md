@@ -6,7 +6,7 @@ Release publication is tag-driven (`v*`): if no release tag has been published y
 ## Prerequisites
 
 - Node.js 22.19+ (or Node.js 24.x)
-- npm
+- npm 10.x or 11.x
 - OpenCode V2 (native API baseline: 2.6.7; independently verified host smoke pin: 2.2.5; complete product acceptance remains NO-GO)
 
 ## Installation Steps
@@ -159,7 +159,10 @@ authorize resetting session state, activation or audit evidence.
 > `uninstall`; omitting it fails before any file or host change. Use `--dry-run`
 > to preview an install without writing files, configuration, dependencies, or
 > touching the host. Any npm/npx cache activity before the FlowGuard CLI starts
-> is outside this installer guarantee. Reuse the same scope for `doctor` and
+> is outside this installer guarantee. Dry-run uses console logging only; a
+> persistent `--log-mode file` or `file+console` is rejected before logger
+> initialization. Duplicate or conflicting scope, host/platform, and
+> policy-mode flags fail closed. Reuse the same scope for `doctor` and
 > `uninstall`.
 
 The approved local tarball is the authoritative package source. npm/npx may use an internal cache, but no global installation is required.
@@ -277,7 +280,7 @@ Malformed OpenCode JSON/JSONC blocks installation without changing the file.
 For installer-managed `package.json` recovery, FlowGuard writes a timestamped
 `.flowguard-backup-*` before replacement; a failed backup blocks the write.
 
-Inspect the backup, repair the malformed JSON if needed, then rerun `flowguard install --install-scope repo --force`.
+Inspect the backup, repair the malformed JSON if needed, then rerun `flowguard install --install-scope repo --core-tarball <path> --force`.
 
 ## Headless Runtime Host Selection
 

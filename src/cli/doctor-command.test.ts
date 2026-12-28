@@ -98,7 +98,9 @@ describe('formatDoctor', () => {
     );
     expect(result).toContain('Status: HEALTHY_WITH_WARNINGS');
     expect(result).toContain('shipped-executable warning');
-    expect(result).toContain('install --force');
+    expect(result).toContain(
+      'flowguard install --install-scope <repo|global> --core-tarball <path> --force',
+    );
     expect(result).toContain('trust/context warning');
   });
 
@@ -111,7 +113,9 @@ describe('formatDoctor', () => {
       'opencode',
     );
     expect(result).toContain('Status: NOT_VERIFIED');
-    expect(result).toContain('install --force');
+    expect(result).toContain(
+      'flowguard install --install-scope <repo|global> --core-tarball <path> --force',
+    );
   });
 
   it('reports NOT_VERIFIED for empty check list', () => {

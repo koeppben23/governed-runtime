@@ -39,6 +39,7 @@ interface ParseState {
   installScope: InstallScope;
   scopeSource: ScopeSource;
   installPlatform: InstallPlatform;
+  platformExplicit: boolean;
   policyMode: PolicyMode;
   policyModeExplicit: boolean;
   allowPolicyDowngrade: boolean;
@@ -56,6 +57,7 @@ function initialParseState(): ParseState {
     installScope: 'global',
     scopeSource: 'default',
     installPlatform: 'opencode',
+    platformExplicit: false,
     // Fail-closed default: a fresh install is human-gated (team) unless the
     // operator passes --policy-mode solo|team-ci for auto-approve behavior.
     policyMode: 'team',
@@ -90,6 +92,7 @@ function isValidLogMode(value: string): value is 'file' | 'console' | 'file+cons
 }
 
 function validateAndSetScope(st: ParseState, value: string): string | true {
+  if (st.scopeSource === 'cli') return '--install-scope may only be specified once';
   if (!isValidScope(value)) return `Invalid install scope: ${value}`;
   st.installScope = value;
   st.scopeSource = 'cli';
@@ -97,12 +100,15 @@ function validateAndSetScope(st: ParseState, value: string): string | true {
 }
 
 function validateAndSetPlatform(st: ParseState, value: string): string | true {
+  if (st.platformExplicit) return '--platform/--host may only be specified once';
   if (!isValidPlatform(value)) return `Invalid platform: ${value}`;
   st.installPlatform = value;
+  st.platformExplicit = true;
   return true;
 }
 
 function validateAndSetPolicyMode(st: ParseState, value: string): string | true {
+  if (st.policyModeExplicit) return '--policy-mode may only be specified once';
   if (!isValidPolicyMode(value)) return `Invalid policy mode: ${value}`;
   st.policyMode = value;
   st.policyModeExplicit = true;
@@ -110,17 +116,20 @@ function validateAndSetPolicyMode(st: ParseState, value: string): string | true 
 }
 
 function validateAndSetLogMode(st: ParseState, value: string): string | true {
+  if (st.logMode !== undefined) return '--log-mode may only be specified once';
   if (!isValidLogMode(value)) return `Invalid log mode: ${value}`;
   st.logMode = value;
   return true;
 }
 
-function validateAndSetTarball(st: ParseState, value: string): true {
+function validateAndSetTarball(st: ParseState, value: string): true | string {
+  if (st.coreTarball !== undefined) return '--core-tarball may only be specified once';
   st.coreTarball = value;
   return true;
 }
 
-function validateAndSetChecksums(st: ParseState, value: string): true {
+function validateAndSetChecksums(st: ParseState, value: string): true | string {
+  if (st.checksumsFile !== undefined) return '--checksums-file may only be specified once';
   st.checksumsFile = value;
   return true;
 }
@@ -238,6 +247,26 @@ function makeDelegatedResult(action: string): CliParseResult<CliArgs> {
   };
 }
 
+function validateDryRunArgs(
+  action: CliAction,
+  st: ParseState,
+): { error: string; hint?: string } | null {
+  if (!st.dryRun) return null;
+  if (action !== 'install') {
+    return {
+      error: '--dry-run is only supported for flowguard install',
+      hint: 'Use --help for usage',
+    };
+  }
+  if (st.logMode === 'file' || st.logMode === 'file+console') {
+    return {
+      error: '--dry-run cannot use persistent file logging; use --log-mode console or omit it',
+      hint: 'No files or logs were created.',
+    };
+  }
+  return null;
+}
+
 function validateParsedArgs(
   action: CliAction,
   st: ParseState,
@@ -261,13 +290,7 @@ function validateParsedArgs(
       hint: 'Use --help for usage',
     };
   }
-  if (st.dryRun && action !== 'install') {
-    return {
-      error: '--dry-run is only supported for flowguard install',
-      hint: 'Use --help for usage',
-    };
-  }
-  return null;
+  return validateDryRunArgs(action, st);
 }
 
 function parseInstallArgs(action: CliAction, argv: string[]): CliParseResult<CliArgs> {

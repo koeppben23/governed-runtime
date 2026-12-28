@@ -123,7 +123,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['20', '22', '24']
+        node: ['22.19.0', '22', '24.0.0', '24']
     steps:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # actions/setup-node v7.2.0
@@ -142,8 +142,9 @@ jobs:
       - name: Verify ESM imports
         run: |
           mkdir /tmp/runtime-test && cd /tmp/runtime-test
-          npm init -y >/dev/null 2>&1
-          npm install "$GITHUB_WORKSPACE/flowguard-core-"*.tgz >/dev/null 2>&1
+          npm init -y
+          npm config set engine-strict true
+          npm install "$GITHUB_WORKSPACE/flowguard-core-"*.tgz
           node --input-type=module -e "
             await import('@flowguard/core');
             await import('@flowguard/core/integration');
@@ -155,7 +156,7 @@ jobs:
       - name: Verify CLI
         run: |
           cd /tmp/runtime-test
-          npx flowguard --help >/dev/null 2>&1
+          npx flowguard --help
 
   release-smoke:
     name: release-smoke (${{ matrix.os }})

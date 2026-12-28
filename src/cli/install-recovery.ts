@@ -39,6 +39,8 @@ const RECOVERY_MAP: Partial<Record<CliErrorCode, string | ((detail: CliError) =>
   TARBALL_INTEGRITY_FAILED:
     'Inspect the integrity error above, re-download the release artifacts, and retry verification.',
   ALREADY_INSTALLED: 'Add --force to overwrite, or run uninstall first',
+  TRANSACTION_RECOVERY_REQUIRED:
+    'Run flowguard install without --dry-run to recover the pending dependency transaction, then preview again',
   MANAGED_ARTIFACT_CONFLICT: 'Move or rename the customer-owned conflicting file, then retry.',
   PARTIAL_INSTALL_CONFLICT:
     'Re-run with --force to repair the incomplete FlowGuard install, or run uninstall first.',
@@ -105,9 +107,13 @@ export function formatRecoveryLines(errorDetails: CliError[]): string[] {
   }
 
   if (hasUncoded) {
-    lines.push('    flowguard doctor          → diagnose remaining issues');
-    lines.push('    flowguard install --force → repair incomplete install');
-    lines.push('    flowguard uninstall       → remove FlowGuard completely');
+    lines.push('    flowguard doctor --install-scope <repo|global> → diagnose remaining issues');
+    lines.push(
+      '    flowguard install --install-scope <repo|global> --core-tarball <path> --force → repair incomplete install',
+    );
+    lines.push(
+      '    flowguard uninstall --install-scope <repo|global> → remove FlowGuard completely',
+    );
   }
 
   return lines;

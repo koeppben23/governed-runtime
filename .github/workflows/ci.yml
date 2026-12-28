@@ -109,6 +109,8 @@ jobs:
         provider-conformance,
         regulated_e2e,
         doc-drift,
+        runtime-compat,
+        onboarding-smoke,
       ]
     if: always()
     timeout-minutes: 1
@@ -123,7 +125,9 @@ jobs:
           echo "provider-conformance: ${{ needs.provider-conformance.result }}"
           echo "regulated-e2e: ${{ needs.regulated_e2e.result }}"
           echo "doc-drift: ${{ needs.doc-drift.result }}"
-          if [ "${{ needs.unit.result }}" != "success" ] || [ "${{ needs.scripts-windows.result }}" != "success" ] || [ "${{ needs.critical-windows.result }}" != "success" ] || [ "${{ needs.coverage.result }}" != "success" ] || [ "${{ needs.integration_perf.result }}" != "success" ] || [ "${{ needs.provider-conformance.result }}" != "success" ] || [ "${{ needs.regulated_e2e.result }}" != "success" ] || [ "${{ needs.doc-drift.result }}" != "success" ]; then
+          echo "runtime-compat: ${{ needs.runtime-compat.result }}"
+          echo "onboarding-smoke: ${{ needs.onboarding-smoke.result }}"
+          if [ "${{ needs.unit.result }}" != "success" ] || [ "${{ needs.scripts-windows.result }}" != "success" ] || [ "${{ needs.critical-windows.result }}" != "success" ] || [ "${{ needs.coverage.result }}" != "success" ] || [ "${{ needs.integration_perf.result }}" != "success" ] || [ "${{ needs.provider-conformance.result }}" != "success" ] || [ "${{ needs.regulated_e2e.result }}" != "success" ] || [ "${{ needs.doc-drift.result }}" != "success" ] || [ "${{ needs.runtime-compat.result }}" != "success" ] || [ "${{ needs.onboarding-smoke.result }}" != "success" ]; then
             echo "Blocked: a required test or documentation job did not succeed"
             exit 1
           fi
@@ -698,6 +702,38 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  runtime-compat:
+    name: runtime-compat
+    uses: ./.github/workflows/node-compat.yml
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+
+  onboarding-smoke:
+    name: onboarding-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # actions/setup-node v7.2.0
+        with:
+          node-version-file: .node-version
+
+      - name: Create local origin for fresh-clone onboarding smoke
+        run: |
+          mkdir -p "$RUNNER_TEMP/onboarding-origin"
+          git init --bare "$RUNNER_TEMP/onboarding-origin"
+          git push "$RUNNER_TEMP/onboarding-origin" HEAD:refs/heads/develop
+
+      - name: Run onboarding smoke
+        run: npm run onboarding:smoke -- --repo "$RUNNER_TEMP/onboarding-origin" --ref develop --expected-sha "$GITHUB_SHA"
+
   smoke-suite:
     name: smoke (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -1076,6 +1112,8 @@ jobs:
       - smoke-package
       - smoke-suite
       - smoke
+      - runtime-compat
+      - onboarding-smoke
       - independent-review-e2e
       - actionlint
       - secrets-scan

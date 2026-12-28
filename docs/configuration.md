@@ -267,7 +267,14 @@ existing policy mode unless `--policy-mode` is supplied explicitly. Changing to
 a weaker or incomparable (conservatively treated as a potential downgrade)
 protection level requires both `--policy-mode` and `--allow-policy-downgrade`;
 any explicit `--policy-mode` below a configured central minimum is always
-rejected.
+rejected. Fresh installs that write a new configuration are also checked
+against the configured central minimum, including the default mode selection.
+Fresh repository installs without `--policy-mode` inherit the effective
+persisted policy (including a global fallback and its policy overrides) rather
+than silently replacing it with the built-in default; scope changes use the same
+policy-planning authority. Duplicate or conflicting `--install-scope`,
+`--host`/`--platform`, and `--policy-mode` flags are rejected before any
+change.
 
 `team-ci` degrades to `team` when no CI context is detected (`ci_context_missing`).
 
@@ -793,9 +800,9 @@ to match the OpenCode host generation.
 4. Retry the failed installation or authorized operation after saving valid
    JSON. The reader reports `SCHEMA_VALIDATION_FAILED` with the file path and
    rejected fields; ACTIVE OpenCode operations report `CONFIG_INVALID`.
-   `flowguard install --force` is **not** a migration command: it validates the
-   existing config and fails without rewriting unsupported keys. Correct the
-   file manually first.
+   `flowguard install --install-scope <repo|global> --core-tarball <path> --force`
+   is **not** a migration command: it validates the existing config and fails
+   without rewriting unsupported keys. Correct the file manually first.
 
 Current affected fields, inside an otherwise valid configuration:
 

@@ -47,7 +47,7 @@ live debugging, source maps, and isolated dogfood repositories — lives in
 intentionally does not duplicate it.
 
 - Node.js — canonical version defined in `.node-version` (currently `22.22.2`).
-- The package runtime support claim is `^22.19.0 || ^24.0.0` (see `engines` in `package.json`); CI verifies the packed artifact at the 22.19.0 minimum, supported majors, and a forward-compatibility probe separately from the dev toolchain.
+- The package runtime support claim is Node `^22.19.0 || ^24.0.0` and npm `^10.0.0 || ^11.0.0` (see `engines` in `package.json`); CI verifies the packed artifact at the advertised Node minimums, supported majors, and a forward-compatibility probe separately from the dev toolchain.
 
 ## Testing
 

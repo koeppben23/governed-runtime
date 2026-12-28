@@ -8,9 +8,9 @@
  * @version v1
  */
 
-import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { configRoot, readSessionPointer, readWorkspaceInfo } from '../adapters/workspace/init.js';
+import { POINTER_FILE } from '../adapters/workspace/types.js';
 import {
   buildHydratePolicyOptionsFromConfig,
   detectCiContext,
@@ -20,49 +20,31 @@ import type { FlowGuardConfig } from '../config/flowguard-config.js';
 import { hashText } from '../shared/hashing.js';
 import type { DoctorCheck, InstallScope } from './install-types.js';
 
-function sessionPointerPath(scope: InstallScope): string {
-  return scope === 'global'
-    ? join(
-        process.env['OPENCODE_CONFIG_DIR'] || join(homedir(), '.config', 'opencode'),
-        'SESSION_POINTER.json',
-      )
-    : join(resolve('.'), '.opencode', 'SESSION_POINTER.json');
-}
-
 function notVerified(detail: string): DoctorCheck {
   return { file: 'policy.session', status: 'info', check: 'policy-session', detail };
 }
 
-type SessionPointerResult =
-  | { readonly ok: true; readonly sessionId: string; readonly worktree: string }
-  | { readonly ok: false; readonly detail: string };
-
-function readSessionPointer(scope: InstallScope): SessionPointerResult {
-  const pointerPath = sessionPointerPath(scope);
-  if (!existsSync(pointerPath)) {
-    return { ok: false, detail: `NOT_VERIFIED: no bound session pointer at ${pointerPath}` };
-  }
-  try {
-    const pointer = JSON.parse(readFileSync(pointerPath, 'utf-8')) as {
-      sessionId?: unknown;
-      worktree?: unknown;
-    };
-    if (typeof pointer.sessionId !== 'string' || typeof pointer.worktree !== 'string') {
-      return { ok: false, detail: 'NOT_VERIFIED: session pointer is missing sessionId/worktree' };
-    }
-    if (scope === 'repo' && resolve(pointer.worktree) !== resolve('.')) {
+async function resolveSessionRoot(
+  scope: InstallScope,
+  pointer: { readonly activeRepoFingerprint: string; readonly activeSessionId: string },
+): Promise<{ readonly root: string } | { readonly detail: string }> {
+  if (scope === 'repo') {
+    const { computeFingerprint } = await import('../adapters/workspace/fingerprint.js');
+    const current = await computeFingerprint(resolve('.'));
+    if (current.fingerprint !== pointer.activeRepoFingerprint) {
       return {
-        ok: false,
-        detail: `NOT_VERIFIED: last pointer belongs to another worktree (${pointer.worktree}); no repo-bound session inspected`,
+        detail: `NOT_VERIFIED: last pointer belongs to another workspace (${pointer.activeRepoFingerprint}); no repo-bound session inspected`,
       };
     }
-    return { ok: true, sessionId: pointer.sessionId, worktree: pointer.worktree };
-  } catch (error) {
+    return { root: resolve('.') };
+  }
+  const workspace = await readWorkspaceInfo(pointer.activeRepoFingerprint);
+  if (workspace === null) {
     return {
-      ok: false,
-      detail: `NOT_VERIFIED: cannot read session pointer: ${error instanceof Error ? error.message : String(error)}`,
+      detail: `NOT_VERIFIED: workspace metadata missing for pointer fingerprint ${pointer.activeRepoFingerprint}`,
     };
   }
+  return { root: workspace.worktreePath };
 }
 
 interface SnapshotProjection {
@@ -90,13 +72,19 @@ function formatSnapshotDetail(statePath: string, snapshot: SnapshotProjection | 
 }
 
 async function resolveSessionPolicyCheck(scope: InstallScope): Promise<DoctorCheck> {
-  const pointer = readSessionPointer(scope);
-  if (!pointer.ok) return notVerified(pointer.detail);
+  const pointer = await readSessionPointer();
+  if (pointer === null) {
+    return notVerified(
+      `NOT_VERIFIED: no valid bound session pointer at ${join(configRoot(), POINTER_FILE)}`,
+    );
+  }
   try {
+    const rootResult = await resolveSessionRoot(scope, pointer);
+    if ('detail' in rootResult) return notVerified(rootResult.detail);
     const { resolveSessionAuthority } = await import('../adapters/session-authority.js');
     const resolution = await resolveSessionAuthority({
-      root: pointer.worktree,
-      sessionId: pointer.sessionId,
+      root: rootResult.root,
+      sessionId: pointer.activeSessionId,
     });
     if (resolution.status === 'unavailable') {
       return notVerified(

@@ -52,7 +52,7 @@ plugin and command APIs rather than a separate fresh CLI server.
 ```bash
 # 0. Pre-upgrade preflight (read-only, workspace-scoped). Exits 1 when this
 #    workspace is not upgrade-ready; historical archives are warnings only.
-flowguard inspect --install-scope global --upgrade-check
+flowguard inspect --upgrade-check
 
 # 1. Download new release artifact from your approved release source
 #    (e.g., GitHub Releases, internal artifact store)
@@ -68,7 +68,7 @@ flowguard install --install-scope global --core-tarball ./flowguard-core-{new}.t
 flowguard doctor --install-scope global
 ```
 
-`flowguard inspect --install-scope global --upgrade-check` answers exactly one question: must this
+`flowguard inspect --upgrade-check` answers exactly one question: must this
 workspace be cleaned up before the upgrade? Active sessions, incompatible or
 unreadable state, missing state with a live audit trail, and invalid live audit
 trails are reported as blockers. Historical archives are inventoried and
@@ -171,7 +171,7 @@ and do not restore session files across a schema boundary — a restored
 pre-boundary session is rejected again at the next read.
 
 1. **Preflight (when the installed release supports it).** Run
-   `flowguard inspect --install-scope global --upgrade-check` with the currently installed artifact and
+   `flowguard inspect --upgrade-check` with the currently installed artifact and
    resolve every `blocker` before upgrading. A directory that is not a git
    worktree reports `WORKSPACE_UNRESOLVED`; a resolvable worktree without an
    initialized FlowGuard workspace reports `WORKSPACE_NOT_INITIALIZED` — run
@@ -326,11 +326,11 @@ checksums:
 mkdir /tmp/flowguard-test
 cd /tmp/flowguard-test
 
-# 2. Install new version (with matching checksums.sha256 beside the tarball)
-flowguard install --install-scope global --core-tarball /path/to/new/flowguard-core-{new}.tgz
+# 2. Install new version into this isolated repo scope (with matching checksums.sha256 beside the tarball)
+flowguard install --install-scope repo --core-tarball /path/to/new/flowguard-core-{new}.tgz
 
 # 3. Test installation
-flowguard doctor --install-scope global
+flowguard doctor --install-scope repo
 
 # 4. Clean up
 cd /tmp && rm -rf flowguard-test

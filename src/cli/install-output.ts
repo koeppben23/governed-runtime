@@ -67,9 +67,13 @@ function formatResultErrors(result: CliResult, lines: string[]): void {
   if (details.length > 0) {
     lines.push(...formatRecoveryLines(details));
   } else {
-    lines.push('    flowguard doctor          → diagnose remaining issues');
-    lines.push('    flowguard install --force → repair incomplete install');
-    lines.push('    flowguard uninstall       → remove FlowGuard completely');
+    lines.push('    flowguard doctor --install-scope <repo|global> → diagnose remaining issues');
+    lines.push(
+      '    flowguard install --install-scope <repo|global> --core-tarball <path> --force → repair incomplete install',
+    );
+    lines.push(
+      '    flowguard uninstall --install-scope <repo|global> → remove FlowGuard completely',
+    );
   }
 }
 
@@ -137,7 +141,7 @@ function appendDoctorStatusSummary(input: {
   if (warn > 0) appendWarningSummary(checks, lines, hostName, warn);
   if (actionable === 0 || actionableChecks.some((c) => c.status !== 'ok' && c.status !== 'warn')) {
     lines.push(
-      `  Next: \`flowguard install --force\` to repair, or \`flowguard doctor\` after fixing`,
+      `  Next: \`flowguard install --install-scope <repo|global> --core-tarball <path> --force\` to repair, or \`flowguard doctor --install-scope <repo|global>\` after fixing`,
     );
   }
 }
@@ -195,7 +199,7 @@ function appendWarningSummary(
   lines.push(`  ${warnCount} warning(s)`);
   if (binaryWarns > 0)
     lines.push(
-      `  ${binaryWarns} shipped-executable warning(s) — repair via \`flowguard install --force\` and re-run \`flowguard doctor\``,
+      `  ${binaryWarns} shipped-executable warning(s) — repair via \`flowguard install --install-scope <repo|global> --core-tarball <path> --force\` and re-run \`flowguard doctor --install-scope <repo|global>\``,
     );
   const otherWarns = warnCount - binaryWarns;
   if (otherWarns > 0)
@@ -228,7 +232,7 @@ Options:
   --allow-policy-downgrade
                    Explicitly authorize a weaker or incomparable policy-mode change
                    (must be combined with --policy-mode)
-  --dry-run        Preview install operations without changing files/config/host
+  --dry-run        Preview install operations without changing files/config/host (console logging only)
   --force          Overwrite all managed artifacts
   --core-tarball   Path to flowguard-core-{version}.tgz (required for install)
   --checksums-file Path to checksums.sha256 (defaults to tarball-adjacent checksums.sha256)
@@ -239,10 +243,10 @@ Options:
                    Verify the host read-only; never restart it automatically
 
 Examples:
-  npx --package ./flowguard-core-${v}.tgz flowguard install --core-tarball ./flowguard-core-${v}.tgz
-  npx --package ./flowguard-core-${v}.tgz flowguard install --core-tarball ./flowguard-core-${v}.tgz --install-scope repo --policy-mode regulated
-  npx --package ./flowguard-core-${v}.tgz flowguard doctor
-  npx --package ./flowguard-core-${v}.tgz flowguard uninstall
+  npx --package ./flowguard-core-${v}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-${v}.tgz
+  npx --package ./flowguard-core-${v}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-${v}.tgz --policy-mode regulated
+  npx --package ./flowguard-core-${v}.tgz flowguard doctor --install-scope repo
+  npx --package ./flowguard-core-${v}.tgz flowguard uninstall --install-scope repo
   flowguard run --host opencode -- "Run /hydrate policyMode=team-ci"
   flowguard run --host claude-code -- "Run /validate"
   flowguard run --host codex -- "Run /status"

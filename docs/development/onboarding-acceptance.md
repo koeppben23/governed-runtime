@@ -35,8 +35,8 @@ npm run onboarding:smoke -- \
 different commit. A run without it is exploratory and cannot be used as an
 acceptance record. The script prints a Markdown report with wall-clock timings,
 exit codes, and environment data. Pass `--with-build` to measure the separate
-debugging build. The script does not modify this repository and is not a
-required CI gate.
+debugging build. The script does not modify this repository. CI runs it as the required
+\`onboarding-smoke\` gate through \`ci-gate\`.
 
 ## Acceptance record
 

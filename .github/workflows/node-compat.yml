@@ -1,6 +1,7 @@
 name: Node Compatibility
 
 on:
+  workflow_call:
   schedule:
     - cron: '0 4 * * 2' # Tuesdays 04:00 UTC
   workflow_dispatch:
@@ -74,6 +75,10 @@ jobs:
             status: supported-runtime
             continue-on-error: false
             engine_strict: true
+          - node: '24.0.0'
+            status: supported-runtime-minimum
+            continue-on-error: false
+            engine_strict: true
           - node: '24'
             status: supported-runtime
             continue-on-error: false
@@ -97,9 +102,9 @@ jobs:
         id: verify-artifact
         run: |
           mkdir /tmp/compat-test && cd /tmp/compat-test
-          npm init -y >/dev/null 2>&1
+          npm init -y
           npm config set engine-strict ${{ matrix.engine_strict }}
-          npm install "$GITHUB_WORKSPACE/flowguard-core-"*.tgz >/dev/null 2>&1
+          npm install "$GITHUB_WORKSPACE/flowguard-core-"*.tgz
           node --input-type=module -e "
             await import('@flowguard/core');
             await import('@flowguard/core/integration');
@@ -107,7 +112,7 @@ jobs:
             await import('@flowguard/core/testing');
             await import('@flowguard/core/tsa');
           "
-          npx flowguard --help >/dev/null 2>&1
+          npx flowguard --help
           echo "ok: artifact install and import on Node ${{ matrix.node }} (status: ${{ matrix.status }})"
         continue-on-error: ${{ matrix.continue-on-error }}
 

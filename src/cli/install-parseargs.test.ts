@@ -307,6 +307,77 @@ describe('cli/parseArgs', () => {
       errorResult(parseArgs(['install', '--core-tarball']));
     });
 
+    it.each([
+      [
+        'install with conflicting scope flags',
+        ['install', '--install-scope', 'repo', '--install-scope', 'global'],
+      ],
+      [
+        'install with duplicate scope flags',
+        ['install', '--install-scope', 'repo', '--install-scope', 'repo'],
+      ],
+      [
+        'uninstall with conflicting scope flags',
+        ['uninstall', '--install-scope', 'repo', '--install-scope', 'global'],
+      ],
+      [
+        'install with conflicting host flags',
+        ['install', '--install-scope', 'repo', '--platform', 'opencode', '--host', 'claude-code'],
+      ],
+      [
+        'install with conflicting policy flags',
+        ['install', '--install-scope', 'repo', '--policy-mode', 'solo', '--policy-mode', 'team'],
+      ],
+      [
+        'install with duplicate policy flags',
+        ['install', '--install-scope', 'repo', '--policy-mode', 'team', '--policy-mode', 'team'],
+      ],
+      [
+        'install with duplicate log mode flags',
+        ['install', '--install-scope', 'repo', '--log-mode', 'console', '--log-mode', 'console'],
+      ],
+      [
+        'install with duplicate tarball flags',
+        [
+          'install',
+          '--install-scope',
+          'repo',
+          '--core-tarball',
+          'a.tgz',
+          '--core-tarball',
+          'b.tgz',
+        ],
+      ],
+    ])('rejects ambiguous duplicate flags (%s)', (_name, argv) => {
+      const result = parseArgs(argv);
+      expect(result.kind).toBe('error');
+      if (result.kind === 'error') expect(result.error).toMatch(/only be specified once/);
+    });
+
+    it.each(['file', 'file+console'])(
+      'rejects --dry-run with persistent log mode %s',
+      (logMode) => {
+        const result = parseArgs([
+          'install',
+          '--install-scope',
+          'repo',
+          '--dry-run',
+          '--log-mode',
+          logMode,
+        ]);
+        expect(result.kind).toBe('error');
+        if (result.kind === 'error') expect(result.error).toContain('persistent file logging');
+      },
+    );
+
+    it('accepts --dry-run with explicit console logging', () => {
+      expect(
+        okResult(
+          parseArgs(['install', '--install-scope', 'repo', '--dry-run', '--log-mode', 'console']),
+        ).dryRun,
+      ).toBe(true);
+    });
+
     it('returns error for no command', () => {
       expect(parseArgs([]).kind).toBe('error');
     });

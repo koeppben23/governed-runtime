@@ -7,12 +7,15 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
+import { DEFAULT_CONFIG } from '../config/flowguard-config.js';
+import { writeGlobalConfig, writeRepoConfig } from '../adapters/persistence-config.js';
 import { install } from './install.js';
 import { withTestEnv } from '../integration/test-helpers.js';
 import {
   tmpDir,
   repoArgs,
+  globalArgs,
   createMockTarball,
   setupCliTestEnvironment,
 } from './install-test-helpers.test.js';
@@ -72,9 +75,15 @@ describe('cli/install policy protection', () => {
       expect((await readConfig(tmpDir)).policy.defaultMode).toBe('regulated');
     });
 
-    it('rejects an unauthorized downgrade with --force before changing the existing policy', async () => {
+    it('rejects an unauthorized downgrade with --force before any installation mutation', async () => {
       const tarball = await createMockTarball();
       await install(repoArgs({ coreTarball: tarball, policyMode: 'regulated' }));
+      const configPath = path.join(tmpDir, '.opencode', 'flowguard.json');
+      const packagePath = path.join(tmpDir, '.opencode', 'package.json');
+      const mandatesPath = path.join(tmpDir, '.opencode', 'flowguard-mandates.md');
+      const configBefore = await fs.readFile(configPath, 'utf-8');
+      const packageBefore = await fs.readFile(packagePath, 'utf-8');
+      const mandatesBefore = await fs.readFile(mandatesPath, 'utf-8');
       const result = await install(
         repoArgs({
           coreTarball: tarball,
@@ -87,6 +96,11 @@ describe('cli/install policy protection', () => {
       expect(
         result.errorDetails?.some((e) => e.code === 'POLICY_DOWNGRADE_REQUIRES_AUTHORIZATION'),
       ).toBe(true);
+      expect(result.ops).toEqual([]);
+      expect(existsSync(path.join(tmpDir, '.install.lock'))).toBe(false);
+      expect(await fs.readFile(configPath, 'utf-8')).toBe(configBefore);
+      expect(await fs.readFile(packagePath, 'utf-8')).toBe(packageBefore);
+      expect(await fs.readFile(mandatesPath, 'utf-8')).toBe(mandatesBefore);
       const { readConfig } = await import('../adapters/persistence-config.js');
       expect((await readConfig(tmpDir)).policy.defaultMode).toBe('regulated');
     });
@@ -188,6 +202,105 @@ describe('cli/install policy protection', () => {
       } finally {
         restore();
       }
+    });
+
+    it('rejects a fresh explicit mode below central minimum before creating files', async () => {
+      const tarball = await createMockTarball();
+      const centralPolicy = path.join(tmpDir, 'central-policy.json');
+      await fs.writeFile(
+        centralPolicy,
+        JSON.stringify({ schemaVersion: 'v1', minimumMode: 'regulated' }),
+        'utf-8',
+      );
+      const restore = withTestEnv({ FLOWGUARD_POLICY_PATH: centralPolicy });
+      try {
+        const result = await install(
+          repoArgs({
+            coreTarball: tarball,
+            policyMode: 'team',
+            policyModeExplicit: true,
+          }),
+        );
+        expect(result.errors.length).toBeGreaterThan(0);
+        expect(result.errorDetails?.some((e) => e.code === 'POLICY_BELOW_CENTRAL_MINIMUM')).toBe(
+          true,
+        );
+        expect(result.ops).toEqual([]);
+        expect(existsSync(path.join(tmpDir, '.opencode'))).toBe(false);
+        expect(existsSync(path.join(tmpDir, '.install.lock'))).toBe(false);
+      } finally {
+        restore();
+      }
+    });
+
+    it('preserves inherited global policy mode and overrides on fresh repo install', async () => {
+      const tarball = await createMockTarball();
+      await writeGlobalConfig({
+        ...DEFAULT_CONFIG,
+        policy: {
+          ...DEFAULT_CONFIG.policy,
+          defaultMode: 'regulated',
+          minimumActorAssuranceForApproval: 'claim_validated',
+        },
+      });
+      const globalPath = path.join(tmpDir, 'flowguard.json');
+      const globalBefore = await fs.readFile(globalPath, 'utf-8');
+      const result = await install(
+        repoArgs({
+          coreTarball: tarball,
+          policyMode: 'team',
+          policyModeExplicit: false,
+        }),
+      );
+      expect(result.errors).toEqual([]);
+      expect(await fs.readFile(globalPath, 'utf-8')).toBe(globalBefore);
+      const { readConfig } = await import('../adapters/persistence-config.js');
+      const local = await readConfig(tmpDir);
+      expect(local.policy.defaultMode).toBe('regulated');
+      expect(local.policy.minimumActorAssuranceForApproval).toBe('claim_validated');
+    });
+
+    it('rejects a fresh repo install that would downgrade an inherited global policy', async () => {
+      const tarball = await createMockTarball();
+      await writeGlobalConfig({
+        ...DEFAULT_CONFIG,
+        policy: { ...DEFAULT_CONFIG.policy, defaultMode: 'regulated' },
+      });
+      const globalPath = path.join(tmpDir, 'flowguard.json');
+      const globalBefore = await fs.readFile(globalPath, 'utf-8');
+      const result = await install(
+        repoArgs({
+          coreTarball: tarball,
+          policyMode: 'team',
+          policyModeExplicit: true,
+        }),
+      );
+      expect(result.errors.length).toBeGreaterThan(0);
+      expect(
+        result.errorDetails?.some((e) => e.code === 'POLICY_DOWNGRADE_REQUIRES_AUTHORIZATION'),
+      ).toBe(true);
+      expect(result.ops).toEqual([]);
+      expect(existsSync(path.join(tmpDir, '.opencode'))).toBe(false);
+      expect(await fs.readFile(globalPath, 'utf-8')).toBe(globalBefore);
+    });
+
+    it('preserves repo policy when creating a fresh global config from that repo', async () => {
+      const tarball = await createMockTarball();
+      await writeRepoConfig(tmpDir, {
+        ...DEFAULT_CONFIG,
+        policy: { ...DEFAULT_CONFIG.policy, defaultMode: 'regulated' },
+      });
+      const result = await install(
+        globalArgs({
+          coreTarball: tarball,
+          policyMode: 'team',
+          policyModeExplicit: false,
+        }),
+      );
+      expect(result.errors).toEqual([]);
+      const { readConfig } = await import('../adapters/persistence-config.js');
+      const globalConfig = await readConfig();
+      expect(globalConfig.policy.defaultMode).toBe('regulated');
     });
   });
 });
