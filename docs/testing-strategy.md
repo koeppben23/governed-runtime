@@ -127,29 +127,30 @@ enforcement chain (actor resolution, assurance tiers, policy snapshot flow-throu
 
 Each test and check job maps to its npm script(s) for clear diagnosis:
 
-| CI Job                   | npm Script                                                                            | Scope                                                                                                                      | Requires Build |
-| ------------------------ | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| **unit**                 | `npm run test:unit:no-perf` + `npm run test:unit:perf`                                | All `*.test.ts` outside `integration/`; marked PERF contracts run in a second single-worker phase                          | No             |
-| **unit (scripts)**       | `npm run test:scripts`                                                                | Repository-internal script tests (`scripts/**/*.test.ts`), run as a second step of the `unit` CI job                       | No             |
-| **doc-drift**            | `npm run check:pr-documentation -- <base-sha> <head-sha>` + `npm run check:doc-drift` | Committed Unreleased entry changes against the PR merge base and generated documentation; merge-blocking through `ci-gate` | Yes            |
-| **scripts-windows**      | `npm run test:scripts`                                                                | Same script suite on `windows-latest`; merge-blocking through the `ci-gate` aggregator                                     | No             |
-| **critical-windows**     | `npx vitest run` (selected suites)                                                    | State, hook, ProofGraph, and real-Git approval/recovery suites on `windows-latest`; merge-blocking via `ci-gate`           | No             |
-| **unit (assertions)**    | `npm run test:assertion-conformance`                                                  | Golden assertion-parser conformance, run as a third step of the `unit` CI job                                              | No             |
-| **deterministic-evals**  | `npm run test:evals`                                                                  | Deterministic eval harness and transport-template contracts; no live provider                                              | No             |
-| **coverage-unit**        | `npm run test:coverage:shard -- unit`                                                 | Unit project under v8 coverage with two workers; uploads one completeness-bound shard                                      | No             |
-| **coverage-integration** | `npm run test:coverage:shard -- integration`                                          | Integration project under v8 coverage with two workers; uploads one completeness-bound shard                               | No             |
-| **coverage**             | `npm run test:coverage:merge -- --ci`                                                 | Merges both shards and enforces the aggregate 80% threshold; merge-blocking through `ci-gate`                              | No             |
-| **integration-perf**     | `npm run test:integration:perf`                                                       | All integration PERF tests without v8 instrumentation                                                                      | No             |
-| **provider-conformance** | `npm run test:provider-conformance`                                                   | Provider runtime conformance on golden fixtures (vitest, jest, pytest, go); CI installs Java, Python, and Go               | No             |
-| **regulated-e2e**        | `npx vitest run --project integration` (three regulated suites)                       | Regulated completion gate, regulated recovery, and the audit/archive tamper matrix                                         | No             |
-| **smoke-package**        | `npm run pack:checksums`                                                              | Packs one checksum-bound release tarball from the built dist for every smoke group                                         | Yes            |
-| **smoke (group)**        | `npx vitest run --project smoke <group files>`                                        | Four measured groups share that tarball and run every existing smoke file; merge-blocking through `smoke` and `ci-gate`    | Yes            |
-| **smoke**                | aggregator                                                                            | Confirms every native smoke group succeeded; merge-blocking through `ci-gate`                                              | No             |
-| **runtime-compat**       | packed `smoke-package` artifact install on 22.19.0, 22, 24.0.0, 24                    | Node/npm engine contract and public import/CLI verification; merge-blocking through `ci-gate`                              | Yes            |
-| **onboarding-smoke**     | `npm run onboarding:smoke -- --repo ... --ref develop --expected-sha ...`             | Full fresh-clone npm ci/check/test path with isolated cache; merge-blocking through `ci-gate`                              | No             |
-| **install-verify**       | `npm run test:install-verify`                                                         | Tarball pack/install/doctor verification                                                                                   | Yes            |
-| **mutation**             | `npm run mutation`                                                                    | StrykerJS mutation testing for security-critical paths on weekly/release/manual cadence                                    | No             |
-| **actions-pinning**      | `npm run check:actions-pinned`                                                        | Workflow and local-action `uses:` refs are immutable SHAs or Docker digests                                                | No             |
+| CI Job                   | npm Script                                                                            | Scope                                                                                                                                                                          | Requires Build |
+| ------------------------ | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| **unit**                 | `npm run test:unit:no-perf` + `npm run test:unit:perf`                                | All `*.test.ts` outside `integration/`; marked PERF contracts run in a second single-worker phase                                                                              | No             |
+| **unit (scripts)**       | `npm run test:scripts`                                                                | Repository-internal script tests (`scripts/**/*.test.ts`), run as a second step of the `unit` CI job                                                                           | No             |
+| **doc-drift**            | `npm run check:pr-documentation -- <base-sha> <head-sha>` + `npm run check:doc-drift` | Committed Unreleased entry changes against the PR merge base and generated documentation; merge-blocking through `ci-gate`                                                     | Yes            |
+| **scripts-windows**      | `npm run test:scripts`                                                                | Same script suite on `windows-latest`; merge-blocking through the `ci-gate` aggregator                                                                                         | No             |
+| **critical-windows**     | `npx vitest run` (selected suites)                                                    | State, hook, ProofGraph, and real-Git approval/recovery suites on `windows-latest`; merge-blocking via `ci-gate`                                                               | No             |
+| **unit (assertions)**    | `npm run test:assertion-conformance`                                                  | Golden assertion-parser conformance, run as a third step of the `unit` CI job                                                                                                  | No             |
+| **deterministic-evals**  | `npm run test:evals`                                                                  | Deterministic eval harness and transport-template contracts; no live provider                                                                                                  | No             |
+| **coverage-unit**        | `npm run test:coverage:shard -- unit`                                                 | Unit project under v8 coverage with two workers; uploads one completeness-bound shard                                                                                          | No             |
+| **coverage-integration** | `npm run test:coverage:shard -- integration`                                          | Integration project under v8 coverage with two workers; uploads one completeness-bound shard                                                                                   | No             |
+| **coverage**             | `npm run test:coverage:merge -- --ci`                                                 | Merges both shards and enforces the aggregate 80% threshold; merge-blocking through `ci-gate`                                                                                  | No             |
+| **integration-perf**     | `npm run test:integration:perf`                                                       | All integration PERF tests without v8 instrumentation                                                                                                                          | No             |
+| **provider-conformance** | `npm run test:provider-conformance`                                                   | Provider runtime conformance on golden fixtures (vitest, jest, pytest, go); CI installs Java, Python, and Go                                                                   | No             |
+| **regulated-e2e**        | `npx vitest run --project integration` (three regulated suites)                       | Regulated completion gate, regulated recovery, and the audit/archive tamper matrix                                                                                             | No             |
+| **smoke-package**        | `npm run pack:checksums`                                                              | Packs one checksum-bound release tarball from the built dist for every smoke group                                                                                             | Yes            |
+| **smoke (group)**        | `npx vitest run --project smoke <group files>`                                        | Four measured groups share that tarball and run every existing smoke file; merge-blocking through `smoke` and `ci-gate`                                                        | Yes            |
+| **smoke**                | aggregator                                                                            | Confirms every native smoke group succeeded; merge-blocking through `ci-gate`                                                                                                  | No             |
+| **runtime-compat**       | packed `smoke-package` artifact install on 22.19.0, 22, 24.0.0, 24                    | Node/npm engine contract and public import/CLI verification; merge-blocking through `ci-gate`                                                                                  | Yes            |
+| **public-api-examples**  | `npm run check:public-api-examples -- --tarball <packed tgz>`                         | Compiles standalone/grouped documented TypeScript examples and runs designated examples against the packed artifact; checks the export inventory; merge-blocking via `ci-gate` | Yes            |
+| **onboarding-smoke**     | `npm run onboarding:smoke -- --repo ... --ref develop --expected-sha ...`             | Full fresh-clone npm ci/check/test path with isolated cache; merge-blocking through `ci-gate`                                                                                  | No             |
+| **install-verify**       | `npm run test:install-verify`                                                         | Tarball pack/install/doctor verification                                                                                                                                       | Yes            |
+| **mutation**             | `npm run mutation`                                                                    | StrykerJS mutation testing for security-critical paths on weekly/release/manual cadence                                                                                        | No             |
+| **actions-pinning**      | `npm run check:actions-pinned`                                                        | Workflow and local-action `uses:` refs are immutable SHAs or Docker digests                                                                                                    | No             |
 
 The `smoke` and `independent-review-e2e` jobs install the exact native CLI candidate
 from `.sdk-baselines/opencode/cli-candidate.json` (`@opencode/cli`), and reject a
@@ -161,6 +162,14 @@ The ACP lifecycle probes also use the native pin and private global directories.
 They keep stdin open (EOF shuts down a stdio server), reject premature exits and
 await actual closure after termination. These are process-lifecycle checks, not
 an ACP conversation or governance proof; timeout and a PID alone never pass.
+Documented public TypeScript fences (Markdown and public entry-point JSDoc) must
+declare their contract in the fence info string: `flowguard-example` for a
+standalone compiled example, `flowguard-example=<group-id>` to combine a
+multi-part example with same-group blocks in that source file, or
+`flowguard-illustrative` for deliberately non-compiled pseudocode. Add
+`flowguard-run` to a standalone example to compile and execute it against the
+installed packed artifact. Unclassified, conflicting, or unsupported markers
+are errors rather than silently skipped.
 The `smoke` gate packs one checksum-bound release tarball from the built dist
 and distributes it to four measured smoke groups. The groups run on separate
 runners, verify the artifact digest, and keep every existing smoke file, genuine
@@ -169,10 +178,13 @@ aggregator passes only when every group succeeds and is a required `ci-gate`
 dependency. The split trades additional runner minutes for a shorter critical
 path while keeping native host failures merge-blocking.
 The required `runtime-compat` matrix verifies the packed `smoke-package`
-artifact on Node 22.19.0, 22, 24.0.0 and 24, and the required `onboarding-smoke`
+artifact on Node 22.19.0, 22, 24.0.0 and 24, the required `onboarding-smoke`
 matrix measures the documented fresh-clone path with an empty npm cache on Linux
-x64 and macOS arm64; all are transitively merge-blocking through `ci-gate`. The
-`install-verify` job runs cross-platform (Linux, macOS, Windows).
+x64 and macOS arm64, and `public-api-examples` installs the packed artifact to
+compile every documented public TypeScript example and verify all
+`package.json` `exports` entry points are inventoried; all are transitively
+merge-blocking through `ci-gate`. The `install-verify` job runs cross-platform
+(Linux, macOS, Windows).
 The dedicated `opencode-parity.yml` acceptance workflow runs the two existing
 INACTIVE suites on Linux, macOS and Windows. It is manually dispatchable, nightly, or triggered by the
 `run-parity-acceptance` PR label, not a required gate; PR CI keeps the faster unit/

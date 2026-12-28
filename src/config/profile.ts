@@ -111,12 +111,16 @@ export interface ProfileDetectionInput {
 }
 
 /**
- * A FlowGuard profile — tech-stack-aware validation configuration.
+ * A FlowGuard profile — tech-stack-aware guidance and detection metadata.
  *
  * Profiles determine:
- * - Which checks are active for a session (activeChecks)
  * - Whether the profile matches a given repository (detect)
  * - Additional LLM instructions for the tech stack (instructions)
+ * - Declarative check metadata recorded in profile-resolution evidence
+ *
+ * They do not select the effective session activeChecks. New sessions use
+ * non-empty `config.profile.activeChecks` when configured, otherwise the unique
+ * `kind` values derived from discovered `verificationCandidates`.
  *
  * P10a: No heuristic executors. The agent must run real tooling.
  */
@@ -125,7 +129,15 @@ export interface FlowGuardProfile {
   readonly id: string;
   /** Human-readable profile name. */
   readonly name: string;
-  /** Check IDs that are active in this profile. P10a: no heuristic executors — agent must run real validation. */
+  /**
+   * Declarative profile check metadata. Built-in profiles declare `[]`.
+   *
+   * When `config.profile.activeChecks` is unset, this value is copied into the
+   * persisted profile-resolution metadata. It does not by itself activate or
+   * execute checks: effective session activeChecks come from non-empty
+   * `config.profile.activeChecks`, otherwise unique kinds derived from
+   * discovered `verificationCandidates`, otherwise empty.
+   */
   readonly activeChecks: readonly string[];
   /**
    * Auto-detection function.

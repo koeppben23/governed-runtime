@@ -186,10 +186,14 @@ scope, limits, and exit codes are documented in
 
 ### Verification Example
 
-```typescript
-// Available after installation (see docs/installation.md)
+```typescript flowguard-example
+// Install @flowguard/core as a library dependency first; see the
+// Programmatic / Library Integration section in
+// docs/installation.md#programmatic--library-integration
 import { verifyArchive } from '@flowguard/core';
 
+const fingerprint = '<workspace-fingerprint>';
+const sessionId = '<session-id>';
 const result = await verifyArchive(fingerprint, sessionId);
 
 if (result.passed) {

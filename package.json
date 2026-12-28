@@ -53,6 +53,7 @@
     "check:esm": "node scripts/check-esm-imports.js",
     "check:agent-instructions": "node scripts/check-agent-instructions.mjs",
     "check:doc-paths": "node scripts/check-doc-paths.mjs",
+    "check:public-api-examples": "node scripts/check-public-api-examples.mjs",
     "check:mutation-registry": "node scripts/generate-mutation-registry.mjs --check",
     "generate:template-hashes": "node scripts/update-template-hashes.mjs",
     "check:actions-pinned": "node scripts/check-github-actions-pinned.js",

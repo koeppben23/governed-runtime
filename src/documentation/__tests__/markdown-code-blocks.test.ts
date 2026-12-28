@@ -75,7 +75,9 @@ function extractCodeBlocks(file: string): { blocks: CodeBlock[]; errors: string[
     }
 
     if (current === undefined) {
-      current = { startLine: index + 1, language: fence[1]?.trim() ?? '', body: [] };
+      const info = fence[1]?.trim() ?? '';
+      const language = info.length > 0 ? (info.split(/\s+/)[0] ?? '') : '';
+      current = { startLine: index + 1, language, body: [] };
       return;
     }
 

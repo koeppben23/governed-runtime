@@ -70,7 +70,7 @@ Existing AI tools leave these questions unanswered. The platform closes this gap
 - **Multi-host packaging** — Claude Code and Codex are supported through MCP, hooks, and native plugin packaging with hook-gated, platform-limited guarantees
 - **Pipeline-ready** — headless mode via supported host CLIs and OpenCode SDK (`POST /session/:id/command`)
 - **Profile auto-detection** — repository signals (pom.xml, angular.json, tsconfig.json) resolve the right profile
-- **Extensible** — register custom profiles, reason codes, and check executors without modifying core code
+- **Extensible** — register custom `FlowGuardProfile` implementations through the public in-process `ProfileRegistry`/`defaultProfileRegistry` API for stack detection and LLM guidance; configuration files do not load code, reason codes, or custom check executors
 - **Self-hosted** — runs locally with filesystem-first operation. Optional remote JWKS fetches occur only when `identityProvider.mode = jwks` with `jwksUri`; otherwise runtime behavior is offline.
 
 ### Repository Discovery

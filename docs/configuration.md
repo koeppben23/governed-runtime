@@ -675,13 +675,20 @@ When an explicit override lists a kind not present in
 
 Applies only to new sessions. Existing sessions retain their snapshot value.
 
+`FlowGuardProfile.activeChecks` is declarative metadata and does not activate
+checks for a new session. A registered custom profile records its declared
+array in `profile-resolution.json` when `config.profile.activeChecks` is unset,
+but effective session checks follow the resolution priority above. Use
+`config.profile.activeChecks` to select checks explicitly.
+
 > **No per-profile config overrides.** The `profile.overrides.<id>.activeChecks`
 > override map is **not** declared in `FlowGuardConfigSchema`
 > (`src/config/flowguard-config.ts`). Unknown keys are rejected fail-closed,
 > including nested policy, logging, profile, host, archive, and presentation
-> fields. Customize the active set via `profile.activeChecks` (global override)
-> or by registering a custom profile (see
-> `docs/profiles.md#custom-profiles`).
+> fields. Customize the active set via `profile.activeChecks` (global override).
+> `flowguard.json` does not load profile code or register profiles in the
+> installed host process; custom profiles are an in-process API extension point
+> (see [`docs/profiles.md#custom-profiles`](./profiles.md#custom-profiles)).
 
 ### presentation.glyphProfile
 

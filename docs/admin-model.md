@@ -20,7 +20,7 @@ FlowGuard has a flat ownership model:
 | --------------------------- | ---------------------------- | --------------------------------- |
 | **Technically Enforced**    | Guarantees by implementation | Four-eyes principle, phase gates  |
 | **Currently Delivered**     | Available in current release | Policy modes, profile rules, CLI  |
-| **Optional**                | Can be configured            | Custom profiles, reason codes     |
+| **Optional**                | Programmatic API only        | In-process custom profiles        |
 | **Not Covered**             | Intentionally not provided   | Team management, role hierarchies |
 | **Customer Responsibility** | Operational decisions        | User provisioning, access control |
 
@@ -122,12 +122,11 @@ FlowGuard supports two roles within a session:
 - 4 built-in profiles (Baseline, Java, Angular, TypeScript)
 - 4 policy modes (Solo, Team, Team-CI, Regulated)
 - Central minimum policy enforcement via `FLOWGUARD_POLICY_PATH`
-- Configurable reason codes
-- Custom check executors
+- Programmatic in-process custom profile registration via `ProfileRegistry` / `defaultProfileRegistry` (not a config-file extension point)
 
 **Customer Responsibility:**
 
-- Profile customization for domain
+- In-process custom profile implementation and registration for embedding consumers
 - Central policy file lifecycle and distribution to execution environments
 - Compliance mapping
 

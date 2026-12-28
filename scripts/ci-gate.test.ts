@@ -80,6 +80,7 @@ const dependencies = [
   'runtime-compat',
   'onboarding-smoke',
   'smoke',
+  'public-api-examples',
 ];
 
 function executeGate(overrides: Record<string, string> = {}) {
@@ -428,6 +429,33 @@ describe('required ci-gate documentation enforcement', () => {
     );
     expect(doc).toContain('runtime-compat');
     expect(doc).toContain('onboarding-smoke');
+  });
+
+  it('compiles documented public API examples against the packed artifact in ci-gate', () => {
+    const job = requiredJob('public-api-examples');
+    expect(job.name).toBe('public-api-examples');
+    expect(job.needs).toBe('smoke-package');
+    expect(job.steps.some((step) => step.uses === './.github/actions/prepare-node')).toBe(true);
+    const download = job.steps.find(
+      (step) =>
+        step.uses?.includes('actions/download-artifact') && step.with?.name === 'smoke-package',
+    );
+    expect(download?.with?.path).toBe('smoke-package/');
+    const commands = job.steps.map((step) => step.run ?? '').join('\n');
+    expect(commands).toContain('sha256sum -c checksums.sha256');
+    expect(commands).toContain('smoke-package/flowguard-core-*.tgz');
+    expect(commands).toContain('npm run check:public-api-examples -- --tarball');
+    expect(dependencies).toContain('public-api-examples');
+    const doc = readFileSync(
+      fileURLToPath(new URL('../docs/testing-strategy.md', import.meta.url)),
+      'utf8',
+    );
+    expect(doc).toContain('public-api-examples');
+    const branchProtection = readFileSync(
+      fileURLToPath(new URL('../.github/BRANCH-PROTECTION.md', import.meta.url)),
+      'utf8',
+    );
+    expect(branchProtection).toContain('public-api-examples');
   });
 
   it('waits for documentation and every existing test dependency even on upstream failures', () => {

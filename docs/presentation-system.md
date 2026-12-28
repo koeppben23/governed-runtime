@@ -167,7 +167,7 @@ A document never contains more than one conclusion.
 
 Every command-based action shares a single representation:
 
-```ts
+```ts flowguard-illustrative
 interface PresentationAction {
   readonly invocation: string | null;
   readonly description: string;

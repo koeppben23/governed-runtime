@@ -235,19 +235,21 @@ describe('Documentation Links', () => {
       expect(content).not.toContain('npx @flowguard/core');
     });
 
-    it('docs/profiles.md import examples should reference installation docs', async () => {
+    it('docs/profiles.md import examples should reference the library integration guide', async () => {
       const content = await fs.readFile(PROFILES_PATH, 'utf-8');
       const hasImport = content.includes("from '@flowguard/core'");
       if (hasImport) {
-        expect(content).toContain('see docs/installation.md');
+        expect(content).toContain('Programmatic / Library Integration');
+        expect(content).toContain('./installation.md#programmatic--library-integration');
       }
     });
 
-    it('docs/archive.md import examples should reference installation docs', async () => {
+    it('docs/archive.md import examples should reference the library integration guide', async () => {
       const content = await fs.readFile(ARCHIVE_PATH, 'utf-8');
       const hasImport = content.includes("from '@flowguard/core'");
       if (hasImport) {
-        expect(content).toContain('see docs/installation.md');
+        expect(content).toContain('Programmatic / Library Integration');
+        expect(content).toContain('docs/installation.md#programmatic--library-integration');
       }
     });
 
