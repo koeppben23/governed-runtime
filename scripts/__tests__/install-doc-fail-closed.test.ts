@@ -580,7 +580,7 @@ describe('install documentation checksum gates', () => {
         ...envWithStubPath(join(directory, 'stub-bin')),
         STUB_NPX_MARKER: marker,
         STUB_MUTATE_CENTRAL_POLICY: '1',
-        FLOWGUARD_POLICY_PATH: centralPolicyPath,
+        FLOWGUARD_POLICY_PATH: 'central-policy.json',
       };
       const rollback = spawnSync('bash', ['-c', rollbackBash.body], {
         cwd: directory,
@@ -589,7 +589,8 @@ describe('install documentation checksum gates', () => {
       });
       expect(rollback.status, `${rollback.stdout}\n${rollback.stderr}`).toBe(0);
       const recorded = readFileSync(join(directory, 'rollback-central-policy.sha256'), 'utf-8');
-      expect(recorded.trim().split(/\s+/)[0]).toBe(sha256(originalCentralPolicy));
+      const recordedHash = recorded.trim().split(/\s+/)[0]?.replace(/^\\/, '') ?? '';
+      expect(recordedHash).toBe(sha256(originalCentralPolicy));
       expect(sha256(readFileSync(centralPolicyPath, 'utf-8'))).not.toBe(
         sha256(originalCentralPolicy),
       );
