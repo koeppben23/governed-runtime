@@ -114,10 +114,22 @@ process.stdout.write(hashOf(file) + '  ' + file + '\\n');
 
 function writeNpxStub(stubDir: string, marker: string): void {
   const posix = join(stubDir, 'npx');
-  writeFileSync(
-    posix,
-    `#!/usr/bin/env node\nconst fs = require('fs');\nconst args = process.argv.slice(2);\nfs.appendFileSync(${JSON.stringify(marker)}, args.join(' ') + '\\n');\nif (process.env.STUB_FAIL_PREFLIGHT === '1' && args.includes('--rollback-preflight')) process.exit(7);\n`,
-  );
+  const script = [
+    '#!/usr/bin/env node',
+    "const fs = require('fs');",
+    'const args = process.argv.slice(2);',
+    `fs.appendFileSync(${JSON.stringify(marker)}, args.join(' ') + '\\n');`,
+    "if (args.includes('--rollback-preflight')) {",
+    "  if (process.env.STUB_FAIL_PREFLIGHT === '1') process.exit(7);",
+    "  process.stdout.write('policyComparison: equal\\n');",
+    '}',
+    "if (process.env.STUB_MUTATE_CENTRAL_POLICY === '1' && args.includes('install')) {",
+    '  const target = process.env.FLOWGUARD_POLICY_PATH;',
+    "  if (target) fs.writeFileSync(target, 'central policy mutated during rollback\\n');",
+    '}',
+    '',
+  ].join('\n');
+  writeFileSync(posix, script);
   chmodSync(posix, 0o755);
   writeFileSync(
     join(stubDir, 'npx.cmd'),
@@ -216,6 +228,7 @@ function runPowershellBlock(
     manifestFor?: (directory: string) => string;
     beforeRun?: (directory: string) => void;
     failPreflight?: boolean;
+    env?: NodeJS.ProcessEnv;
   } = {},
 ): { status: number | null; marker: string; output: string } {
   const directory = mkdtempSync(join(tmpdir(), 'flowguard-doc-pwsh-'));
@@ -241,6 +254,7 @@ function runPowershellBlock(
       encoding: 'utf-8',
       env: {
         ...envWithStubPath(join(directory, 'stub-bin')),
+        ...(options.env ?? {}),
         STUB_FILE_HASH:
           options.fileHashFor?.(directory) ?? sha256(readFileSync(join(directory, README_TARBALL))),
         STUB_NPX_MARKER: marker,
@@ -270,6 +284,11 @@ const rollbackBash = bashBlocks.find(
     block.body.includes('ROLLBACK_POLICY_MODE') &&
     block.body.includes('--no-restart-host'),
 );
+const verifyBash = bashBlocks.find(
+  (block) =>
+    block.file === 'docs/upgrade-rollback.md' &&
+    block.body.includes('rollback-preflight-after.txt'),
+);
 const restoreBash = bashBlocks.find(
   (block) => block.file === 'docs/upgrade-rollback.md' && block.body.includes('RESTORE_TMP='),
 );
@@ -297,6 +316,7 @@ describe('install documentation checksum gates', () => {
     expect(powershellBlocks.length).toBeGreaterThan(0);
     expect(readmeBash, 'README artifact-bound bash block').toBeDefined();
     expect(rollbackBash, 'rollback artifact-bound bash block').toBeDefined();
+    expect(verifyBash, 'rollback verification bash block').toBeDefined();
     expect(restoreBash, 'rollback restore bash block').toBeDefined();
     expect(readmePowershell, 'README artifact-bound powershell block').toBeDefined();
   });
@@ -531,6 +551,90 @@ describe('install documentation checksum gates', () => {
     expect(preflightFails.status).not.toBe(0);
     expect(preflightFails.marker).toContain('inspect --rollback-preflight');
     expect(preflightFails.marker).not.toContain('flowguard install');
+  });
+
+  it('captures the central policy digest before rollback and detects changes during verification (Bash)', () => {
+    expect(rollbackBash).toBeDefined();
+    expect(verifyBash).toBeDefined();
+    if (!rollbackBash || !verifyBash) return;
+    const directory = mkdtempSync(join(tmpdir(), 'flowguard-central-policy-bash-'));
+    const marker = join(directory, 'npx-called');
+    try {
+      writeFixture(directory, marker);
+      const centralPolicyPath = join(directory, 'central-policy.json');
+      const originalCentralPolicy = `${JSON.stringify(
+        { schemaVersion: 'v1', minimumMode: 'regulated' },
+        null,
+        2,
+      )}\n`;
+      writeFileSync(centralPolicyPath, originalCentralPolicy);
+      writeFileSync(
+        join(directory, 'checksums-current.sha256'),
+        manifestLine(directory, CURRENT_TARBALL),
+      );
+      writeFileSync(
+        join(directory, 'checksums-target.sha256'),
+        manifestLine(directory, OLD_TARBALL),
+      );
+      const env = {
+        ...envWithStubPath(join(directory, 'stub-bin')),
+        STUB_NPX_MARKER: marker,
+        STUB_MUTATE_CENTRAL_POLICY: '1',
+        FLOWGUARD_POLICY_PATH: centralPolicyPath,
+      };
+      const rollback = spawnSync('bash', ['-c', rollbackBash.body], {
+        cwd: directory,
+        encoding: 'utf-8',
+        env,
+      });
+      expect(rollback.status, `${rollback.stdout}\n${rollback.stderr}`).toBe(0);
+      const recorded = readFileSync(join(directory, 'rollback-central-policy.sha256'), 'utf-8');
+      expect(recorded.trim().split(/\s+/)[0]).toBe(sha256(originalCentralPolicy));
+      expect(sha256(readFileSync(centralPolicyPath, 'utf-8'))).not.toBe(
+        sha256(originalCentralPolicy),
+      );
+
+      writeFileSync(marker, '');
+      const changed = spawnSync('bash', ['-c', verifyBash.body], {
+        cwd: directory,
+        encoding: 'utf-8',
+        env,
+      });
+      expect(changed.status).not.toBe(0);
+      expect(readFileSync(marker, 'utf-8')).not.toContain('flowguard doctor');
+
+      writeFileSync(centralPolicyPath, originalCentralPolicy);
+      writeFileSync(marker, '');
+      const restored = spawnSync('bash', ['-c', verifyBash.body], {
+        cwd: directory,
+        encoding: 'utf-8',
+        env,
+      });
+      expect(restored.status, `${restored.stdout}\n${restored.stderr}`).toBe(0);
+      expect(readFileSync(marker, 'utf-8')).toContain('flowguard doctor');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('blocks on a changed central policy during rollback verification in PowerShell', () => {
+    if (!verifyPowershell) return;
+    if (!pwshAvailable()) return;
+    const expectedHash = 'c'.repeat(64);
+    const result = runPowershellBlock(verifyPowershell, {
+      fileHashFor: () => expectedHash,
+      env: { FLOWGUARD_POLICY_PATH: 'central-policy.json' },
+      beforeRun: (directory) => {
+        writeFileSync(
+          join(directory, '.opencode', 'flowguard.json.pre-rollback-backup.sha256'),
+          `${expectedHash}\n`,
+        );
+        writeFileSync(join(directory, 'central-policy.json'), 'changed central policy\n');
+        writeFileSync(join(directory, 'rollback-central-policy.sha256'), `${'d'.repeat(64)}\n`);
+      },
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.marker).toBe('');
   });
 
   it('blocks on post-rollback policy verification failure in PowerShell', () => {

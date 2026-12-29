@@ -334,7 +334,10 @@ The preflight verifies the target tarball against its own manifest entry, checks
 configuration compatibility with the target artifact schema, resolves the
 current runtime baseline, and resolves the target runtime policy with the target
 artifact's own resolver. Its success is a technical prerequisite for the
-rollback in the same fail-closed chain.
+rollback in the same fail-closed chain. If `FLOWGUARD_POLICY_PATH` is set,
+record its digest before the rollback preflight and mutation, and keep the
+variable unchanged for every preflight and post-rollback check; both chains
+below capture that digest before the target installer runs.
 
 #### 1. Preflight, backup, and rollback in one fail-closed chain
 
@@ -354,6 +357,10 @@ cp "$CONFIG" "$BACKUP" &&
 cmp "$CONFIG" "$BACKUP" &&
 sha256sum "$BACKUP" > "$BACKUP.sha256" &&
 sha256sum -c "$BACKUP.sha256" &&
+if [ -n "${FLOWGUARD_POLICY_PATH:-}" ]; then
+  sha256sum "$FLOWGUARD_POLICY_PATH" > rollback-central-policy.sha256 &&
+  sha256sum -c rollback-central-policy.sha256
+fi &&
 assert_bound_manifest "$CURRENT_TARBALL" "$CURRENT_CHECKSUMS" &&
 npx --package "$CURRENT_TARBALL" flowguard inspect --rollback-preflight \
   --host opencode --install-scope repo \
@@ -403,6 +410,13 @@ $backupHash | Set-Content "$BACKUP.sha256"
 if ((Get-Content "$BACKUP.sha256" -Raw).Trim().ToLowerInvariant() -ne $backupHash) {
   throw 'Backup digest verification failed'
 }
+if ($env:FLOWGUARD_POLICY_PATH) {
+  $centralPolicyHash = (Get-FileHash $env:FLOWGUARD_POLICY_PATH -Algorithm SHA256).Hash.ToLowerInvariant()
+  $centralPolicyHash | Set-Content rollback-central-policy.sha256
+  if ((Get-Content rollback-central-policy.sha256 -Raw).Trim().ToLowerInvariant() -ne $centralPolicyHash) {
+    throw 'Central policy digest verification failed'
+  }
+}
 if (-not (Assert-BoundManifest $CURRENT_TARBALL $CURRENT_CHECKSUMS)) {
   throw 'Current artifact manifest verification failed'
 }
@@ -424,21 +438,13 @@ if (-not (Assert-BoundManifest $TARGET_TARBALL $TARGET_CHECKSUMS)) {
 if ($LASTEXITCODE -ne 0) { throw 'Rollback install failed' }
 ```
 
-If `FLOWGUARD_POLICY_PATH` is set, record its digest before the rollback and
-keep the variable unchanged for every preflight and post-rollback check:
-
-```bash
-if [ -n "${FLOWGUARD_POLICY_PATH:-}" ]; then
-  sha256sum "$FLOWGUARD_POLICY_PATH" > rollback-central-policy.sha256
-fi
-```
-
 #### 2. Verify target-runtime policy, full configuration, and old-artifact health
 
 Keep the host stopped while verifying. The backup itself must be intact, the
-persisted configuration must equal the backup, the target artifact's current
-runtime must resolve the same policy baseline after rollback as before, and the
-old artifact's own `doctor` must succeed. Verify each artifact's manifest entry
+persisted configuration must equal the backup, any recorded central policy file
+must retain its pre-rollback digest, the target artifact's current runtime must
+resolve the same policy baseline after rollback as before, and the old
+artifact's own `doctor` must succeed. Verify each artifact's manifest entry
 again immediately before its CLI runs.
 
 ```bash
@@ -455,6 +461,9 @@ assert_bound_manifest() {
 } &&
 sha256sum -c "$BACKUP.sha256" &&
 node -e 'const fs=require("fs"),assert=require("assert");assert.deepStrictEqual(JSON.parse(fs.readFileSync(process.argv[2],"utf8")),JSON.parse(fs.readFileSync(process.argv[1],"utf8")));' "$BACKUP" "$CONFIG" &&
+if [ -f rollback-central-policy.sha256 ]; then
+  sha256sum -c rollback-central-policy.sha256
+fi &&
 assert_bound_manifest "$CURRENT_TARBALL" "$CURRENT_CHECKSUMS" &&
 npx --package "$CURRENT_TARBALL" flowguard inspect --rollback-preflight \
   --host opencode --install-scope repo \
@@ -502,6 +511,15 @@ if ((Get-Content "$BACKUP.sha256" -Raw).Trim().ToLowerInvariant() -ne $backupHas
 if ((Get-Content $CONFIG -Raw | ConvertFrom-Json | ConvertTo-Json -Compress -Depth 50) -ne (Get-Content $BACKUP -Raw | ConvertFrom-Json | ConvertTo-Json -Compress -Depth 50)) {
   throw 'Persisted configuration differs from backup'
 }
+if (Test-Path rollback-central-policy.sha256) {
+  if (-not $env:FLOWGUARD_POLICY_PATH) { throw 'Central policy path missing during verification' }
+  $recordedCentralPolicyHash = (Get-Content rollback-central-policy.sha256 -Raw).Trim().ToLowerInvariant()
+  if (-not $recordedCentralPolicyHash) { throw 'Central policy digest missing' }
+  $actualCentralPolicyHash = (Get-FileHash $env:FLOWGUARD_POLICY_PATH -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($actualCentralPolicyHash -ne $recordedCentralPolicyHash) {
+    throw 'Central policy changed during rollback'
+  }
+}
 if (-not (Assert-BoundManifest $CURRENT_TARBALL $CURRENT_CHECKSUMS)) {
   throw 'Current artifact manifest verification failed'
 }
@@ -523,12 +541,6 @@ if (-not (Assert-BoundManifest $TARGET_TARBALL $TARGET_CHECKSUMS)) {
 }
 & npx --package $TARGET_TARBALL flowguard doctor --host opencode --install-scope repo
 if ($LASTEXITCODE -ne 0) { throw 'Rolled-back artifact doctor failed' }
-```
-
-If a central policy file was recorded, verify it was not changed:
-
-```bash
-if [ -f rollback-central-policy.sha256 ]; then sha256sum -c rollback-central-policy.sha256; fi
 ```
 
 Use `--strict` only with rollback artifacts that support it (Wave 2B or later).

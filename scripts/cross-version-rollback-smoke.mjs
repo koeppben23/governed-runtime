@@ -572,6 +572,7 @@ async function runPositiveCentralUpliftScenario({ currentArtifact, targetArtifac
   env.FLOWGUARD_POLICY_PATH = centralPolicyPath;
   const { configBeforeRaw, backupPath, backupHashPath } = writeBackup(configPath);
   const configuredMode = JSON.parse(configBeforeRaw).policy.defaultMode;
+  const centralPolicyBefore = sha256File(centralPolicyPath);
   const before = runPreflight(currentArtifact, targetArtifact, repo, env);
   if (
     before.targetPolicy.requested !== 'team' ||
@@ -597,7 +598,7 @@ async function runPositiveCentralUpliftScenario({ currentArtifact, targetArtifac
     currentPolicy: before.currentPolicy,
     targetPolicyBefore: before.targetPolicy,
     protectionClassificationBefore: before.protectionClassification,
-    centralPolicyBefore: sha256File(centralPolicyPath),
+    centralPolicyBefore,
   });
   if (!result.evidence.ok) {
     throw new CrossVersionRollbackError(
@@ -612,6 +613,62 @@ async function runPositiveCentralUpliftScenario({ currentArtifact, targetArtifac
     targetPolicyAfter: result.targetPolicyAfter,
     protectionClassification: before.protectionClassification,
     targetDoctorStatus: result.targetDoctorStatus,
+  };
+}
+
+function runNegativeCentralPolicyMutationScenario({ currentArtifact, targetArtifact, root }) {
+  const workRoot = join(root, 'negative-central-policy');
+  mkdirSync(workRoot, { recursive: true });
+  const repo = setupWorkspace(workRoot);
+  const env = createEnvironment(workRoot);
+  installCurrent(currentArtifact, repo, env, 'team');
+  const configPath = join(repo, '.opencode', 'flowguard.json');
+  applySecurityOverrides(configPath);
+  const centralPolicyPath = join(workRoot, 'central-policy.json');
+  writeFileSync(
+    centralPolicyPath,
+    JSON.stringify({ schemaVersion: 'v1', minimumMode: 'regulated' }),
+    'utf-8',
+  );
+  env.FLOWGUARD_POLICY_PATH = centralPolicyPath;
+  const { configBeforeRaw, backupPath, backupHashPath } = writeBackup(configPath);
+  const configuredMode = JSON.parse(configBeforeRaw).policy.defaultMode;
+  const centralPolicyBefore = sha256File(centralPolicyPath);
+  const before = runPreflight(currentArtifact, targetArtifact, repo, env);
+  runRollbackInstall(targetArtifact, repo, env, configuredMode);
+  // Simulate a central policy change during the rollback window without
+  // changing policy semantics, so only digest verification can detect it.
+  writeFileSync(
+    centralPolicyPath,
+    JSON.stringify({ schemaVersion: 'v1', minimumMode: 'regulated' }, null, 2),
+    'utf-8',
+  );
+  const result = verifyRollbackInstallAndEvidence({
+    currentArtifact,
+    targetArtifact,
+    repo,
+    env,
+    backupPath,
+    backupHashPath,
+    configPath,
+    configBeforeRaw,
+    currentPolicy: before.currentPolicy,
+    targetPolicyBefore: before.targetPolicy,
+    protectionClassificationBefore: before.protectionClassification,
+    centralPolicyBefore,
+    restoreOnFailure: false,
+  });
+  if (
+    result.evidence.ok ||
+    !result.evidence.failures.includes('central policy evidence changed during rollback')
+  ) {
+    throw new CrossVersionRollbackError(
+      `central policy change during rollback was not detected: ${JSON.stringify(result.evidence)}`,
+    );
+  }
+  return {
+    name: 'negative-central-policy-change',
+    failures: result.evidence.failures,
   };
 }
 
@@ -771,7 +828,12 @@ async function runCrossVersionRollbackSmoke(options) {
       root,
     });
     const negative = runNegativeScenarios({ currentArtifact, targetArtifact, root });
-    return { positiveRegulated, positiveCentral, negative };
+    const negativeCentralPolicy = runNegativeCentralPolicyMutationScenario({
+      currentArtifact,
+      targetArtifact,
+      root,
+    });
+    return { positiveRegulated, positiveCentral, negative, negativeCentralPolicy };
   } finally {
     if (options.keep !== true) rmSync(root, { recursive: true, force: true });
   }

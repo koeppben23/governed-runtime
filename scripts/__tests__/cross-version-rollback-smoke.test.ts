@@ -53,6 +53,7 @@ describe('cross-version rollback documentation contract', () => {
     expect(section).toContain('--no-restart-host');
     expect(section).toContain('EXPECTED_SHA256');
     expect(section).toContain('FLOWGUARD_POLICY_PATH');
+    expect(section).toContain('rollback-central-policy.sha256');
     expect(section).toContain('sha256sum -c "$BACKUP.sha256"');
     expect(section).toContain('RESTORE_TMP="${CONFIG}.restore.$$"');
     expect(section.indexOf('sha256sum -c "$BACKUP.sha256"')).toBeLessThan(
@@ -78,6 +79,23 @@ describe('cross-version rollback documentation contract', () => {
         preflight,
       );
       expect(bashFlow.indexOf('assert_bound_manifest "$TARGET_TARBALL"')).toBeLessThan(install);
+      const bashCentralCapture = bashFlow.indexOf(
+        'sha256sum "$FLOWGUARD_POLICY_PATH" > rollback-central-policy.sha256',
+      );
+      expect(bashCentralCapture).toBeGreaterThan(-1);
+      expect(bashCentralCapture).toBeLessThan(preflight);
+      expect(bashCentralCapture).toBeLessThan(install);
+    }
+    const bashVerifyFlow = codeBlocks.find((block) =>
+      block.includes('rollback-preflight-after.txt'),
+    );
+    expect(bashVerifyFlow).toBeDefined();
+    if (bashVerifyFlow !== undefined) {
+      const bashCentralVerify = bashVerifyFlow.indexOf(
+        'sha256sum -c rollback-central-policy.sha256',
+      );
+      expect(bashCentralVerify).toBeGreaterThan(-1);
+      expect(bashCentralVerify).toBeLessThan(bashVerifyFlow.indexOf('flowguard doctor'));
     }
     const powershellFlow = codeBlocks.find(
       (block) =>
@@ -96,7 +114,39 @@ describe('cross-version rollback documentation contract', () => {
       expect(powershellFlow.indexOf('Assert-BoundManifest $TARGET_TARBALL')).toBeGreaterThan(
         powershellFlow.indexOf('inspect --rollback-preflight'),
       );
+      const powershellCentralCapture = powershellFlow.indexOf(
+        'Set-Content rollback-central-policy.sha256',
+      );
+      expect(powershellCentralCapture).toBeGreaterThan(-1);
+      expect(powershellCentralCapture).toBeLessThan(
+        powershellFlow.indexOf('inspect --rollback-preflight'),
+      );
+      expect(powershellCentralCapture).toBeLessThan(powershellFlow.indexOf('flowguard install'));
     }
+    const powershellVerifyFlow = codeBlocks.find((block) =>
+      block.includes('Compare-Object $beforePolicy $afterPolicy'),
+    );
+    expect(powershellVerifyFlow).toBeDefined();
+    if (powershellVerifyFlow !== undefined) {
+      expect(powershellVerifyFlow).toContain('Central policy changed during rollback');
+      expect(powershellVerifyFlow.indexOf('rollback-central-policy.sha256')).toBeLessThan(
+        powershellVerifyFlow.indexOf('flowguard doctor'),
+      );
+    }
+  });
+
+  it('captures the central policy digest before rollback mutation in the smoke script', () => {
+    const source = readFileSync(
+      join(process.cwd(), 'scripts', 'cross-version-rollback-smoke.mjs'),
+      'utf-8',
+    );
+    const start = source.indexOf('async function runPositiveCentralUpliftScenario');
+    const end = source.indexOf('function runNegativeCentralPolicyMutationScenario', start);
+    const scenario = source.slice(start, end);
+    const capture = scenario.indexOf('const centralPolicyBefore = sha256File(centralPolicyPath);');
+    const rollback = scenario.indexOf('runRollbackInstall(');
+    expect(capture).toBeGreaterThan(-1);
+    expect(rollback).toBeGreaterThan(capture);
   });
 });
 
@@ -116,6 +166,24 @@ describe('cross-version rollback smoke helpers', () => {
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
+  });
+
+  it('detects a central policy file changed during rollback', () => {
+    const result = evaluateRollbackEvidence({
+      configBeforeRaw: validConfig,
+      configAfterRaw: validConfig,
+      currentPolicy: validPolicy,
+      targetPolicyBefore: validPolicy,
+      targetPolicyAfter: { ...validPolicy },
+      protectionClassificationBefore: 'equal',
+      centralPolicyBefore: 'central-before',
+      centralPolicyAfter: 'central-after',
+      targetDoctorStatus: 0,
+    });
+    expect(result).toEqual({
+      ok: false,
+      failures: ['central policy evidence changed during rollback'],
+    });
   });
 
   it('requires a real structured target policy line', () => {
