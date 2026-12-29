@@ -201,12 +201,12 @@ function runBashBlock(
 }
 
 function pwshAvailable(): boolean {
+  // The documented PowerShell blocks use Windows paths (`.\...`, `.opencode\...`).
+  // Execute them only on Windows, where the scripts-windows CI job provides pwsh.
+  if (process.platform !== 'win32') return false;
   const probe = spawnSync('pwsh', ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.Major']);
-  if (process.platform === 'win32') {
-    expect(probe.status, 'pwsh must be available on Windows CI').toBe(0);
-    return true;
-  }
-  return probe.status === 0;
+  expect(probe.status, 'pwsh must be available on Windows CI').toBe(0);
+  return true;
 }
 
 function runPowershellBlock(
@@ -542,9 +542,10 @@ describe('install documentation checksum gates', () => {
         join(directory, 'checksums-current.sha256'),
         `${expectedHash}  ${CURRENT_TARBALL}\n`,
       );
+      // The Get-FileHash stub returns the fixed STUB_FILE_HASH, so the recorded
+      // backup digest must match it for the chain to reach preflight.
       const backup = join(directory, '.opencode', 'flowguard.json.pre-rollback-backup');
-      const backupContent = readFileSync(backup, 'utf-8');
-      writeFileSync(`${backup}.sha256`, sha256(backupContent));
+      writeFileSync(`${backup}.sha256`, `${expectedHash}\n`);
       writeFileSync(
         join(directory, 'rollback-preflight-before.txt'),
         [
