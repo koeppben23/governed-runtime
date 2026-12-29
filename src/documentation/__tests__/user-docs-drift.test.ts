@@ -345,6 +345,32 @@ describe('documentation/user-docs-drift', () => {
       expect(nonProduction).toContain('--core-tarball /path/to/new/flowguard-core-{new}.tgz');
       expect(nonProduction).toContain('--checksums-file /path/to/new/checksums.sha256');
     });
+
+    it('verifies rollback checksums before executing the old artifact and keeps strict verification version-aware', () => {
+      const content = readDoc('docs/upgrade-rollback.md');
+      const rollbackStart = content.indexOf('### Standard Rollback');
+      const rollbackEnd = content.indexOf('\n## Artifact Management');
+      expect(rollbackStart).toBeGreaterThan(-1);
+      expect(rollbackEnd).toBeGreaterThan(rollbackStart);
+      const rollback = content.slice(rollbackStart, rollbackEnd);
+
+      const oldArtifactBlocks = [...rollback.matchAll(/```bash\n([\s\S]*?)```/g)]
+        .map((match) => match[1] ?? '')
+        .filter((block) => block.includes('flowguard-core-{old}.tgz'));
+      expect(oldArtifactBlocks.length).toBeGreaterThanOrEqual(2);
+      for (const block of oldArtifactBlocks) {
+        const checksumIndex = block.search(/sha256sum -c (?:\.\/)?checksums\.sha256/);
+        const firstNpxIndex = block.indexOf('npx --package ./flowguard-core-{old}.tgz');
+        expect(checksumIndex).toBeGreaterThan(-1);
+        expect(firstNpxIndex).toBeGreaterThan(checksumIndex);
+        expect(block).not.toContain('--strict');
+      }
+
+      expect(rollback).toMatch(/Use `--strict` only with rollback artifacts that support it/i);
+      expect(rollback).toContain('Wave 2B or later');
+      expect(rollback).toContain('Artifacts from before Wave 2B reject unknown options');
+      expect(rollback).toContain('npx --package ./flowguard-core-{old}.tgz flowguard doctor');
+    });
   });
 
   describe('EDGE — docs/policies.md policy table matches runtime gates', () => {

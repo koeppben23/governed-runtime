@@ -284,27 +284,42 @@ ls -la ./flowguard-core-{old}.tgz ./checksums.sha256
 
 # 2. If not available, obtain both from backup or approved release source
 
-# 3. Rollback installation (opencode/global shown; use your original host/scope)
+# 3. Verify the previous tarball checksum manually BEFORE the first npx
+#    execution of the rollback artifact. checksums.sha256 must be the matching
+#    old-release checksum file in this directory; on macOS use
+#    shasum -a 256 -c ./checksums.sha256 and on Windows compare Get-FileHash.
+sha256sum -c ./checksums.sha256
+
+# 4. Rollback installation (opencode/global shown; use your original host/scope)
 npx --package ./flowguard-core-{old}.tgz flowguard install \
   --host opencode --install-scope global \
   --core-tarball ./flowguard-core-{old}.tgz \
   --checksums-file ./checksums.sha256 --force
 
-# 4. Verify
+# 5. Verify installation/configuration with the rolled-back artifact's own CLI.
 npx --package ./flowguard-core-{old}.tgz flowguard doctor \
-  --host opencode --install-scope global --strict
+  --host opencode --install-scope global
 ```
 
-Rollback requires checksum evidence for the previous tarball as well. Keep the
-matching `checksums.sha256` beside the rollback tarball or pass
-`--checksums-file <path>`.
+The manual checksum check is required before the first `npx` execution because
+`npx` starts package code while resolving the local tarball; the installer's own
+`--checksums-file` check is a second boundary, not the first.
+
+Use `--strict` only with rollback artifacts that support it (Wave 2B or later).
+Artifacts from before Wave 2B reject unknown options, so older supported
+artifacts must be verified with plain `doctor`. Plain `doctor` still exits
+non-zero on missing, modified, or error checks.
 
 ### Rollback Verification
 
 ```bash
-# Verify installation/configuration (strict fails on installation warnings)
+# Verify the previous tarball checksum before executing its CLI.
+sha256sum -c ./checksums.sha256
+
+# Verify installation/configuration with the rolled-back artifact's own CLI.
+# Plain doctor works for every supported artifact version.
 npx --package ./flowguard-core-{old}.tgz flowguard doctor \
-  --host opencode --install-scope global --strict
+  --host opencode --install-scope global
 
 # Or read the shipped VERSION file directly for OpenCode global scope
 cat ~/.config/opencode/node_modules/@flowguard/core/VERSION
