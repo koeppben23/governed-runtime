@@ -100,7 +100,7 @@ function projectsForFile(file: string): string[] {
   ).map((project) => project.name);
 }
 
-function validateVitestCommand(command: string): string[] {
+function checkVitestCommand(command: string): string[] {
   const errors: string[] = [];
   const tokens = tokenizeCommand(command);
   if (tokens[0] !== 'npx' || tokens[1] !== 'vitest' || tokens[2] !== 'run') {
@@ -184,8 +184,8 @@ function validateVitestCommand(command: string): string[] {
   return errors;
 }
 
-function validateDocumentedVitestCommands(markdown: string): string[] {
-  return extractVitestCommands(markdown).flatMap(validateVitestCommand);
+function checkDocumentedVitestCommands(markdown: string): string[] {
+  return extractVitestCommands(markdown).flatMap(checkVitestCommand);
 }
 
 function read(relativePath: string): string {
@@ -285,7 +285,7 @@ describe('contributor experience documentation contract', () => {
       const commands = extractVitestCommands(read(file));
       commandCount += commands.length;
       for (const command of commands) {
-        errors.push(...validateVitestCommand(command).map((error) => `${file}: ${error}`));
+        errors.push(...checkVitestCommand(command).map((error) => `${file}: ${error}`));
       }
     }
     expect(commandCount).toBeGreaterThan(10);
@@ -295,12 +295,12 @@ describe('contributor experience documentation contract', () => {
   it('rejects missing Vitest targets, unknown projects, and mismatched project assignments', () => {
     const markdown = (command: string): string => `\`\`\`sh\n${command}\n\`\`\`\n`;
     expect(
-      validateDocumentedVitestCommands(
+      checkDocumentedVitestCommands(
         markdown('npx vitest run --project unit src/providers/nonexistent.test.ts'),
       ),
     ).toEqual([expect.stringContaining("missing test target 'src/providers/nonexistent.test.ts'")]);
     expect(
-      validateDocumentedVitestCommands(
+      checkDocumentedVitestCommands(
         markdown('npx vitest run --project unit src/integration/tools/run-check-tool.test.ts'),
       ),
     ).toEqual([
@@ -309,19 +309,19 @@ describe('contributor experience documentation contract', () => {
       ),
     ]);
     expect(
-      validateDocumentedVitestCommands(
+      checkDocumentedVitestCommands(
         markdown('npx vitest run --project unknown src/config/profile-core.test.ts'),
       ),
     ).toEqual(
       expect.arrayContaining([expect.stringContaining("unknown Vitest project 'unknown'")]),
     );
     expect(
-      validateDocumentedVitestCommands(
+      checkDocumentedVitestCommands(
         'Run `npx vitest run --project unit src/providers/registry-validation.test.ts`.',
       ),
     ).toEqual([]);
     expect(
-      validateDocumentedVitestCommands(
+      checkDocumentedVitestCommands(
         markdown(
           'FLOWGUARD_STATUS_BENCHMARK=1 npx vitest run --project integration \\\n  src/integration/tools-execute-status.test.ts -t "BENCHMARK: compact fast path"',
         ),
