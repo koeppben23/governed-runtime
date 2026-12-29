@@ -1,17 +1,22 @@
-# Quick Start (OpenCode)
+# Quick Start (Supported Hosts)
 
-This Quick Start documents the `develop` command surface for OpenCode, the
-primary V2 host. It is bound to a development build, not to the published
+This Quick Start documents the `develop` command surface for supported hosts,
+with OpenCode as the primary V2 synchronous host and Claude Code and Codex as
+hook-gated hosts. It is bound to a development build, not to the published
 Technical Preview artifact. Authorized evaluators must use a FlowGuard build
-from the matching commit; for a published artifact, use the version-bound
-installation and compatibility documentation at that release tag. The V2 port
+from the matching commit; for a published artifact, use its version-bound
+installation guide (for the current release,
+[FlowGuard v2.0.0-tp.3](./release-v2.0.0-tp.3.md)) and
+[Documentation Channels](./documentation-channels.md). The V2 port
 and the native Desktop Workbench (#1207) are merged; remaining
 product/accessibility acceptance is tracked in #1196. Desktop
 commands and the read-only ComposerPill are documented in the
 [Desktop GUI Companion](./desktop.md); GUI evidence remains bound to its
 installed bundle hash. The bounded OpenCode 2.2.4 CLI/server parity matrix
 remains historical evidence (65/65 on Linux, macOS and Windows); see the
-[P0-00 evidence](./host-probes/opencode-v2/p0-00-inactive-parity.md).
+[P0-00 evidence](./host-probes/opencode-v2/p0-00-inactive-parity.md). Current
+native API baseline and CLI smoke candidate values are consolidated in
+[Native OpenCode Host Baseline](./native-host-baseline.md).
 R4 is a documented `NOT_SUPPORTED` trusted-plugin limitation: untrusted
 co-installed plugins are outside the supported V2 security boundary, and no
 receipt claims tool-result-byte attestation. Use this guide for evaluation, not
@@ -29,8 +34,9 @@ as a GA release claim.
 
 This guide targets the `develop` build, not the published Technical Preview
 artifact. Authorized evaluators must use a FlowGuard tarball and
-`checksums.sha256` from the matching build. For a published release, use the
-installation and compatibility documentation at that release tag on
+`checksums.sha256` from the matching build. For a published release, use its
+version-bound installation guide (for the current release,
+[FlowGuard v2.0.0-tp.3](./release-v2.0.0-tp.3.md)) and
 [GitHub Releases](https://github.com/koeppben23/governed-runtime/releases);
 later `develop` documentation does not describe the published artifact.
 

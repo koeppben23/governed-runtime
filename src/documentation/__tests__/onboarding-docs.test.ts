@@ -229,14 +229,17 @@ describe('developer onboarding documentation contract', () => {
     expect(packageJson.scripts?.['onboarding:smoke']).toBe('node scripts/onboarding-smoke.mjs');
   });
 
-  it('keeps the canonical live-host debugging guide on V2', () => {
+  it('keeps the canonical live-host debugging guide on V2 and defers values to the baseline authority', () => {
     const debug = read('docs/development/debugging.md');
+    const baseline = read('docs/native-host-baseline.md');
     const candidate = JSON.parse(read('.sdk-baselines/opencode/cli-candidate.json')) as {
       version: string;
     };
 
     expect(debug).not.toContain('1.18.30');
-    expect(debug).toContain(`opencode v${candidate.version}`);
+    expect(debug).toContain('native-host-baseline.md');
+    expect(debug).not.toContain(`opencode v${candidate.version}`);
+    expect(baseline).toContain(`opencode v${candidate.version}`);
     expect(debug).toContain('opencode debug paths');
     expect(debug).toContain('opencode plugin list');
     expect(debug).toContain('opencode serve --port 4096');

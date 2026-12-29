@@ -215,21 +215,25 @@ subagent attestation, and the `/review` evidence model.
 
 ## Current Release Status
 
-> **Version:** 2.0.0-tp.2 | TypeScript | Host-aware | OpenCode synchronous enforcement path
+> **Version:** 2.0.0-tp.2 | TypeScript | Host-aware | OpenCode synchronous enforcement path (develop snapshot)
 
-| Status                           | Meaning                                                                                                                                                                                            |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Released Technical Preview**   | [`2.0.0-tp.3`](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3), published 2026-11-26 as a GitHub Release artifact. Later `develop` changes are not part of that artifact. |
-| **Current Development Snapshot** | The `develop` branch contains changes after the published artifact and is not a new release.                                                                                                       |
-| **Installed Host Acceptance**    | Version- and host-bound capabilities only; tracked in #1196 and the host-probe records. Command availability alone is not acceptance.                                                              |
-| **Production Readiness**         | Not complete. The published artifact is a technical preview, not a GA release.                                                                                                                     |
+| Status                           | Meaning                                                                                                                                                                                                           |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Released Technical Preview**   | [`2.0.0-tp.3`](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3), published 2026-11-26 as a GitHub Release artifact. Later `develop` changes are not part of that artifact.                |
+| **Current Development Snapshot** | The `develop` branch contains changes after the published artifact and is not a new release. Its `VERSION`/`package.json` metadata is `2.0.0-tp.2`; that is snapshot metadata, not the published release version. |
+| **Installed Host Acceptance**    | Version- and host-bound capabilities only; tracked in #1196 and the host-probe records. Command availability alone is not acceptance.                                                                             |
+| **Production Readiness**         | Not complete. The published artifact is a technical preview, not a GA release.                                                                                                                                    |
 
 > **Current Technical Preview:** [`v2.0.0-tp.3`](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3)
 > was published on 2026-11-26 as a GitHub Release artifact. The `develop`
 > snapshot remains `2.0.0-tp.2` until the next release cut synchronizes the
 > version metadata. The release remains a prerelease, so GitHub's
-> `/releases/latest` link stays on the last non-prerelease release; use the
-> direct release link above.
+> `/releases/latest` link stays on the last non-prerelease release
+> (`v1.2.0-tp.2`); use the direct release link above. For executable steps
+> bound to that published artifact, use the
+> [v2.0.0-tp.3 version-bound installation guide](./docs/release-v2.0.0-tp.3.md).
+> See [Documentation Channels](./docs/documentation-channels.md) for the release
+> vs `develop` documentation boundary.
 
 > **OpenCode V2 status:** the V2-only port (#1169/#1190) and the native Desktop
 > Workbench (#1207) are merged on `develop`. Remaining #1196 product and
@@ -276,33 +280,66 @@ Codex are technical previews.
 
 ### Installation
 
-FlowGuard is distributed as a pre-built proprietary release artifact via GitHub Releases.
-`flowguard` is invoked through `npx --package <tarball>` and is not added to PATH
-by installation. For repository scope, change into the target repository root
-first: relative target paths and relative artifact paths such as `./flowguard-core-{version}.tgz`
-resolve against the current working directory. Keep the tarball and `checksums.sha256`
-in that directory or pass absolute paths.
+FlowGuard has two separate installation entry paths. Choose the path that
+matches the artifact you are using; the unreleased `develop` safety behavior is
+not part of the published `v2.0.0-tp.3` artifact.
 
-1. Download `flowguard-core-{version}.tgz` and `checksums.sha256` from the [Releases page](https://github.com/koeppben23/governed-runtime/releases) into the target repository root and keep both files in the same directory (or pass absolute paths for both). Verify the checksum manually **before the first `npx` execution** (`sha256sum -c checksums.sha256`; macOS `shasum -a 256 -c checksums.sha256`; Windows `Get-FileHash ... -Algorithm SHA256`). Missing or mismatched checksum evidence blocks installation before any artifacts are written.
-2. Preview the isolated evaluation install from the target repository root: `npx --package ./flowguard-core-{version}.tgz flowguard install --host opencode --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --checksums-file ./checksums.sha256 --no-restart-host --dry-run`
-3. Install: `npx --package ./flowguard-core-{version}.tgz flowguard install --host opencode --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --checksums-file ./checksums.sha256 --no-restart-host`
-4. OpenCode V2 watches plugin/config changes; its native reload action forces rediscovery. Installation does not activate governance. Verify the installed host with `npx --package ./flowguard-core-{version}.tgz flowguard doctor --host opencode --install-scope repo`; remaining installed Desktop/product and accessibility acceptance is tracked in #1196.
-5. Verify: `npx --package ./flowguard-core-{version}.tgz flowguard doctor --host opencode --install-scope repo` (use `--strict` in CI to fail on installation/configuration warnings; operational runtime/trust warnings remain explicitly `NOT_VERIFIED` and do not fail the strict installation gate).
+#### Path A — Published release artifact (`v2.0.0-tp.3`)
 
-`--install-scope repo|global` is required for `install` and `uninstall`: choose
-`repo` for isolated evaluation or `global` deliberately for a machine-wide
-install. Use the same `--host` and scope for `doctor` and `uninstall`. Reinstalls with
-`--force` preserve the existing policy mode unless `--policy-mode` is explicit;
-a weaker or incomparable policy change also requires `--allow-policy-downgrade`.
-`--dry-run` leaves files, configuration, dependencies, locks, and host processes
-untouched; npm/npx cache activity before the CLI starts is outside that guarantee.
+The current published Technical Preview is
+[`v2.0.0-tp.3`](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3),
+distributed via GitHub Releases as `flowguard-core-2.0.0-tp.3.tgz` with
+`checksums.sha256`. Follow
+the [version-bound installation guide for v2.0.0-tp.3](./docs/release-v2.0.0-tp.3.md)
+for the complete checksum-first procedure for that exact artifact. Keep the
+tarball and `checksums.sha256` in the same directory (or pass absolute paths);
+missing or mismatched checksum evidence blocks installation.
+
+The published `v2.0.0-tp.3` artifact does **not** include the unreleased
+`develop` safety changes: it rejects `--dry-run`, `doctor --strict`, and
+`--allow-policy-downgrade`, does not require an explicit `--install-scope`, and
+its `--force` reinstall overwrites `policy.defaultMode` with the CLI value
+(default `team`) instead of preserving the existing policy. Do not rely on
+those Wave 1/2B guarantees with this artifact; pass the existing policy mode
+explicitly (and back up `flowguard.json`) if reinstalling with `--force`.
+
+```bash
+sha256sum -c checksums.sha256
+npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard install \
+  --host opencode --install-scope repo \
+  --core-tarball ./flowguard-core-2.0.0-tp.3.tgz \
+  --checksums-file ./checksums.sha256 --no-restart-host
+```
+
+Use the same `--host` and `--install-scope` for verification:
+`npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard doctor --host opencode --install-scope repo`.
+The full guide also covers prerequisites, verification status, reinstall, and
+uninstall for this artifact. The published tag is immutable; the version-bound
+guide is a documentation supplement on `develop` and is not rewritten by the
+version generator.
+
+#### Path B — Develop snapshot (unreleased, not `v2.0.0-tp.3`)
+
+Use [Installation](./docs/installation.md) and
+[Quick Start](./docs/quick-start.md) only with a FlowGuard build from the
+matching `develop` commit (tarball name `flowguard-core-{version}.tgz` and its
+matching `checksums.sha256`). Those documents describe the unreleased `develop`
+command surface, including `--dry-run`, `doctor --strict`, the mandatory
+`--install-scope`, policy-preserving `--force`, and
+`--allow-policy-downgrade`. Those behaviors were added after `v2.0.0-tp.3` was
+published and do not apply to that artifact.
+
+`flowguard` is invoked through `npx --package <tarball>` and is not added to
+PATH by installation. For repository scope, change into the target repository
+root first: relative target paths and relative artifact paths resolve against
+the current working directory.
 
 `doctor` checks installation/configuration integrity separately from native
 host registration and operational readiness: installed files do not prove that
 the host loaded the plugin or that governance was activated. See
 [docs/installation.md](./docs/installation.md) and
-[docs/host-installation.md](./docs/host-installation.md) for host-specific
-install, upgrade, recovery, and uninstall commands.
+[docs/host-installation.md](./docs/host-installation.md) for develop-snapshot
+host-specific install, upgrade, recovery, and uninstall commands.
 
 ### Developer / Dogfood Install from Source
 

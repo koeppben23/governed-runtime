@@ -131,8 +131,9 @@ upgrade before managed artifacts are written.
 
 **Customer Responsibility:**
 
-- Complete active sessions before upgrading; archive or export only terminal
-  sessions (see the operator recovery tree below)
+- Complete active sessions before upgrading; run `/export` only in
+  `EXPORT_READY` and `/archive` only for terminal, non-aborted sessions (see the
+  operator recovery tree below)
 - Verify archives after upgrade
 - Test upgrade in non-production
 
@@ -170,7 +171,7 @@ for the superseded migration proposal.
 **FlowGuard validates state on read.** A release that requires an incompatible
 schema or evidence contract rejects the state at hydrate time with an explicit
 BLOCKED `SCHEMA_VALIDATION_FAILED` (or `SESSION_STATE_INCOMPATIBLE` at the
-`readState` contract preflight for pre-v10 state).
+`readState` contract preflight for pre-v11 state).
 Do not edit persisted state to bridge that boundary. Complete an active session
 or archive a terminal one with the release that wrote it, then start a fresh
 session after upgrading — see the operator recovery tree below.
@@ -224,12 +225,12 @@ pre-boundary session is rejected again at the next read.
    requires a terminal phase, so the correct action depends on the session
    state:
 
-   | Session state                                                  | Correct recovery                                                                                                                                                                                                                                       |
-   | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-   | **Active and readable under the matching release**             | Complete the workflow normally with that release. Do not archive an active session — `/archive` blocks with `COMMAND_NOT_ALLOWED` until the workflow reaches a terminal phase. Export or archive the finished evidence afterwards.                     |
-   | **Already terminal**                                           | Archive or export with the matching release when the terminal state is exportable; an aborted session is preserved but is not verifiable as an audit package.                                                                                          |
-   | **Not completable or incompatible under the matching release** | Leave the original evidence untouched. Document the remaining blocker explicitly and treat the conflict as accepted or unresolved; do not present it as a clean preflight result.                                                                      |
-   | **Matching release artifact unavailable**                      | No migration, no state repair, no compatibility shim. Reinstall the matching release from the approved release source if it is needed to complete or archive the session; otherwise preserve the evidence and handle the hard-cut conflict explicitly. |
+   | Session state                                                  | Correct recovery                                                                                                                                                                                                                                                                                                     |
+   | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | **Active and readable under the matching release**             | Complete the workflow normally with that release. Do not archive an active session — `/archive` blocks with `COMMAND_NOT_ALLOWED` until the workflow reaches a terminal, non-aborted phase. Run `/export` only in `EXPORT_READY`; archive the finished evidence afterwards.                                          |
+   | **Already terminal**                                           | Run `/archive` with the matching release for terminal, non-aborted phases (`COMPLETE`, `ARCH_COMPLETE`, `PEER_REVIEW_COMPLETE`, `REJECTED`). `/export` was admissible only in `EXPORT_READY` before terminal completion; an aborted session is retained for analysis only and is not verifiable as an audit package. |
+   | **Not completable or incompatible under the matching release** | Leave the original evidence untouched. Document the remaining blocker explicitly and treat the conflict as accepted or unresolved; do not present it as a clean preflight result.                                                                                                                                    |
+   | **Matching release artifact unavailable**                      | No migration, no state repair, no compatibility shim. Reinstall the matching release from the approved release source if it is needed to complete or archive the session; otherwise preserve the evidence and handle the hard-cut conflict explicitly.                                                               |
 
 3. **Upgrade** with the new artifact (checksum-verified).
 4. **Start new sessions** on the current contract and verify archives with the
@@ -260,7 +261,11 @@ or mandate digests to bridge the version boundary.
 
 ### Archive Compatibility
 
-Archives are tar.gz files containing structured JSON. Archive readability depends on the archive format used by each version.
+Archives are tar.gz files containing structured JSON and a manifest with the
+current hard-cut schema `archive-manifest.v4`. Older manifest versions are
+rejected fail-closed at verification with `manifest_parse_error`/schema
+validation; there is no in-place migration or re-sealing of older archives. See
+[Archive](./archive.md#manifest-schema-versions).
 
 **Customer Responsibility:**
 

@@ -38,6 +38,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Harden documentation and release integrity: separate published release and
+  `develop` documentation channels, align release status across README and the
+  product one-pager, remove stale version examples, consolidate the native
+  OpenCode API/CLI/historical baseline reference in one canonical page backed by
+  the `.sdk-baselines/opencode/` JSON authorities, synchronize archive and
+  session-lifecycle eligibility/digest/schema guidance, align documented doctor
+  output with the formatter contract, and add semantic cross-document
+  consistency tests for these surfaces.
+- Correct the Wave 2C documentation review findings: add a version-bound
+  `v2.0.0-tp.3` installation guide and separate published-artifact and
+  unreleased `develop` entry paths in README without claiming Wave 1/2B
+  guarantees for the older artifact, make documentation generation update only
+  snapshot metadata (including the one-pager prose form) while preserving
+  published and historical release references, add a synthetic version-bump
+  regression test, and make retention guidance distinguish `/export` at
+  `EXPORT_READY`, `/archive` at terminal non-aborted phases, and analysis-only
+  aborted sessions. Correct the `v2.0.0-tp.3` guide's Node prerequisites to the
+  lockfile-enforced Node 22.19+ dependency floor and the tag's 22.22.2
+  reference environment while marking unverified runtime combinations.
 - Harden the end-user journey: add a reproducible host-selectable quickstart
   with manual checksum verification before the first `npx` execution, add
   `flowguard doctor --strict` as an installation/configuration CI gate that

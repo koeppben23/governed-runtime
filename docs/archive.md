@@ -1,10 +1,22 @@
 # Archive
 
-FlowGuard can archive completed sessions for audit and compliance purposes.
+FlowGuard can archive terminal sessions for audit and compliance purposes.
 
 ## Archive Process
 
-When a session reaches COMPLETE phase, you can archive it:
+`/archive` is eligible only in a terminal phase:
+
+- `COMPLETE` — ticket flow complete after persisted export evidence
+- `ARCH_COMPLETE` — architecture flow complete
+- `PEER_REVIEW_COMPLETE` — peer review flow complete
+- `REJECTED` — rejected at a user gate
+
+Active phases block with `COMMAND_NOT_ALLOWED`. Aborted sessions
+(`error.code === 'ABORTED'`) are retained for analysis only, block as
+`ABORTED`/`ABORTED_SESSION`, are not archivable, and are not exportable as a
+verifiable audit package. `/export` remains admissible only at `EXPORT_READY`;
+`/archive` is the separate user-requested package action after a terminal,
+non-aborted phase.
 
 ```bash
 /archive
@@ -268,13 +280,14 @@ Archives include tamper-evident features:
 1. **File digests:** SHA-256 of each file
 2. **Content digest:** SHA-256 binding both the sorted file digests **and** an
    integrity header of security-relevant manifest metadata (`schemaVersion`,
-   `sessionId`, `fingerprint`, `policyMode`, `discoveryDigest`, `auditChainHead`,
-   `auditEventCount`). The integrity header is serialized by the canonical JSON
-   authority (`src/shared/canonical-json.ts`) and hashed through the shared
-   length-framed hash primitive (`src/shared/hashing.ts`). The single domain
-   formula lives in `src/archive/content-digest.ts` and is shared by the builder
-   and the verifier (no parallel digest authority). Mutating any covered field
-   invalidates the digest and surfaces as `content_digest_mismatch`.
+   `layoutVersion`, `sessionId`, `fingerprint`, `policyMode`, `discoveryDigest`,
+   `auditChainHead`, `auditEventCount`). The integrity header is serialized by
+   the canonical JSON authority (`src/shared/canonical-json.ts`) and hashed
+   through the shared length-framed hash primitive (`src/shared/hashing.ts`).
+   The single domain formula lives in `src/archive/content-digest.ts` and is
+   shared by the builder and the verifier (no parallel digest authority).
+   Mutating any covered field invalidates the digest and surfaces as
+   `content_digest_mismatch`.
 3. **Archive checksum:** SHA-256 of the tar.gz file
 
 Modifying any archived file breaks the chain and is detectable.

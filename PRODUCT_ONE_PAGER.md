@@ -111,9 +111,9 @@ FlowGuard is a host-aware governance runtime. It runs locally within the selecte
 
 For technical evaluation or pilot discussions, contact the FlowGuard project owner.
 
-**Released Technical Preview:** [2.0.0-tp.2](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.2) (2026-10-04)
+**Released Technical Preview:** [2.0.0-tp.3](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3) (2026-11-26)
 
-**Current snapshot: 2.0.0-tp.2** — `develop` may contain changes after the released artifact.
+**Current snapshot: 2.0.0-tp.2** — `develop` source metadata (not the published artifact); `develop` contains changes after the released artifact. See [Documentation Channels](./docs/documentation-channels.md).
 
 **Installed host acceptance:** version-bound; tracked in #1196.
 

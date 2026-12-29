@@ -2,7 +2,10 @@
 
 Generated declarations must be updated through `scripts/sdk-type-snapshot.mjs`.
 Active baselines pin exact `@opencode/plugin` and `@opencode/client` packages,
-not installed Desktop/CLI behavior or operator/reviewer assurance.
+not installed Desktop/CLI behavior or operator/reviewer assurance. The public
+human-readable summary is
+[`docs/native-host-baseline.md`](../../docs/native-host-baseline.md); the JSON
+files in this directory remain the executable authorities.
 
 | Files                                                        | Contract                                                                 |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------ |

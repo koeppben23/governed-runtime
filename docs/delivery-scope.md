@@ -52,7 +52,9 @@ These properties are guaranteed by the implementation and cannot be circumvented
 
 ## Currently Delivered
 
-These features are available in FlowGuard 1.2.0.
+These capabilities are delivered in the current V2 Technical Preview product
+line. For a published artifact, use the documentation at that release tag; see
+[Documentation Channels](./documentation-channels.md).
 
 ### Workflow Engine
 

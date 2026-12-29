@@ -561,12 +561,11 @@ Reproduce those through Vitest first.
 
 ### 16.1 Verified V2 host baseline
 
-The repository keeps the API baseline and the native CLI candidate separate:
-
-| Contract             | Authority                                    | Value                                         |
-| -------------------- | -------------------------------------------- | --------------------------------------------- |
-| Native API packages  | `.sdk-baselines/opencode/version.json`       | `@opencode/plugin` / `@opencode/client` 2.6.7 |
-| Native CLI candidate | `.sdk-baselines/opencode/cli-candidate.json` | `@opencode/cli` 2.2.5                         |
+The native API package baseline, the native CLI smoke candidate, and the
+retained historical host baseline are consolidated in
+[Native OpenCode Host Baseline](../native-host-baseline.md). The JSON files under
+`.sdk-baselines/opencode/` are the executable authorities; do not copy their
+values into this guide.
 
 Check the installed host before a live session:
 
@@ -574,12 +573,14 @@ Check the installed host before a live session:
 opencode --version
 ```
 
-Expected for the candidate smoke path: `opencode v2.2.5`. A different version is
-`compatible-unverified` unless the repository records an explicit classification
-for it. The V2 API baseline is not a claim that every 2.2.x binary is accepted.
+Compare the output with `.sdk-baselines/opencode/cli-candidate.json`. Only the
+exact declared CLI candidate is accepted by the smoke path; a different version
+is `compatible-unverified` unless the repository records an explicit
+classification for it. The V2 API baseline is not a claim that every 2.2.x
+binary is accepted.
 
-The following diagnostic commands were verified against OpenCode `v2.2.5` on
-macOS on 2026-11-17:
+The following diagnostic commands were verified on the candidate CLI on macOS
+on 2026-11-17:
 
 ```bash
 opencode --version
