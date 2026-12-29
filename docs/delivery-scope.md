@@ -108,18 +108,18 @@ These features exist but are not enabled by default. Customer must explicitly co
 
 FlowGuard does not provide these capabilities. Customer must address separately.
 
-| Gap                                           | Impact                                      | Workaround                                                                         |
-| --------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------- |
-| **Multi-user sessions**                       | No collaboration, no shared state           | External workflow or ticket system                                                 |
-| **CI/CD native integration**                  | No pipeline commands                        | Custom script wrappers                                                             |
-| **Hosted / SaaS deployment**                  | No managed service                          | Self-hosted only                                                                   |
-| **Config-loaded custom reason/check plugins** | No dynamic loader for code or reason codes  | Use built-in reasons/checks or contribute an explicit FlowGuard source change      |
-| **Per-profile config overrides**              | `profile.overrides` is rejected fail-closed | Use global `profile.activeChecks`; custom profiles add detection/LLM guidance only |
-| **Compliance certification**                  | No SOC 2, ISO 27001, etc.                   | Customer assessment required                                                       |
-| **LLM output validation**                     | No code correctness guarantees              | External test suite                                                                |
-| **Distributed sessions**                      | No cross-machine state                      | Single-machine only                                                                |
-| **Remote attestation**                        | No third-party verification                 | Manual verification                                                                |
-| **Policy versioning**                         | No audit of policy changes                  | External version control                                                           |
+| Gap                                           | Impact                                      | Workaround                                                                                                                                        |
+| --------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Multi-user sessions**                       | No collaboration, no shared state           | External workflow or ticket system                                                                                                                |
+| **CI/CD native integration**                  | No pipeline commands                        | Custom script wrappers                                                                                                                            |
+| **Hosted / SaaS deployment**                  | No managed service                          | Self-hosted only                                                                                                                                  |
+| **Config-loaded custom reason/check plugins** | No dynamic loader for code or reason codes  | Use built-in reasons/checks or contribute an explicit FlowGuard source change ([Contributor Extension Points](./development/extension-points.md)) |
+| **Per-profile config overrides**              | `profile.overrides` is rejected fail-closed | Use global `profile.activeChecks`; custom profiles add detection/LLM guidance only                                                                |
+| **Compliance certification**                  | No SOC 2, ISO 27001, etc.                   | Customer assessment required                                                                                                                      |
+| **LLM output validation**                     | No code correctness guarantees              | External test suite                                                                                                                               |
+| **Distributed sessions**                      | No cross-machine state                      | Single-machine only                                                                                                                               |
+| **Remote attestation**                        | No third-party verification                 | Manual verification                                                                                                                               |
+| **Policy versioning**                         | No audit of policy changes                  | External version control                                                                                                                          |
 
 ---
 

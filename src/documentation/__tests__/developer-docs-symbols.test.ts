@@ -53,10 +53,22 @@ describe('developer documentation symbols', () => {
       barrel.includes(`'./${name.replace(/\.ts$/, '.js')}'`),
     );
 
+    const nestedModules = modules.filter((name) => !importedByBarrel.includes(name));
     expect(modules).toHaveLength(16);
     expect(importedByBarrel).toHaveLength(7);
+    expect(nestedModules).toHaveLength(9);
     for (const moduleFile of modules) {
       expect(agents, moduleFile).toContain(moduleFile);
+    }
+    expect(agents).toContain('sixteen reason modules');
+    expect(agents).toContain('seven aggregate arrays');
+    expect(agents).toContain('nine nested category modules');
+    for (const stale of [
+      'fourteen reason modules',
+      'six aggregate arrays',
+      'eight nested category modules',
+    ]) {
+      expect(agents, stale).not.toContain(stale);
     }
     expect(agents).toContain('reasons.ts');
     expect(agents).toContain('reasons-types.ts');

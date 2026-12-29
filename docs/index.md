@@ -139,6 +139,10 @@ Canonical developer workflow for debugging FlowGuard across Vitest, CLI, MCP and
 
 Where a change belongs, which authority owns it, and which architecture tests and checks must be updated.
 
+### [Contributor Extension Points](./development/extension-points.md)
+
+Public versus internal extension boundaries, owning authorities, and required verification for contributors.
+
 ### [Your First Change](./development/first-change.md)
 
 A guided additive tool-response change, from owning file and test to required checks.

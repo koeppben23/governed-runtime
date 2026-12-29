@@ -35,7 +35,9 @@ The diagram shows the intended direction for new code, not the enforced set:
 top-level module directions are owned exclusively by `MODULE_DEPENDENCY_POLICY`
 (`src/architecture/support/module-dependency-policy.ts`), and the observed
 module graph must match that policy exactly — including zero module cycles (see
-[Architecture Rules](#architecture-rules)).
+[Architecture Rules](#architecture-rules)). For public versus internal extension
+surfaces and where each belongs, see the
+[Contributor Extension Points](docs/development/extension-points.md) guide.
 
 ## Development Setup And Debugging
 
@@ -123,17 +125,17 @@ import * as path from 'node:path';
 import { z } from 'zod';
 
 // 3. FlowGuard state/machine (domain)
-import type { SessionState } from '../state/schema';
-import { evaluate } from '../machine/evaluate';
+import type { SessionState } from '../state/schema.js';
+import { evaluate } from '../machine/evaluate.js';
 
 // 4. FlowGuard application (rails)
-import { executeHydrate } from '../rails/hydrate';
+import { executeHydrate } from '../rails/hydrate.js';
 
 // 5. FlowGuard infrastructure (adapters)
-import { readState } from '../adapters/persistence';
+import { readState } from '../adapters/persistence.js';
 
 // 6. FlowGuard config/extension
-import { defaultProfileRegistry } from '../config/profile';
+import { defaultProfileRegistry } from '../config/profile.js';
 ```
 
 ## Clean Code And Clean Architecture Principles
@@ -548,9 +550,12 @@ describe('Performance', () => {
 
 ## Questions?
 
-- Open an issue for bugs or feature requests
+- Open an issue for bugs or feature requests using the templates in
+  [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/)
 - Check existing issues before creating new ones
-- Follow the code of conduct
+- Report security vulnerabilities through [SECURITY.md](SECURITY.md)
+- Do not submit unsolicited code or pull requests without prior written
+  permission from the copyright holder (see the repository notice above)
 
 ## License
 
