@@ -78,7 +78,7 @@ All other commands map directly after replacing command hyphens with underscores
 
 - Interactive chat sessions may ask one precise follow-up question when required inputs are missing.
 - Non-interactive/headless execution (`flowguard run`, `flowguard serve`, host CLI/API automation) does not rely on follow-up questions.
-- `flowguard run --host opencode|claude-code|codex` selects only the host execution process. Governance authority remains in FlowGuard MCP tools, hooks, state, policy, audit, and validated review evidence.
+- `npx --package ./flowguard-core-{version}.tgz flowguard run --host <host>` selects only the host execution process. Governance authority remains in FlowGuard MCP tools, hooks, state, policy, audit, and validated review evidence.
 - `flowguard serve` currently has verified native support only for OpenCode. Claude Code and Codex serve attempts fail closed with `HOST_SERVE_UNSUPPORTED`.
 - In headless mode, missing safety-critical input returns `BLOCKED` with required values and recovery guidance.
 
@@ -632,6 +632,24 @@ synchronous archive creation + verification. The `regulatedArchiveStatus` field 
 
 **Note:** This is an operational export action. The original session is preserved.
 
+### `flowguard doctor` — Installation and readiness diagnostics
+
+Verifies the selected host/scope installation without mutating it. The report
+keeps installation/configuration checks separate from the host registration,
+capability, and trust projection; installed files never prove native plugin
+load or governance activation.
+
+```bash
+npx --package ./flowguard-core-{version}.tgz flowguard doctor --host opencode --install-scope repo
+npx --package ./flowguard-core-{version}.tgz flowguard doctor --host claude-code --install-scope repo --strict
+npx --package ./flowguard-core-{version}.tgz flowguard doctor --host codex --install-scope repo --strict
+```
+
+Default `doctor` exits `0` for `HEALTHY` or `HEALTHY_WITH_WARNINGS` and non-zero
+for `NOT_VERIFIED` or actionable failures. `--strict` is a CI exit criterion,
+not a new status: it fails on installation/configuration warnings while
+operational runtime/trust warnings remain explicitly `NOT_VERIFIED`.
+
 ### `flowguard inspect` — Session Compliance Reporting
 
 Read-only CLI command that surfaces existing audit and compliance data without mutation.
@@ -650,13 +668,13 @@ report successful explicit calls, but cannot infer commands from outcomes.
 **Usage:**
 
 ```bash
-flowguard inspect                      # List all sessions in the workspace
-flowguard inspect --session <id>       # Full compliance report for one session
-flowguard inspect --session <id> --json # ComplianceSummary as JSON
-flowguard inspect --upgrade-check      # Read-only pre-upgrade preflight; exits 1 when the workspace is not upgrade-ready, not a git worktree, or not initialized
-flowguard inspect --upgrade-check --json # Upgrade preflight report as JSON
-flowguard inspect --session <id> --iso27001-mapping <file> # ISO/IEC 27001:2022 evidence-to-control companion report (Markdown; opt-in)
-flowguard inspect --session <id> --iso27001-mapping <file> --json --output <file> # JSON companion report, written once
+npx --package ./flowguard-core-{version}.tgz flowguard inspect                      # List all sessions in the workspace
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --session <id>       # Full compliance report for one session
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --session <id> --json # ComplianceSummary as JSON
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --upgrade-check      # Read-only pre-upgrade preflight; exits 1 when the workspace is not upgrade-ready, not a git worktree, or not initialized
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --upgrade-check --json # Upgrade preflight report as JSON
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --session <id> --iso27001-mapping <file> # ISO/IEC 27001:2022 evidence-to-control companion report (Markdown; opt-in)
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --session <id> --iso27001-mapping <file> --json --output <file> # JSON companion report, written once
 ```
 
 **Modes:**
@@ -701,13 +719,13 @@ assurance and optional host transcripts; it never starts, hydrates, reconciles,
 unlocks, approves or repairs governance.
 
 ```bash
-flowguard debug-export --session <id>              # redacted snapshot with host history
-flowguard debug-export --session <id> --no-host    # FlowGuard state/audit only
-flowguard debug-export --session <id> --out <dir>  # explicit write-once directory
-flowguard debug-export --session <id> --raw        # explicit no-redaction consent
-flowguard debug-export --session <id> --max-file-bytes 8000000 --max-total-bytes 32000000
-flowguard debug-export --session <id> --max-discovery-nodes 250
-flowguard debug-export --session <id> --max-duration-ms 60000
+npx --package ./flowguard-core-{version}.tgz flowguard debug-export --session <id>              # redacted snapshot with host history
+npx --package ./flowguard-core-{version}.tgz flowguard debug-export --session <id> --no-host    # FlowGuard state/audit only
+npx --package ./flowguard-core-{version}.tgz flowguard debug-export --session <id> --out <dir>  # explicit write-once directory
+npx --package ./flowguard-core-{version}.tgz flowguard debug-export --session <id> --raw        # explicit no-redaction consent
+npx --package ./flowguard-core-{version}.tgz flowguard debug-export --session <id> --max-file-bytes 8000000 --max-total-bytes 32000000
+npx --package ./flowguard-core-{version}.tgz flowguard debug-export --session <id> --max-discovery-nodes 250
+npx --package ./flowguard-core-{version}.tgz flowguard debug-export --session <id> --max-duration-ms 60000
 ```
 
 The same operation is available as native `/debug-export` in OpenCode. It uses

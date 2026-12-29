@@ -34,6 +34,7 @@ function checkObligations(
     checks.push({
       file: pointerPath,
       status: 'error',
+      category: 'operational',
       detail:
         'Pending review obligation without plugin handshake — plugin enforcement hooks are not active. Use /reload in OpenCode V2 and verify the native FlowGuard plugin loads; installation does not activate governance.',
     });
@@ -41,6 +42,7 @@ function checkObligations(
     checks.push({
       file: pointerPath,
       status: 'ok',
+      category: 'operational',
       detail: 'Last session plugin handshake present',
     });
   }
@@ -58,6 +60,7 @@ export async function checkLastSessionHandshake(scope: InstallScope): Promise<Do
     checks.push({
       file: pointerPath,
       status: 'warn',
+      category: 'operational',
       detail:
         'SESSION_POINTER.json is unreadable or missing canonical pointer fields — cannot verify handshake',
     });
@@ -70,6 +73,7 @@ export async function checkLastSessionHandshake(scope: InstallScope): Promise<Do
       checks.push({
         file: pointerPath,
         status: 'warn',
+        category: 'operational',
         detail: `SESSION_POINTER.json references unknown workspace ${pointer.activeRepoFingerprint} — cannot verify handshake`,
       });
       return checks;
@@ -83,6 +87,7 @@ export async function checkLastSessionHandshake(scope: InstallScope): Promise<Do
       checks.push({
         file: pointerPath,
         status: 'warn',
+        category: 'operational',
         detail: 'Session state file not found — cannot verify handshake',
       });
       return checks;
@@ -91,6 +96,7 @@ export async function checkLastSessionHandshake(scope: InstallScope): Promise<Do
       checks.push({
         file: pointerPath,
         status: 'warn',
+        category: 'operational',
         detail: `Cannot verify handshake [${resolution.code}]: ${resolution.reason}`,
       });
       return checks;
@@ -100,6 +106,7 @@ export async function checkLastSessionHandshake(scope: InstallScope): Promise<Do
     checks.push({
       file: pointerPath,
       status: 'warn',
+      category: 'operational',
       detail:
         'Cannot check session handshake: ' + (err instanceof Error ? err.message : String(err)),
     });

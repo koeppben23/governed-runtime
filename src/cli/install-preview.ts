@@ -26,13 +26,15 @@ import {
   TUI_PLUGIN_RELATIVE_PATH,
   GUI_PLUGIN_RELATIVE_PATH,
 } from './templates.js';
-import type {
-  CliArgs,
-  CliError,
-  CliErrorCode,
-  CliResult,
-  FileOp,
-  InstallContext,
+import {
+  CLI_INVOCATION_PREFIX,
+  FLOWGUARD_TARBALL_PLACEHOLDER,
+  type CliArgs,
+  type CliError,
+  type CliErrorCode,
+  type CliResult,
+  type FileOp,
+  type InstallContext,
 } from './install-types.js';
 import type { ValidatedTarball } from './install-steps.js';
 
@@ -140,8 +142,8 @@ export async function previewInstall(args: CliArgs): Promise<CliResult> {
     if (plan.transactionRecoveryRequired) {
       const force = existsSync(plan.cfgPath) ? ' --force' : '';
       const command =
-        `flowguard install --host ${ctx.installPlatform} --install-scope ${args.installScope} ` +
-        `--core-tarball <path>${force}`;
+        `${CLI_INVOCATION_PREFIX} install --host ${ctx.installPlatform} --install-scope ${args.installScope} ` +
+        `--core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER}${force}`;
       return failure(
         ctx,
         'TRANSACTION_RECOVERY_REQUIRED',

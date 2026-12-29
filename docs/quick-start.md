@@ -29,14 +29,155 @@ as a GA release claim.
 
 This guide targets the `develop` build, not the published Technical Preview
 artifact. Authorized evaluators must use a FlowGuard tarball and
-`checksums.sha256` from the matching build.
+`checksums.sha256` from the matching build. For a published release, use the
+installation and compatibility documentation at that release tag on
+[GitHub Releases](https://github.com/koeppben23/governed-runtime/releases);
+later `develop` documentation does not describe the published artifact.
 
-1. Obtain the FlowGuard tarball and `checksums.sha256` for that build.
-2. Follow the [Installation Guide](./installation.md) from the same commit.
-3. For a published release, use the installation and compatibility
-   documentation at that release tag on
-   [GitHub Releases](https://github.com/koeppben23/governed-runtime/releases);
-   later `develop` documentation does not describe the published artifact.
+### 1. Verify the artifact before its first execution
+
+All commands invoke FlowGuard through `npx` with the verified tarball
+(`--package <tarball>`); installation does not add the `flowguard` binary to
+PATH. Repository-scoped targets and relative artifact paths resolve against the
+current working directory. Change into the repository you want to govern first:
+
+```bash
+cd /path/to/your-repository
+```
+
+Download `flowguard-core-{version}.tgz` and `checksums.sha256` from the same
+approved build into that repository root (or note absolute paths for both files).
+The examples below use `./flowguard-core-{version}.tgz` and `./checksums.sha256`
+relative to the repository root. Verify the checksum **before the first `npx`
+execution**, because `npx` starts package code while resolving the local
+tarball:
+
+```bash
+sha256sum -c checksums.sha256
+```
+
+On macOS, `shasum -a 256 -c checksums.sha256` is equivalent. On Windows, compare
+`Get-FileHash .\flowguard-core-{version}.tgz -Algorithm SHA256` with the hash in
+`checksums.sha256`. Do not continue if verification fails. The installer
+re-checks the same checksum evidence before writing artifacts; pass
+`--checksums-file <path>` when the checksum file is not next to the tarball.
+
+### 2. Preview, install, and verify by host
+
+Choose the host deliberately. `--install-scope repo` is recommended for an
+isolated evaluation; use `--install-scope global` only for a deliberate
+user-wide installation. The same scope and `--host` selection must be reused for
+`doctor` and `uninstall`.
+
+```bash
+# OpenCode (repository scope; dry-run first is optional)
+npx --package ./flowguard-core-{version}.tgz flowguard install \
+  --host opencode --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz \
+  --checksums-file ./checksums.sha256 --no-restart-host --dry-run
+
+npx --package ./flowguard-core-{version}.tgz flowguard install \
+  --host opencode --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz \
+  --checksums-file ./checksums.sha256 --no-restart-host
+
+# Claude Code
+npx --package ./flowguard-core-{version}.tgz flowguard install \
+  --host claude-code --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz \
+  --checksums-file ./checksums.sha256
+
+# Codex
+npx --package ./flowguard-core-{version}.tgz flowguard install \
+  --host codex --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz \
+  --checksums-file ./checksums.sha256
+```
+
+Omit `--no-restart-host` for OpenCode when you want the installer to verify and
+restart the exact running service; installation never activates a governance
+session. Claude Code and Codex require the host-specific load/trust steps in
+[Host Installation](./host-installation.md).
+
+### 3. Verify installation and readiness
+
+```bash
+npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+  --host opencode --install-scope repo
+npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+  --host claude-code --install-scope repo
+npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+  --host codex --install-scope repo
+
+# CI installation gate: fail on installation/configuration warnings
+npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+  --host opencode --install-scope repo --strict
+```
+
+`doctor` separates three things that are easy to confuse:
+
+- **Installation/configuration status:** installed files, checksums, config
+  validation, policy resolution, and shipped executable checks.
+- **Native host registration:** whether plugin/marketplace artifacts are
+  configured; `doctor` reports `configured` or `NOT_VERIFIED` and does not infer
+  native load from file presence.
+- **Operational readiness:** the running host actually loaded the plugin, the
+  required hooks/trust are active, and the host session has been explicitly
+  started with `/start` or authorized `StartGovernance`. File installation alone
+  never proves this readiness.
+
+Default `doctor` exits 0 for `HEALTHY` or `HEALTHY_WITH_WARNINGS`; `--strict`
+requires every installation/configuration check to pass and fails on
+installation/configuration warnings. Operational runtime/trust warnings remain
+explicitly `NOT_VERIFIED` and do not fail the strict installation gate. Both
+modes exit non-zero for `NOT_VERIFIED` status or any `missing`, `modified`,
+`unmanaged`, `version_mismatch`, or `error` check.
+
+### 4. Upgrade, recover, and uninstall
+
+Run these commands from the target repository root for repository scope, keep
+the referenced tarball/checksum files there (or use absolute paths), and use the
+same `--host` (`opencode`, `claude-code`, or `codex`) and `--install-scope`
+(`repo` or `global`) selected for installation.
+
+- **Upgrade:** download and manually verify the new tarball, then reinstall with
+  the same host/scope and `--force`; existing policy is preserved unless you
+  explicitly authorize a change. See
+  [Upgrade and Rollback](./upgrade-rollback.md).
+
+  ```bash
+  npx --package ./flowguard-core-{new}.tgz flowguard install \
+    --host <host> --install-scope <repo|global> \
+    --core-tarball ./flowguard-core-{new}.tgz \
+    --checksums-file ./checksums.sha256 --force
+  ```
+
+- **Recover:** read the doctor check detail and recovery plan. Repair the
+  reported condition, then rerun `doctor`; a real reinstall/repair using the
+  verified `{version}` artifact uses:
+
+  ```bash
+  npx --package ./flowguard-core-{version}.tgz flowguard install \
+    --host <host> --install-scope <repo|global> \
+    --core-tarball ./flowguard-core-{version}.tgz \
+    --checksums-file ./checksums.sha256 --force
+
+  npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+    --host <host> --install-scope <repo|global>
+  ```
+
+  Invalid `flowguard.json` is never migrated: follow
+  [Manual Configuration Recovery](./configuration.md#breaking-change-manual-configuration-recovery).
+
+- **Uninstall:** use the same host and scope:
+
+  ```bash
+  npx --package ./flowguard-core-{version}.tgz flowguard uninstall \
+    --host <host> --install-scope <repo|global>
+  ```
+
+  See [Host Installation](./host-installation.md) and
+  [Installation](./installation.md#uninstall).
 
 ## Start a Session
 

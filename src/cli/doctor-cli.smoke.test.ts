@@ -62,6 +62,26 @@ describe('cli/main doctor exit code (build-dependent, #423)', () => {
       const code = await main(['doctor', '--install-scope', 'repo']);
       expect(code).toBe(0);
     });
+
+    it.each(['opencode', 'claude-code', 'codex'] as const)(
+      'strict installation gate passes after a correct %s install while keeping readiness NOT_VERIFIED',
+      async (host) => {
+        const tarball = await createMockTarball();
+        await main([
+          'install',
+          '--host',
+          host,
+          '--install-scope',
+          'repo',
+          '--core-tarball',
+          tarball,
+        ]);
+        expect(await main(['doctor', '--host', host, '--install-scope', 'repo'])).toBe(0);
+        expect(await main(['doctor', '--host', host, '--install-scope', 'repo', '--strict'])).toBe(
+          0,
+        );
+      },
+    );
   });
 
   describe('EDGE', () => {
@@ -83,8 +103,20 @@ describe('cli/main doctor exit code (build-dependent, #423)', () => {
         'utf-8',
       );
       const code = await main(['doctor', '--install-scope', 'repo']);
-      // Runtime acceptance remains a warning, not an invented activation PASS.
+      // Runtime acceptance remains an honest warning, not an invented activation PASS.
       expect(code).toBe(0);
+      // Strict is an installation/configuration gate; operational runtime/trust
+      // warnings remain NOT_VERIFIED and do not fail a correct installation.
+      expect(await main(['doctor', '--strict', '--install-scope', 'repo'])).toBe(0);
+    });
+
+    it('doctor --strict fails an installation/configuration warning', async () => {
+      const tarball = await createMockTarball();
+      await main(['install', '--install-scope', 'repo', '--core-tarball', tarball]);
+      const agentPath = path.join(tmpDir, '.opencode', 'agents', 'flowguard-reviewer.md');
+      await fs.writeFile(agentPath, '# missing frontmatter\n', 'utf-8');
+      expect(await main(['doctor', '--install-scope', 'repo'])).toBe(0);
+      expect(await main(['doctor', '--strict', '--install-scope', 'repo'])).toBe(1);
     });
     it('returns 1 for obsolete FlowGuard registration instead of treating it as a warning', async () => {
       await main([

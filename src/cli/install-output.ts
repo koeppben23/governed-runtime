@@ -10,8 +10,16 @@
 
 import { formatFallbackRecoveryLines, formatRecoveryLines } from './install-recovery.js';
 import type { RecoveryTarget } from './install-recovery.js';
-import { PACKAGE_VERSION, SHIPPED_EXECUTABLE_CHECK } from './install-types.js';
-import type { CliResult, DoctorStatus, DoctorCheck, InstallPlatform } from './install-types.js';
+import {
+  CLI_INVOCATION_PREFIX,
+  FLOWGUARD_TARBALL_PLACEHOLDER,
+  PACKAGE_VERSION,
+  SHIPPED_EXECUTABLE_CHECK,
+  type CliResult,
+  type DoctorStatus,
+  type DoctorCheck,
+  type InstallPlatform,
+} from './install-types.js';
 
 // ─── CLI Output ───────────────────────────────────────────────────────────────
 
@@ -84,11 +92,30 @@ function computeOverallStatus(
   return 'HEALTHY';
 }
 
+/**
+ * Exit contract shared by the doctor CLI. The default run fails on errors or
+ * NOT_VERIFIED but permits warnings; --strict requires every
+ * installation/configuration criterion to pass while operational readiness and
+ * trust warnings remain visible as NOT_VERIFIED. Any error anywhere still
+ * fails in both modes.
+ */
+export function doctorExitCode(checks: DoctorCheck[], strict = false): 0 | 1 {
+  const actionableChecks = checks.filter((c) => c.status !== 'info');
+  if (actionableChecks.length === 0) return 1;
+  if (actionableChecks.some((c) => c.status !== 'ok' && c.status !== 'warn')) return 1;
+  if (strict) {
+    const installationChecks = actionableChecks.filter((c) => c.category !== 'operational');
+    if (installationChecks.length === 0) return 1;
+    if (installationChecks.some((c) => c.status === 'warn')) return 1;
+  }
+  return 0;
+}
+
 function appendPlatformInfo(lines: string[], checks: DoctorCheck[]): void {
   if (checks.length === 0) return;
   lines.push(
     '',
-    '  Platform characteristics:',
+    '  Host registration, capabilities, and trust projection:',
     '    (see docs/platform-limitations.md for details)',
   );
   for (const check of checks) {
@@ -104,15 +131,6 @@ function appendPolicyInfo(lines: string[], checks: DoctorCheck[]): void {
   }
 }
 
-function appendDoctorNotes(
-  lines: string[],
-  platformInfoChecks: DoctorCheck[],
-  policyInfoChecks: DoctorCheck[],
-): void {
-  appendPlatformInfo(lines, platformInfoChecks);
-  appendPolicyInfo(lines, policyInfoChecks);
-}
-
 function appendDoctorStatusSummary(input: {
   readonly lines: string[];
   readonly checks: DoctorCheck[];
@@ -121,9 +139,18 @@ function appendDoctorStatusSummary(input: {
   readonly policyInfoChecks: DoctorCheck[];
   readonly host: InstallPlatform;
   readonly hostName: string;
+  readonly strict: boolean;
 }): void {
-  const { lines, checks, actionableChecks, platformInfoChecks, policyInfoChecks, host, hostName } =
-    input;
+  const {
+    lines,
+    checks,
+    actionableChecks,
+    platformInfoChecks,
+    policyInfoChecks,
+    host,
+    hostName,
+    strict,
+  } = input;
   const ok = actionableChecks.filter((c) => c.status === 'ok').length;
   const warn = actionableChecks.filter((c) => c.status === 'warn').length;
   const actionable = actionableChecks.length;
@@ -135,16 +162,29 @@ function appendDoctorStatusSummary(input: {
   if (policyInfoChecks.length > 0) {
     lines.push(`  ${policyInfoChecks.length} policy resolution note(s)`);
   }
+  if (strict) {
+    lines.push(
+      '  Strict CI mode: installation/configuration checks must pass; operational readiness warnings remain NOT_VERIFIED.',
+    );
+    lines.push(`  Strict CI gate: ${doctorExitCode(checks, true) === 0 ? 'PASS' : 'FAIL'}`);
+  }
+  lines.push(
+    '  Readiness: installation/configuration checks do not prove native host registration, plugin load, or governance activation.',
+  );
   if (warn > 0) appendWarningSummary(checks, lines, host, hostName, warn);
   if (actionable === 0 || actionableChecks.some((c) => c.status !== 'ok' && c.status !== 'warn')) {
     lines.push(
-      `  Next: \`flowguard install --host ${host} --install-scope <repo|global> --core-tarball <path> --force\` (real install/repair) to repair, or \`flowguard doctor --host ${host} --install-scope <repo|global>\` after fixing`,
+      `  Next: \`${CLI_INVOCATION_PREFIX} install --host ${host} --install-scope <repo|global> --core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER} --force\` (real install/repair) to repair, or \`${CLI_INVOCATION_PREFIX} doctor --host ${host} --install-scope <repo|global>\` after fixing`,
     );
   }
 }
 
 /** Format doctor check results for console output. */
-export function formatDoctor(checks: DoctorCheck[], host: InstallPlatform): string {
+export function formatDoctor(
+  checks: DoctorCheck[],
+  host: InstallPlatform,
+  options: { readonly strict?: boolean } = {},
+): string {
   const hostNames: Record<InstallPlatform, string> = {
     opencode: 'OpenCode',
     'claude-code': 'Claude Code',
@@ -164,15 +204,26 @@ export function formatDoctor(checks: DoctorCheck[], host: InstallPlatform): stri
   };
 
   const actionableChecks = checks.filter((c) => c.status !== 'info');
+  const installationChecks = actionableChecks.filter((c) => c.category !== 'operational');
+  const operationalChecks = actionableChecks.filter((c) => c.category === 'operational');
   const infoChecks = checks.filter((c) => c.status === 'info');
   const policyInfoChecks = infoChecks.filter((c) => c.check?.startsWith('policy-'));
   const platformInfoChecks = infoChecks.filter((c) => !c.check?.startsWith('policy-'));
-
-  for (const check of actionableChecks) {
+  const appendCheck = (check: DoctorCheck): void => {
     const suffix = check.detail ? ` — ${check.detail}` : '';
     lines.push(`  [${iconMap[check.status]}] ${check.file}${suffix}`);
+  };
+
+  if (installationChecks.length > 0) {
+    lines.push('  Installation and configuration checks:');
+    installationChecks.forEach(appendCheck);
   }
-  appendDoctorNotes(lines, platformInfoChecks, policyInfoChecks);
+  appendPlatformInfo(lines, platformInfoChecks);
+  if (operationalChecks.length > 0) {
+    lines.push('', '  Operational readiness checks:');
+    operationalChecks.forEach(appendCheck);
+  }
+  appendPolicyInfo(lines, policyInfoChecks);
   appendDoctorStatusSummary({
     lines,
     checks,
@@ -181,6 +232,7 @@ export function formatDoctor(checks: DoctorCheck[], host: InstallPlatform): stri
     policyInfoChecks,
     host,
     hostName,
+    strict: options.strict === true,
   });
   return lines.join('\n');
 }
@@ -198,19 +250,19 @@ function appendWarningSummary(
   lines.push(`  ${warnCount} warning(s)`);
   if (binaryWarns > 0)
     lines.push(
-      `  ${binaryWarns} shipped-executable warning(s) — repair via \`flowguard install --host ${host} --install-scope <repo|global> --core-tarball <path> --force\` (real install/repair) and re-run \`flowguard doctor --host ${host} --install-scope <repo|global>\``,
+      `  ${binaryWarns} shipped-executable warning(s) — repair via \`${CLI_INVOCATION_PREFIX} install --host ${host} --install-scope <repo|global> --core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER} --force\` (real install/repair) and re-run \`${CLI_INVOCATION_PREFIX} doctor --host ${host} --install-scope <repo|global>\``,
     );
   const otherWarns = warnCount - binaryWarns;
   if (otherWarns > 0)
     lines.push(
-      `  ${otherWarns} trust/context warning(s) for ${hostName} — review check details above and re-run \`flowguard doctor\``,
+      `  ${otherWarns} trust/context warning(s) for ${hostName} — review check details above and re-run \`${CLI_INVOCATION_PREFIX} doctor --host ${host} --install-scope <repo|global>\``,
     );
 }
 
 export function getUsage(): string {
   const v = PACKAGE_VERSION();
   return `\
-Usage: flowguard <command> [options]
+Usage: ${CLI_INVOCATION_PREFIX} <command> [options]
 
 Commands:
   install     Install FlowGuard tools, plugins, and commands
@@ -232,6 +284,7 @@ Options:
                    Explicitly authorize a weaker or incomparable policy-mode change
                    (must be combined with --policy-mode)
   --dry-run        Preview install operations without changing files/config/host (console logging only)
+  --strict         Doctor only: fail on installation/configuration warnings; operational readiness remains NOT_VERIFIED
   --force          Overwrite all managed artifacts
   --core-tarball   Path to flowguard-core-{version}.tgz (required for install)
   --checksums-file Path to checksums.sha256 (defaults to tarball-adjacent checksums.sha256)
@@ -242,13 +295,14 @@ Options:
                    Verify the host read-only; never restart it automatically
 
 Examples:
-  npx --package ./flowguard-core-${v}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-${v}.tgz
-  npx --package ./flowguard-core-${v}.tgz flowguard install --install-scope repo --core-tarball ./flowguard-core-${v}.tgz --policy-mode regulated
-  npx --package ./flowguard-core-${v}.tgz flowguard doctor --install-scope repo
-  npx --package ./flowguard-core-${v}.tgz flowguard uninstall --install-scope repo
-  flowguard run --host opencode -- "Run /hydrate policyMode=team-ci"
-  flowguard run --host claude-code -- "Run /validate"
-  flowguard run --host codex -- "Run /status"
-  flowguard serve --host opencode --port 4096
+  npx --package ./flowguard-core-${v}.tgz flowguard install --host opencode --install-scope repo --core-tarball ./flowguard-core-${v}.tgz --checksums-file ./checksums.sha256
+  npx --package ./flowguard-core-${v}.tgz flowguard install --host opencode --install-scope repo --core-tarball ./flowguard-core-${v}.tgz --checksums-file ./checksums.sha256 --policy-mode regulated
+  npx --package ./flowguard-core-${v}.tgz flowguard doctor --host opencode --install-scope repo
+  npx --package ./flowguard-core-${v}.tgz flowguard doctor --host opencode --install-scope repo --strict
+  npx --package ./flowguard-core-${v}.tgz flowguard uninstall --host opencode --install-scope repo
+  npx --package ./flowguard-core-${v}.tgz flowguard run --host opencode -- "Run /hydrate policyMode=team-ci"
+  npx --package ./flowguard-core-${v}.tgz flowguard run --host claude-code -- "Run /validate"
+  npx --package ./flowguard-core-${v}.tgz flowguard run --host codex -- "Run /status"
+  npx --package ./flowguard-core-${v}.tgz flowguard serve --host opencode --port 4096
 `;
 }

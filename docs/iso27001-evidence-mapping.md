@@ -66,12 +66,12 @@ edition-specific; unknown controls and unknown editions are rejected.
 ## Command
 
 ```bash
-flowguard inspect --session <id> --iso27001-mapping ./iso27001-mapping.json
-flowguard inspect --session <id> --iso27001-mapping ./iso27001-mapping.json --json
-flowguard inspect --session <id> --iso27001-mapping ./iso27001-mapping.json --output ./iso27001-report.json
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --session <id> --iso27001-mapping ./iso27001-mapping.json
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --session <id> --iso27001-mapping ./iso27001-mapping.json --json
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --session <id> --iso27001-mapping ./iso27001-mapping.json --output ./iso27001-report.json
 ```
 
-- The option is opt-in; ordinary `flowguard inspect` behavior is unchanged.
+- The option is opt-in; ordinary `npx --package ./flowguard-core-{version}.tgz flowguard inspect` behavior is unchanged.
 - `--output` writes a companion report to a **new** file (write-once, refuses
   overwrite) and refuses paths inside the FlowGuard config workspace.
 - Exit codes: `0` — a report was produced (even when it lists missing

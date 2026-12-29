@@ -228,7 +228,23 @@ describe('cli/parseArgs', () => {
     });
 
     it("parses 'doctor'", () => {
-      expect(okResult(parseArgs(['doctor'])).action).toBe('doctor');
+      const args = okResult(parseArgs(['doctor']));
+      expect(args.action).toBe('doctor');
+      expect(args.strict).toBeUndefined();
+    });
+
+    it("parses 'doctor --strict' as an explicit CI mode", () => {
+      expect(okResult(parseArgs(['doctor', '--strict'])).strict).toBe(true);
+    });
+
+    it.each([
+      ['install', ['install', '--install-scope', 'repo', '--strict']],
+      ['uninstall', ['uninstall', '--install-scope', 'repo', '--strict']],
+    ])('rejects --strict for %s', (_action, argv) => {
+      const result = parseArgs(argv);
+      expect(result.kind).toBe('error');
+      if (result.kind === 'error')
+        expect(result.error).toContain('only supported for flowguard doctor');
     });
 
     it("delegates 'run' arguments without install-parser rejection", () => {

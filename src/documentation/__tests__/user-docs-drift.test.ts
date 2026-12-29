@@ -328,7 +328,9 @@ describe('documentation/user-docs-drift', () => {
   describe('EDGE — upgrade/recovery docs match the installer CLI contract', () => {
     it('uses supported inspect flags and repo-isolated non-production install commands', () => {
       const content = readDoc('docs/upgrade-rollback.md');
-      expect(content).toContain('flowguard inspect --upgrade-check');
+      expect(content).toContain(
+        'npx --package ./flowguard-core-{current}.tgz flowguard inspect --upgrade-check',
+      );
       expect(content).not.toContain('inspect --install-scope');
       const nonProduction = content.slice(
         content.indexOf('### Non-Production Testing'),
@@ -336,7 +338,38 @@ describe('documentation/user-docs-drift', () => {
       );
       expect(nonProduction).toContain('--install-scope repo');
       expect(nonProduction).not.toContain('--install-scope global');
-      expect(nonProduction).toContain('flowguard install --install-scope repo --core-tarball');
+      expect(nonProduction).toContain(
+        'npx --package /path/to/new/flowguard-core-{new}.tgz flowguard install',
+      );
+      expect(nonProduction).toContain('--host opencode --install-scope repo');
+      expect(nonProduction).toContain('--core-tarball /path/to/new/flowguard-core-{new}.tgz');
+      expect(nonProduction).toContain('--checksums-file /path/to/new/checksums.sha256');
+    });
+
+    it('verifies rollback checksums before executing the old artifact and keeps strict verification version-aware', () => {
+      const content = readDoc('docs/upgrade-rollback.md');
+      const rollbackStart = content.indexOf('### Standard Rollback');
+      const rollbackEnd = content.indexOf('\n## Artifact Management');
+      expect(rollbackStart).toBeGreaterThan(-1);
+      expect(rollbackEnd).toBeGreaterThan(rollbackStart);
+      const rollback = content.slice(rollbackStart, rollbackEnd);
+
+      const oldArtifactBlocks = [...rollback.matchAll(/```bash\n([\s\S]*?)```/g)]
+        .map((match) => match[1] ?? '')
+        .filter((block) => block.includes('flowguard-core-{old}.tgz'));
+      expect(oldArtifactBlocks.length).toBeGreaterThanOrEqual(2);
+      for (const block of oldArtifactBlocks) {
+        const checksumIndex = block.search(/sha256sum -c (?:\.\/)?checksums\.sha256/);
+        const firstNpxIndex = block.indexOf('npx --package ./flowguard-core-{old}.tgz');
+        expect(checksumIndex).toBeGreaterThan(-1);
+        expect(firstNpxIndex).toBeGreaterThan(checksumIndex);
+        expect(block).not.toContain('--strict');
+      }
+
+      expect(rollback).toMatch(/Use `--strict` only with rollback artifacts that support it/i);
+      expect(rollback).toContain('Wave 2B or later');
+      expect(rollback).toContain('Artifacts from before Wave 2B reject unknown options');
+      expect(rollback).toContain('npx --package ./flowguard-core-{old}.tgz flowguard doctor');
     });
   });
 

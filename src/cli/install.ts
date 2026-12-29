@@ -45,7 +45,7 @@ export { checkShippedExecutables } from './doctor-executables.js';
 export { install } from './install-command.js';
 export { uninstall } from './uninstall-command.js';
 export { parseArgs } from './install-args.js';
-export { formatResult, formatDoctor } from './install-output.js';
+export { formatResult, formatDoctor, doctorExitCode } from './install-output.js';
 
 /**
  * CLI main entry point.

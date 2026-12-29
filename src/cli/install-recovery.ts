@@ -7,12 +7,14 @@
  * @version v1
  */
 
-import type {
-  CliError,
-  CliErrorCode,
-  InstallErrorCode,
-  InstallPlatform,
-  InstallScope,
+import {
+  CLI_INVOCATION_PREFIX,
+  FLOWGUARD_TARBALL_PLACEHOLDER,
+  type CliError,
+  type CliErrorCode,
+  type InstallErrorCode,
+  type InstallPlatform,
+  type InstallScope,
 } from './install-types.js';
 import { CliInstallError } from './errors.js';
 
@@ -46,16 +48,16 @@ function recoveryScope(detail: CliError | undefined, context?: RecoveryTarget): 
 
 function installRecoveryCommand(host: string, scope: string, force: boolean): string {
   const forceFlag = force ? ' --force' : '';
-  return `flowguard install --host ${host} --install-scope ${scope} --core-tarball <path>${forceFlag}`;
+  return `${CLI_INVOCATION_PREFIX} install --host ${host} --install-scope ${scope} --core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER}${forceFlag}`;
 }
 
 function fallbackRecoveryLines(detail: CliError | undefined, context?: RecoveryTarget): string[] {
   const host = recoveryHost(detail, context);
   const scope = recoveryScope(detail, context);
   return [
-    `    flowguard doctor --host ${host} --install-scope ${scope} → diagnose remaining issues`,
+    `    ${CLI_INVOCATION_PREFIX} doctor --host ${host} --install-scope ${scope} → diagnose remaining issues`,
     `    ${installRecoveryCommand(host, scope, true)} → performs a real install/repair; repairs incomplete install`,
-    `    flowguard uninstall --host ${host} --install-scope ${scope} → remove FlowGuard completely`,
+    `    ${CLI_INVOCATION_PREFIX} uninstall --host ${host} --install-scope ${scope} → remove FlowGuard completely`,
   ];
 }
 
@@ -129,8 +131,7 @@ const RECOVERY_MAP: Partial<Record<CliErrorCode, string | RecoveryFormatter>> = 
     'Preserve the reported installation, remove or archive the foreign FlowGuard plugin, then reinstall the intended scope. No process was signalled.',
   HOST_COMMAND_MISSING:
     'Verify the plugin status and /start after restart; inspect the OpenCode host log.',
-  HOST_VERIFICATION_UNAVAILABLE:
-    'Check the OpenCode host log and run flowguard doctor; no restart was attempted.',
+  HOST_VERIFICATION_UNAVAILABLE: `Check the OpenCode host log and run ${CLI_INVOCATION_PREFIX} doctor --host opencode --install-scope <repo|global>; no restart was attempted.`,
 };
 
 export function formatRecoveryLines(errorDetails: CliError[], context?: RecoveryTarget): string[] {

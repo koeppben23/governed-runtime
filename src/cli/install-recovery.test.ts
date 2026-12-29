@@ -69,13 +69,13 @@ describe('formatRecoveryLines', () => {
     const lines = formatRecoveryLines([{ code: 'TRANSACTION_PHASE_INVALID', message: 'phase' }]);
     const output = lines.join('\n');
     expect(output).toContain(
-      'flowguard doctor --host <opencode|claude-code|codex> --install-scope <repo|global>',
+      'npx --package <flowguard-core-tarball> flowguard doctor --host <opencode|claude-code|codex> --install-scope <repo|global>',
     );
     expect(output).toContain(
-      'flowguard install --host <opencode|claude-code|codex> --install-scope <repo|global> --core-tarball <path> --force',
+      'npx --package <flowguard-core-tarball> flowguard install --host <opencode|claude-code|codex> --install-scope <repo|global> --core-tarball <flowguard-core-tarball> --force',
     );
     expect(output).toContain(
-      'flowguard uninstall --host <opencode|claude-code|codex> --install-scope <repo|global>',
+      'npx --package <flowguard-core-tarball> flowguard uninstall --host <opencode|claude-code|codex> --install-scope <repo|global>',
     );
     expect(output).toContain('real install/repair');
   });
@@ -88,7 +88,7 @@ describe('formatRecoveryLines', () => {
         { host, scope: 'repo' },
       ).join('\n');
       expect(output).toContain(
-        `flowguard install --host ${host} --install-scope repo --core-tarball <path>`,
+        `npx --package <flowguard-core-tarball> flowguard install --host ${host} --install-scope repo --core-tarball <flowguard-core-tarball>`,
       );
       expect(output).toContain('--force');
       expect(output).toContain('without --dry-run');
@@ -106,12 +106,14 @@ describe('formatRecoveryLines', () => {
         },
       ]).join('\n');
       expect(output).toContain(
-        `flowguard doctor --host ${host} --install-scope global → diagnose remaining issues`,
+        `npx --package <flowguard-core-tarball> flowguard doctor --host ${host} --install-scope global → diagnose remaining issues`,
       );
       expect(output).toContain(
-        `flowguard install --host ${host} --install-scope global --core-tarball <path> --force`,
+        `npx --package <flowguard-core-tarball> flowguard install --host ${host} --install-scope global --core-tarball <flowguard-core-tarball> --force`,
       );
-      expect(output).toContain(`flowguard uninstall --host ${host} --install-scope global`);
+      expect(output).toContain(
+        `npx --package <flowguard-core-tarball> flowguard uninstall --host ${host} --install-scope global`,
+      );
       expect(output).toContain('performs a real install/repair');
     },
   );

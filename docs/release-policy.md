@@ -8,9 +8,10 @@ verification. After this hardening release v11 is frozen. Further ProofGraph
 architecture changes require a concrete, reproducible finding.
 
 A release may contain at most one state-contract hard cut. The preceding released
-artifact must already provide `flowguard inspect --upgrade-check`; the release
-checklist must record the writing release and recovery path before publishing a
-cut. An integrity mismatch is corruption/tampering, not evidence that an older
+artifact must already provide
+`npx --package ./flowguard-core-{version}.tgz flowguard inspect --upgrade-check`;
+the release checklist must record the writing release and recovery path before
+publishing a cut. An integrity mismatch is corruption/tampering, not evidence that an older
 runtime will make the state compatible. Preserve suspect evidence unchanged.
 
 This document describes how FlowGuard releases are produced, distributed, and supported.
@@ -126,13 +127,13 @@ merging the branch histories.
 
 All FlowGuard releases are distributed via GitHub Releases (or an approved internal mirror):
 
-| Asset                          | Purpose                                                          |
-| ------------------------------ | ---------------------------------------------------------------- |
-| `flowguard-core-{version}.tgz` | Pre-built npm package                                            |
-| `checksums.sha256`             | Checksum file for verification (consumed by `flowguard install`) |
-| `sbom.cdx.json`                | CycloneDX 1.6 software bill of materials                         |
-| Build provenance attestation   | SLSA-style provenance (verifiable with `gh attestation verify`)  |
-| `LICENSE`                      | Plain-text copy of the FlowGuard license                         |
+| Asset                          | Purpose                                                              |
+| ------------------------------ | -------------------------------------------------------------------- |
+| `flowguard-core-{version}.tgz` | Pre-built npm package                                                |
+| `checksums.sha256`             | Checksum file for verification (consumed by the FlowGuard installer) |
+| `sbom.cdx.json`                | CycloneDX 1.6 software bill of materials                             |
+| Build provenance attestation   | SLSA-style provenance (verifiable with `gh attestation verify`)      |
+| `LICENSE`                      | Plain-text copy of the FlowGuard license                             |
 
 ### Release Announcements
 

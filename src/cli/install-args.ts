@@ -44,6 +44,7 @@ interface ParseState {
   policyModeExplicit: boolean;
   allowPolicyDowngrade: boolean;
   dryRun: boolean;
+  strict: boolean;
   force: boolean;
   coreTarball: string | undefined;
   checksumsFile: string | undefined;
@@ -64,6 +65,7 @@ function initialParseState(): ParseState {
     policyModeExplicit: false,
     allowPolicyDowngrade: false,
     dryRun: false,
+    strict: false,
     force: false,
     coreTarball: undefined,
     checksumsFile: undefined,
@@ -189,6 +191,9 @@ const BOOLEAN_FLAG_SETTERS: Readonly<Record<string, (st: ParseState) => void>> =
   '--dry-run': (st) => {
     st.dryRun = true;
   },
+  '--strict': (st) => {
+    st.strict = true;
+  },
   '--allow-unverified-tarball': (st) => {
     st.allowUnverifiedTarball = true;
   },
@@ -221,6 +226,7 @@ function buildArgs(action: CliAction, st: ParseState): CliArgs {
     policyModeExplicit: st.policyModeExplicit,
     allowPolicyDowngrade: st.allowPolicyDowngrade,
     dryRun: st.dryRun,
+    ...(st.strict ? { strict: true } : {}),
     force: st.force,
     ...(st.coreTarball !== undefined ? { coreTarball: st.coreTarball } : {}),
     ...(st.checksumsFile !== undefined ? { checksumsFile: st.checksumsFile } : {}),
@@ -251,6 +257,12 @@ function validateDryRunArgs(
   action: CliAction,
   st: ParseState,
 ): { error: string; hint?: string } | null {
+  if (st.strict && action !== 'doctor') {
+    return {
+      error: '--strict is only supported for flowguard doctor',
+      hint: 'Use --help for usage',
+    };
+  }
   if (!st.dryRun) return null;
   if (action !== 'install') {
     return {

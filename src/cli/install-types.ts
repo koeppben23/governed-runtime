@@ -38,6 +38,8 @@ export interface CliArgs {
   allowPolicyDowngrade?: boolean;
   /** Zero-side-effect installer preview; never touches the target or host. */
   dryRun?: boolean;
+  /** Doctor CI mode: treat warning checks as failures while preserving the status contract. */
+  strict?: boolean;
   coreTarball?: string;
   checksumsFile?: string;
   allowUnverifiedTarball?: boolean;
@@ -95,15 +97,28 @@ export interface ArtifactDetection {
 export type DoctorStatus =
   'ok' | 'missing' | 'modified' | 'unmanaged' | 'version_mismatch' | 'error' | 'warn' | 'info';
 
+export type DoctorCheckCategory = 'installation' | 'operational';
+
 export interface DoctorCheck {
   file: string;
   status: DoctorStatus;
   detail?: string;
   check?: string;
+  /**
+   * Criterion group. Omitted means installation/configuration (fail-closed
+   * default). Operational checks describe runtime, trust, or session readiness
+   * that cannot be proven by installed files; their warnings stay visible and
+   * honest as NOT_VERIFIED without failing the strict installation gate.
+   */
+  category?: DoctorCheckCategory;
 }
 
 export const SHIPPED_EXECUTABLE_CHECK = 'shipped-executable';
 export const BUILD_INFO_CHECK = 'build-info';
+
+/** Canonical non-PATH CLI invocation model for user-facing recovery guidance. */
+export const FLOWGUARD_TARBALL_PLACEHOLDER = '<flowguard-core-tarball>';
+export const CLI_INVOCATION_PREFIX = `npx --package ${FLOWGUARD_TARBALL_PLACEHOLDER} flowguard`;
 
 export const FLOWGUARD_OWNED_FILES = [
   MANDATES_FILENAME,

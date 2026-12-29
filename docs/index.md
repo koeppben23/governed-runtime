@@ -14,7 +14,8 @@ Learn how to install and configure FlowGuard.
 
 ### [Quick Start](./quick-start.md)
 
-Follow the first governed OpenCode session walkthrough.
+Verify the artifact, install for a supported host, check readiness with
+`doctor`, and follow the first governed OpenCode session walkthrough.
 
 ## User Guide
 

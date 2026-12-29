@@ -265,7 +265,7 @@ describe('install --dry-run', () => {
       ).toBe(true);
       const message = result.errors.join('\n');
       expect(message).toContain(
-        `flowguard install --host ${platform} --install-scope repo --core-tarball <path> --force`,
+        `npx --package <flowguard-core-tarball> flowguard install --host ${platform} --install-scope repo --core-tarball <flowguard-core-tarball> --force`,
       );
       expect(message).toContain('without --dry-run');
       expect(message).toContain('real recovery install/repair');

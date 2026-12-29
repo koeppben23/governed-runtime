@@ -145,12 +145,12 @@ instead of restoring session files across a schema boundary.
 
 ### Disaster Recovery
 
-| Step | Action                                                                         | Owner         |
-| ---- | ------------------------------------------------------------------------------ | ------------- |
-| 1    | Restore `.opencode/` directory                                                 | Customer      |
-| 2    | Verify installation: `flowguard doctor`                                        | Customer      |
-| 3    | Verify archives                                                                | Customer      |
-| 4    | Preserve evidence of incomplete sessions (running sessions cannot be archived) | Session owner |
+| Step | Action                                                                                                            | Owner         |
+| ---- | ----------------------------------------------------------------------------------------------------------------- | ------------- |
+| 1    | Restore `.opencode/` directory                                                                                    | Customer      |
+| 2    | Verify installation: `npx --package <flowguard-core-tarball> flowguard doctor --host <host> --install-scope repo` | Customer      |
+| 3    | Verify archives                                                                                                   | Customer      |
+| 4    | Preserve evidence of incomplete sessions (running sessions cannot be archived)                                    | Session owner |
 
 ### Backup Recommendations
 
@@ -183,11 +183,11 @@ instead of restoring session files across a schema boundary.
 
 ### Installation Data Disposal
 
-| Data              | Disposal Method                            | Notes                                                                                         |
-| ----------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| **CLI**           | `flowguard uninstall --install-scope <repo | global>`                                                                                      | Removes installed files |
-| **Configuration** | Delete `flowguard.json`                    | Must be re-created via flowguard install; doctor reports missing config as an integrity error |
-| **Mandates**      | Overwritten on update                      | Content-digested                                                                              |
+| Data              | Disposal Method                                                                                                                          | Notes                                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| **CLI**           | `npx --package ./flowguard-core-{version}.tgz flowguard uninstall --host <host> --install-scope repo` (or `global` for a global install) | Removes installed files                                                                             |
+| **Configuration** | Delete `flowguard.json`                                                                                                                  | Must be re-created via the FlowGuard installer; doctor reports missing config as an integrity error |
+| **Mandates**      | Overwritten on update                                                                                                                    | Content-digested                                                                                    |
 
 ### Secure Disposal
 
