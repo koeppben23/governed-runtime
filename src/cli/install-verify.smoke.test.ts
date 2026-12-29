@@ -97,6 +97,17 @@ function npmArgs(args: readonly string[]): string[] {
   return [NPM_CLI, ...args];
 }
 
+function npxArgs(args: readonly string[]): string[] {
+  if (!NPM_CLI) {
+    throw new Error('npm_execpath is required to run the npx user-path verification');
+  }
+  const npxCli = path.join(path.dirname(NPM_CLI), 'npx-cli.js');
+  if (!existsSync(npxCli)) {
+    throw new Error(`npx CLI not found next to npm CLI at ${npxCli}`);
+  }
+  return [npxCli, ...args];
+}
+
 function assertSuccess(
   result: { stdout: string; stderr: string; code: number; failure?: string },
   command: string,
@@ -373,10 +384,9 @@ describe('install-verify', () => {
       const checksumsPath = path.join(target, 'checksums.sha256');
       await fs.writeFile(checksumsPath, `${digest}  ${tarballName}\n`, 'utf-8');
 
-      const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
       const install = await runFile(
-        npx,
-        [
+        process.execPath,
+        npxArgs([
           '--yes',
           '--package',
           `./${tarballName}`,
@@ -393,15 +403,15 @@ describe('install-verify', () => {
           '--no-restart-host',
           '--log-mode',
           'console',
-        ],
+        ]),
         target,
         420_000,
       );
       assertSuccess(install, 'documented npx install');
 
       const doctor = await runFile(
-        npx,
-        [
+        process.execPath,
+        npxArgs([
           '--yes',
           '--package',
           `./${tarballName}`,
@@ -414,7 +424,7 @@ describe('install-verify', () => {
           '--strict',
           '--log-mode',
           'console',
-        ],
+        ]),
         target,
         120_000,
       );
@@ -424,8 +434,8 @@ describe('install-verify', () => {
       expect(doctor.stdout).not.toContain('Strict CI gate: FAIL');
 
       const uninstall = await runFile(
-        npx,
-        [
+        process.execPath,
+        npxArgs([
           '--yes',
           '--package',
           `./${tarballName}`,
@@ -437,7 +447,7 @@ describe('install-verify', () => {
           'repo',
           '--log-mode',
           'console',
-        ],
+        ]),
         target,
         120_000,
       );
