@@ -12,10 +12,11 @@ FlowGuard can archive terminal sessions for audit and compliance purposes.
 - `REJECTED` — rejected at a user gate
 
 Active phases block with `COMMAND_NOT_ALLOWED`. Aborted sessions
-(`error.code === 'ABORTED'`) are preserved for analysis but block as
-`ABORTED`/`ABORTED_SESSION` and are not exportable as a verifiable audit
-package. `/export` remains admissible only at `EXPORT_READY`; `/archive` is the
-separate user-requested package action after a terminal phase.
+(`error.code === 'ABORTED'`) are retained for analysis only, block as
+`ABORTED`/`ABORTED_SESSION`, are not archivable, and are not exportable as a
+verifiable audit package. `/export` remains admissible only at `EXPORT_READY`;
+`/archive` is the separate user-requested package action after a terminal,
+non-aborted phase.
 
 ```bash
 /archive

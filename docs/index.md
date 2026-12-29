@@ -13,6 +13,11 @@ platform-limited guarantees.
 Choose the documentation that matches a published release artifact or a
 `develop` snapshot, and understand the version boundary between them.
 
+### [Published Artifact Guide: v2.0.0-tp.3](./release-v2.0.0-tp.3.md)
+
+Version-bound installation, verification, reinstall, and uninstall steps for
+the immutable published `v2.0.0-tp.3` artifact.
+
 ### [Native OpenCode Host Baseline](./native-host-baseline.md)
 
 Canonical summary of the native API package baseline, native CLI smoke candidate,

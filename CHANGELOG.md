@@ -46,6 +46,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   session-lifecycle eligibility/digest/schema guidance, align documented doctor
   output with the formatter contract, and add semantic cross-document
   consistency tests for these surfaces.
+- Correct the Wave 2C documentation review findings: add a version-bound
+  `v2.0.0-tp.3` installation guide and separate published-artifact and
+  unreleased `develop` entry paths in README without claiming Wave 1/2B
+  guarantees for the older artifact, make documentation generation update only
+  snapshot metadata (including the one-pager prose form) while preserving
+  published and historical release references, add a synthetic version-bump
+  regression test, and make retention guidance distinguish `/export` at
+  `EXPORT_READY`, `/archive` at terminal non-aborted phases, and analysis-only
+  aborted sessions.
 - Harden the end-user journey: add a reproducible host-selectable quickstart
   with manual checksum verification before the first `npx` execution, add
   `flowguard doctor --strict` as an installation/configuration CI gate that

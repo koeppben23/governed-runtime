@@ -6,15 +6,19 @@ different surfaces and must not be mixed.
 
 ## Published Release Documentation
 
-Use the documentation at the matching release tag (for example
-`v2.0.0-tp.3`) or the GitHub Releases page when operating, evaluating, or
-auditing a published artifact:
+Use the version-bound release guide, the matching release tag, and the GitHub
+Releases page when operating, evaluating, or auditing a published artifact:
 
+- For the current published `v2.0.0-tp.3` artifact, use the
+  [version-bound v2.0.0-tp.3 installation guide](./release-v2.0.0-tp.3.md).
+  It describes the artifact's actual option set and safety boundaries without
+  modifying the immutable published tag.
 - The tag documentation is bound to the tagged source and the published
   `flowguard-core-{version}.tgz`, `checksums.sha256`, SBOM, and provenance
-  attestation.
-- Installation, upgrade, rollback, and compatibility instructions at that tag
-  describe the published artifact. Later `develop` documentation does not.
+  attestation. A tag can retain pre-publication snapshot metadata, so use a
+  version-bound supplement where one exists for installation, upgrade,
+  rollback, and compatibility; later `develop` documentation does not describe
+  the published artifact.
 - The current published Technical Preview is recorded in the
   [README Current Release Status](../README.md#current-release-status) table and
   linked directly to its GitHub Release. Technical previews are published as
@@ -38,12 +42,12 @@ artifact.
 
 ## Which Documentation Should I Use?
 
-| Situation                                               | Use                                                                                |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Operating a published release artifact                  | Documentation at that release tag and GitHub Releases                              |
-| Checking which Technical Preview is currently published | [README Current Release Status](../README.md#current-release-status)               |
-| Evaluating a build from a specific `develop` commit     | Documentation at that commit and the matching build identifier                     |
-| Contributing or preparing a release                     | [Development Guide](./development/index.md), [Release Policy](./release-policy.md) |
+| Situation                                               | Use                                                                                                                                  |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Operating a published release artifact                  | Its version-bound release guide (for the current release, [v2.0.0-tp.3](./release-v2.0.0-tp.3.md)), release tag, and GitHub Releases |
+| Checking which Technical Preview is currently published | [README Current Release Status](../README.md#current-release-status)                                                                 |
+| Evaluating a build from a specific `develop` commit     | Documentation at that commit and the matching build identifier                                                                       |
+| Contributing or preparing a release                     | [Development Guide](./development/index.md), [Release Policy](./release-policy.md)                                                   |
 
 The release publication process and tag authority are defined in the
 [Release Policy](./release-policy.md#protected-main-release-flow). Runtime

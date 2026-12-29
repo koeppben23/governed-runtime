@@ -23,10 +23,12 @@ This document describes how FlowGuard releases are produced, distributed, and su
 FlowGuard uses semantic versioning and distributes pre-built proprietary artifacts via GitHub Releases.
 Release publication is tag-driven (`v*`): if no release tag has been published yet, the Releases page can be empty for that repository snapshot.
 
-Documentation follows the release boundary: published release artifacts are
-documented at their release tag, while `develop` documentation describes the
-post-release development snapshot. See
-[Documentation Channels](./documentation-channels.md) for the selection guide.
+Documentation follows the release boundary: published release artifacts use
+their version-bound release guide and release tag, while `develop`
+documentation describes the post-release development snapshot. See
+[Documentation Channels](./documentation-channels.md) for the selection guide;
+the current published artifact guide is
+[FlowGuard v2.0.0-tp.3](./release-v2.0.0-tp.3.md).
 
 ---
 

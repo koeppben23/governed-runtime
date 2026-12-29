@@ -65,6 +65,75 @@ describe('semantic documentation consistency', () => {
     expect(channels).toContain('GitHub Releases');
     expect(channels).toContain('`VERSION`');
     expect(channels).toContain('is not the contract for any published');
+    expect(channels).toContain('release-v2.0.0-tp.3.md');
+  });
+
+  it('separates published v2.0.0-tp.3 guidance from unreleased develop safety behavior', () => {
+    const readme = read('README.md');
+    const publishedStart = readme.indexOf(
+      '#### Path A — Published release artifact (`v2.0.0-tp.3`)',
+    );
+    const developStart = readme.indexOf('#### Path B — Develop snapshot');
+    const nextSection = readme.indexOf('### Developer / Dogfood Install from Source');
+    expect(publishedStart).toBeGreaterThan(-1);
+    expect(developStart).toBeGreaterThan(publishedStart);
+    expect(nextSection).toBeGreaterThan(developStart);
+
+    const published = readme.slice(publishedStart, developStart).replace(/\s+/g, ' ');
+    const develop = readme.slice(developStart, nextSection).replace(/\s+/g, ' ');
+    expect(published).toContain('release-v2.0.0-tp.3.md');
+    expect(published).toContain('flowguard-core-2.0.0-tp.3.tgz');
+    expect(published).toContain('checksums.sha256');
+    expect(published).toContain('same directory');
+    expect(published).toMatch(/does \*\*not\*\* include the unreleased `develop` safety changes/);
+    expect(published).toContain('--dry-run');
+    expect(published).toContain('doctor --strict');
+    expect(published).toContain('--allow-policy-downgrade');
+    expect(published).toMatch(/`--force` reinstall overwrites `policy\.defaultMode`/);
+    expect(develop).toContain('not `v2.0.0-tp.3`');
+    expect(develop).toContain('unreleased `develop` command surface');
+    expect(develop).toContain('--dry-run');
+    expect(develop).toContain('doctor --strict');
+    expect(develop).toContain('policy-preserving `--force`');
+    expect(develop).toContain('--allow-policy-downgrade');
+    expect(develop).toContain('do not apply to that artifact');
+
+    const guide = read('docs/release-v2.0.0-tp.3.md');
+    const normalizedGuide = guide.replace(/\s+/g, ' ');
+    expect(guide).toContain(
+      'https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3',
+    );
+    expect(guide).toContain('flowguard-core-2.0.0-tp.3.tgz');
+    expect(guide).toContain('sha256sum -c checksums.sha256');
+    expect(guide.indexOf('sha256sum -c checksums.sha256')).toBeLessThan(
+      guide.indexOf('npx --package ./flowguard-core-2.0.0-tp.3.tgz'),
+    );
+    expect(normalizedGuide).toContain('## What v2.0.0-tp.3 Does Not Include');
+    expect(normalizedGuide).toContain('They are **not** available in `v2.0.0-tp.3`');
+    for (const option of ['--dry-run', '--strict', '--allow-policy-downgrade']) {
+      expect(normalizedGuide).toContain(option);
+    }
+    const executableCommands = [...guide.matchAll(/```bash\n([\s\S]*?)```/g)]
+      .map((match) => match[1] ?? '')
+      .join('\n');
+    expect(executableCommands).not.toContain('--dry-run');
+    expect(executableCommands).not.toContain('--strict');
+    expect(executableCommands).not.toContain('--allow-policy-downgrade');
+    expect(executableCommands).toContain(
+      'npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard install',
+    );
+    expect(executableCommands).toContain(
+      'npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard doctor',
+    );
+    expect(executableCommands).toContain(
+      'npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard uninstall',
+    );
+
+    for (const path of ['docs/installation.md', 'docs/quick-start.md', 'docs/index.md']) {
+      expect(read(path), `${path} must link the version-bound release guide`).toContain(
+        'release-v2.0.0-tp.3.md',
+      );
+    }
   });
 
   it('removes stale release-version examples from current product docs', () => {
@@ -171,12 +240,21 @@ describe('semantic documentation consistency', () => {
     expect(retention).toContain('terminal, non-aborted');
     expect(retention).toContain('aborted session is not exportable as a verifiable audit package');
     expect(retention).not.toContain('| 1    | `/review`');
+    expect(retention).not.toContain('Archive or export according to phase');
+    expect(retention).toContain('Run `/export`');
+    expect(retention).toContain('admissible only in `EXPORT_READY`');
+    expect(retention).toMatch(/Run `\/archive` only in terminal, non-aborted phases/);
+    expect(retention).toContain('Preserve evidence for analysis only');
+    expect(retention).toContain('retained for analysis only');
+    const upgrade = read('docs/upgrade-rollback.md');
+    expect(upgrade).toContain('run `/export` only in');
+    expect(upgrade).not.toContain('Archive or export with the matching release');
+    expect(archive).toContain('are not archivable');
     for (const document of [archive, retention]) {
       expect(document).toContain('regulated-{sessionId}.tar.gz');
       expect(document).toContain('export-{sessionId}.tar.gz');
     }
 
-    const upgrade = read('docs/upgrade-rollback.md');
     expect(upgrade).not.toContain('pre-v10 state');
     expect(upgrade).toContain(ARCHIVE_MANIFEST_SCHEMA_VERSION);
     expect(upgrade).toContain('no in-place migration');

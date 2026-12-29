@@ -43,12 +43,13 @@ FlowGuard manages several types of data with different retention requirements. T
 
 ### Retention Triggers
 
-| Event                                | FlowGuard Action      | Customer Action                                                                                                                          |
-| ------------------------------------ | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| **Session reaches a terminal phase** | Preserves state       | Archive or export according to phase (`COMPLETE`, `ARCH_COMPLETE`, `PEER_REVIEW_COMPLETE`, `REJECTED`); active phases cannot be archived |
-| **Session abort**                    | Preserves state       | Preserve evidence for analysis; an aborted session is not exportable as a verifiable audit package                                       |
-| **Workspace change**                 | Marks session invalid | Complete the session before the change; archive it once terminal                                                                         |
-| **Version upgrade**                  | Installs new version  | Complete active sessions (archive terminal ones) with the previous artifact                                                              |
+| Event                                | FlowGuard Action      | Customer Action                                                                                                                                         |
+| ------------------------------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Session reaches `EXPORT_READY`**   | Preserves state       | Run `/export`; export is admissible only in `EXPORT_READY`                                                                                              |
+| **Session reaches a terminal phase** | Preserves state       | Run `/archive` only in terminal, non-aborted phases (`COMPLETE`, `ARCH_COMPLETE`, `PEER_REVIEW_COMPLETE`, `REJECTED`); active phases cannot be archived |
+| **Session abort**                    | Preserves state       | Preserve evidence for analysis only; an aborted session is not exportable as a verifiable audit package and cannot be archived                          |
+| **Workspace change**                 | Marks session invalid | Complete the session before the change; archive it once terminal and non-aborted                                                                        |
+| **Version upgrade**                  | Installs new version  | Complete active sessions (archive terminal ones) with the previous artifact                                                                             |
 
 ---
 
@@ -56,10 +57,11 @@ FlowGuard manages several types of data with different retention requirements. T
 
 ### Archive Creation
 
-`/archive` requires a terminal, non-aborted session (`COMPLETE`,
+`/export` is admissible only in `EXPORT_READY` and creates the completion
+package. `/archive` requires a terminal, non-aborted session (`COMPLETE`,
 `ARCH_COMPLETE`, `PEER_REVIEW_COMPLETE`, or `REJECTED`). Active sessions block
-with `COMMAND_NOT_ALLOWED`; aborted sessions are preserved but block and are not
-exportable as verifiable audit packages. See
+with `COMMAND_NOT_ALLOWED`; aborted sessions are retained for analysis only,
+block, and are not exportable as verifiable audit packages or archivable. See
 [Archive](./archive.md#archive-process).
 
 | Step | Command               | Description                            |

@@ -4,9 +4,10 @@ This Quick Start documents the `develop` command surface for supported hosts,
 with OpenCode as the primary V2 synchronous host and Claude Code and Codex as
 hook-gated hosts. It is bound to a development build, not to the published
 Technical Preview artifact. Authorized evaluators must use a FlowGuard build
-from the matching commit; for a published artifact, use the version-bound
-installation and compatibility documentation at that release tag (see
-[Documentation Channels](./documentation-channels.md)). The V2 port
+from the matching commit; for a published artifact, use its version-bound
+installation guide (for the current release,
+[FlowGuard v2.0.0-tp.3](./release-v2.0.0-tp.3.md)) and
+[Documentation Channels](./documentation-channels.md). The V2 port
 and the native Desktop Workbench (#1207) are merged; remaining
 product/accessibility acceptance is tracked in #1196. Desktop
 commands and the read-only ComposerPill are documented in the
@@ -33,8 +34,9 @@ as a GA release claim.
 
 This guide targets the `develop` build, not the published Technical Preview
 artifact. Authorized evaluators must use a FlowGuard tarball and
-`checksums.sha256` from the matching build. For a published release, use the
-installation and compatibility documentation at that release tag on
+`checksums.sha256` from the matching build. For a published release, use its
+version-bound installation guide (for the current release,
+[FlowGuard v2.0.0-tp.3](./release-v2.0.0-tp.3.md)) and
 [GitHub Releases](https://github.com/koeppben23/governed-runtime/releases);
 later `develop` documentation does not describe the published artifact.
 

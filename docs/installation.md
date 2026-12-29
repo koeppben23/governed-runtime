@@ -3,9 +3,12 @@
 FlowGuard is distributed as a pre-built proprietary release artifact via GitHub Releases. No build step required.
 Release publication is tag-driven (`v*`): if no release tag has been published yet, the Releases page can be empty for that repository snapshot.
 
-This page describes the `develop` documentation snapshot. For a published
-artifact, use the documentation at the matching release tag; see
-[Documentation Channels](./documentation-channels.md).
+This page describes the `develop` documentation snapshot and its unreleased
+command surface. For the published `v2.0.0-tp.3` artifact, use the
+[version-bound v2.0.0-tp.3 installation guide](./release-v2.0.0-tp.3.md); the
+later `develop` options and safety guarantees on this page do not apply to that
+artifact. See [Documentation Channels](./documentation-channels.md) for the
+boundary.
 
 ## Prerequisites
 
