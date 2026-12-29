@@ -41,7 +41,17 @@ guarantees must not be assumed for this artifact:
 
 ## Prerequisites
 
-- Node.js 20, 22, or 24 (the artifact's supported `engines` majors).
+- Node.js **22.22.2** is the recorded reference environment (the tag's
+  `.node-version`). The historical `engines` field in `package.json` declares
+  `^20.0.0 || ^22.0.0 || ^24.0.0`, but non-optional runtime dependencies in the
+  tag lockfile (`@effect/platform-node` 4.1.0,
+  `@effect/platform-node-shared` 4.1.0, and `undici` 8.13.1, pulled transitively
+  through `@opencode/plugin` 2.3.2 and `@opencode/util` 2.3.2) require Node.js
+  `>=22.19.0`. Do not use Node.js 20 or Node.js 22 below 22.19.0. Node.js 24.x
+  is declared by the engines range, but runtime compatibility with this
+  artifact is not independently verified beyond the 22.22.2 reference
+  environment; other Node 22.x versions above the dependency floor are likewise
+  not independently verified.
 - npm 10.x.
 - OpenCode V2. OpenCode 1.x is not supported by this artifact. The immutable
   `v2.0.0-tp.3` tag records its own host baseline under `.sdk-baselines/opencode/`

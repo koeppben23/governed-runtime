@@ -110,6 +110,20 @@ describe('semantic documentation consistency', () => {
     );
     expect(normalizedGuide).toContain('## What v2.0.0-tp.3 Does Not Include');
     expect(normalizedGuide).toContain('They are **not** available in `v2.0.0-tp.3`');
+    expect(normalizedGuide).not.toContain('Node.js 20, 22, or 24');
+    expect(normalizedGuide).toContain('Node.js **22.22.2** is the recorded reference environment');
+    for (const dependency of [
+      '`@effect/platform-node` 4.1.0',
+      '`@effect/platform-node-shared` 4.1.0',
+      '`undici` 8.13.1',
+    ]) {
+      expect(normalizedGuide, `release guide must cite ${dependency}`).toContain(dependency);
+    }
+    expect(normalizedGuide).toContain('require Node.js `>=22.19.0`');
+    expect(normalizedGuide).toContain('Do not use Node.js 20 or Node.js 22 below 22.19.0');
+    expect(normalizedGuide).toContain(
+      'runtime compatibility with this artifact is not independently verified',
+    );
     for (const option of ['--dry-run', '--strict', '--allow-policy-downgrade']) {
       expect(normalizedGuide).toContain(option);
     }

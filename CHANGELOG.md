@@ -54,7 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   published and historical release references, add a synthetic version-bump
   regression test, and make retention guidance distinguish `/export` at
   `EXPORT_READY`, `/archive` at terminal non-aborted phases, and analysis-only
-  aborted sessions.
+  aborted sessions. Correct the `v2.0.0-tp.3` guide's Node prerequisites to the
+  lockfile-enforced Node 22.19+ dependency floor and the tag's 22.22.2
+  reference environment while marking unverified runtime combinations.
 - Harden the end-user journey: add a reproducible host-selectable quickstart
   with manual checksum verification before the first `npx` execution, add
   `flowguard doctor --strict` as an installation/configuration CI gate that
