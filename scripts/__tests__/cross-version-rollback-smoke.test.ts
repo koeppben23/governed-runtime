@@ -26,7 +26,10 @@ const validPolicy = {
 
 describe('cross-version rollback documentation contract', () => {
   it('fixes one host/scope/config path and requires preflight, no-restart, and validated backup restore', () => {
-    const rollback = readFileSync(join(process.cwd(), 'docs', 'upgrade-rollback.md'), 'utf-8');
+    const rollback = readFileSync(
+      join(process.cwd(), 'docs', 'upgrade-rollback.md'),
+      'utf-8',
+    ).replace(/\r\n/g, '\n');
     const start = rollback.indexOf('### Standard Rollback');
     const end = rollback.indexOf('\n---\n\n## Artifact Management', start);
     const section = rollback.slice(start, end);
@@ -40,6 +43,11 @@ describe('cross-version rollback documentation contract', () => {
       expect(block).not.toContain('--install-scope global');
       expect(block).not.toContain('~/.config/opencode/flowguard.json');
     }
+    expect(section).toContain('stop the OpenCode host');
+    expect(section).toContain('CURRENT_TARBALL');
+    expect(section).toContain('TARGET_TARBALL');
+    expect(section).toContain('checksums-current.sha256');
+    expect(section).toContain('checksums-target.sha256');
     expect(section).toContain('inspect --rollback-preflight');
     expect(section).toContain('--policy-mode "$ROLLBACK_POLICY_MODE"');
     expect(section).toContain('--no-restart-host');
@@ -50,7 +58,45 @@ describe('cross-version rollback documentation contract', () => {
     expect(section.indexOf('sha256sum -c "$BACKUP.sha256"')).toBeLessThan(
       section.indexOf('cp "$BACKUP" "$RESTORE_TMP"'),
     );
-    expect(section).toContain('policy.target —');
+    expect(section).toContain('policy\\.(current|target)');
+    expect(section).toContain('policyComparison:');
+    expect(section).toContain('Compare-Object $beforePolicy $afterPolicy');
+    expect(section).toContain('stop active host work');
+    const bashFlow = codeBlocks.find(
+      (block) =>
+        block.includes('ROLLBACK_POLICY_MODE') &&
+        block.includes('assert_bound_manifest "$CURRENT_TARBALL"'),
+    );
+    expect(bashFlow).toBeDefined();
+    if (bashFlow !== undefined) {
+      const preflight = bashFlow.indexOf('inspect --rollback-preflight');
+      const install = bashFlow.indexOf('flowguard install');
+      expect(preflight).toBeGreaterThan(-1);
+      expect(install).toBeGreaterThan(preflight);
+      expect(bashFlow.indexOf('assert_bound_manifest "$CURRENT_TARBALL"')).toBeLessThan(preflight);
+      expect(bashFlow.indexOf('assert_bound_manifest "$TARGET_TARBALL"')).toBeGreaterThan(
+        preflight,
+      );
+      expect(bashFlow.indexOf('assert_bound_manifest "$TARGET_TARBALL"')).toBeLessThan(install);
+    }
+    const powershellFlow = codeBlocks.find(
+      (block) =>
+        block.includes('inspect --rollback-preflight') &&
+        block.includes('function Assert-BoundManifest') &&
+        block.includes('flowguard install'),
+    );
+    expect(powershellFlow).toBeDefined();
+    if (powershellFlow !== undefined) {
+      expect(powershellFlow).toContain('Assert-BoundManifest $CURRENT_TARBALL');
+      expect(powershellFlow).toContain('Assert-BoundManifest $TARGET_TARBALL');
+      expect(powershellFlow).toContain('--no-restart-host');
+      expect(powershellFlow.indexOf('Assert-BoundManifest $CURRENT_TARBALL')).toBeLessThan(
+        powershellFlow.indexOf('inspect --rollback-preflight'),
+      );
+      expect(powershellFlow.indexOf('Assert-BoundManifest $TARGET_TARBALL')).toBeGreaterThan(
+        powershellFlow.indexOf('inspect --rollback-preflight'),
+      );
+    }
   });
 });
 
@@ -92,15 +138,17 @@ describe('cross-version rollback smoke helpers', () => {
     const result = evaluateRollbackEvidence({
       configBeforeRaw: validConfig,
       configAfterRaw: validConfig,
-      policyBefore: 'cannot resolve effective policy before rollback',
-      policyAfter: 'cannot resolve effective policy before rollback',
+      currentPolicy: validPolicy,
+      targetPolicyBefore: 'cannot resolve effective policy before rollback',
+      targetPolicyAfter: 'cannot resolve effective policy before rollback',
+      protectionClassificationBefore: 'equal',
       centralPolicyBefore: 'central-a',
       centralPolicyAfter: 'central-a',
       targetDoctorStatus: 0,
     });
     expect(result.ok).toBe(false);
     expect(result.failures).toContain(
-      'effective policy could not be resolved before or after rollback',
+      'target runtime effective policy could not be resolved before or after rollback',
     );
   });
 
@@ -108,13 +156,28 @@ describe('cross-version rollback smoke helpers', () => {
     const result = evaluateRollbackEvidence({
       configBeforeRaw: validConfig,
       configAfterRaw: validConfig,
-      policyBefore: validPolicy,
-      policyAfter: { ...validPolicy },
+      currentPolicy: validPolicy,
+      targetPolicyBefore: validPolicy,
+      targetPolicyAfter: { ...validPolicy },
+      protectionClassificationBefore: 'equal',
       centralPolicyBefore: 'central-a',
       centralPolicyAfter: 'central-a',
       targetDoctorStatus: 0,
     });
     expect(result).toEqual({ ok: true, failures: [] });
+
+    const stronger = evaluateRollbackEvidence({
+      configBeforeRaw: validConfig,
+      configAfterRaw: validConfig,
+      currentPolicy: validPolicy,
+      targetPolicyBefore: validPolicy,
+      targetPolicyAfter: validPolicy,
+      protectionClassificationBefore: 'stronger',
+      centralPolicyBefore: 'central-a',
+      centralPolicyAfter: 'central-a',
+      targetDoctorStatus: 0,
+    });
+    expect(stronger.ok).toBe(true);
   });
 
   it('fails closed when configuration, policy, central evidence, or doctor status changes', () => {
@@ -124,8 +187,10 @@ describe('cross-version rollback smoke helpers', () => {
     const changedConfig = evaluateRollbackEvidence({
       configBeforeRaw: validConfig,
       configAfterRaw: downgraded,
-      policyBefore: validPolicy,
-      policyAfter: { ...validPolicy, requested: 'team', effective: 'team' },
+      currentPolicy: validPolicy,
+      targetPolicyBefore: validPolicy,
+      targetPolicyAfter: { ...validPolicy, requested: 'team', effective: 'team' },
+      protectionClassificationBefore: 'equal',
       centralPolicyBefore: 'central-a',
       centralPolicyAfter: 'central-a',
       targetDoctorStatus: 0,
@@ -134,14 +199,46 @@ describe('cross-version rollback smoke helpers', () => {
     expect(changedConfig.failures).toEqual(
       expect.arrayContaining([
         expect.stringContaining('persisted configuration changed'),
-        expect.stringContaining('effective policy changed'),
+        expect.stringContaining('target runtime effective policy changed'),
       ]),
+    );
+    const weaker = evaluateRollbackEvidence({
+      configBeforeRaw: validConfig,
+      configAfterRaw: validConfig,
+      currentPolicy: validPolicy,
+      targetPolicyBefore: { ...validPolicy, requested: 'team', effective: 'team' },
+      targetPolicyAfter: { ...validPolicy, requested: 'team', effective: 'team' },
+      protectionClassificationBefore: 'weaker',
+      centralPolicyBefore: 'central-a',
+      centralPolicyAfter: 'central-a',
+      targetDoctorStatus: 0,
+    });
+    expect(weaker.ok).toBe(false);
+    expect(weaker.failures).toContain(
+      'target runtime protection is weaker relative to the current runtime baseline',
+    );
+    const missingBaseline = evaluateRollbackEvidence({
+      configBeforeRaw: validConfig,
+      configAfterRaw: validConfig,
+      currentPolicy: null,
+      targetPolicyBefore: validPolicy,
+      targetPolicyAfter: validPolicy,
+      protectionClassificationBefore: 'equal',
+      centralPolicyBefore: 'central-a',
+      centralPolicyAfter: 'central-a',
+      targetDoctorStatus: 0,
+    });
+    expect(missingBaseline.ok).toBe(false);
+    expect(missingBaseline.failures).toContain(
+      'current runtime effective security baseline could not be resolved',
     );
     const unverified = evaluateRollbackEvidence({
       configBeforeRaw: validConfig,
       configAfterRaw: validConfig,
-      policyBefore: null,
-      policyAfter: null,
+      currentPolicy: validPolicy,
+      targetPolicyBefore: null,
+      targetPolicyAfter: null,
+      protectionClassificationBefore: 'incomparable',
       centralPolicyBefore: 'central-a',
       centralPolicyAfter: 'central-b',
       targetDoctorStatus: 1,
@@ -149,7 +246,8 @@ describe('cross-version rollback smoke helpers', () => {
     expect(unverified.ok).toBe(false);
     expect(unverified.failures).toEqual(
       expect.arrayContaining([
-        expect.stringContaining('effective policy could not be resolved'),
+        expect.stringContaining('target runtime effective policy could not be resolved'),
+        expect.stringContaining('target runtime protection is incomparable'),
         expect.stringContaining('central policy evidence changed'),
         expect.stringContaining('rolled-back artifact doctor exited 1'),
       ]),

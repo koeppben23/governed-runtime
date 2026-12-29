@@ -90,25 +90,26 @@ async function ensureTargetTarball({ targetTarball, cacheDir, downloadDir }) {
   return destination;
 }
 
-async function downloadPinnedTarget(destination) {
+function downloadPinnedTarget(destination) {
   const url =
     `https://github.com/koeppben23/governed-runtime/releases/download/` +
     `${PUBLISHED_TARGET.tag}/${PUBLISHED_TARGET.tarballName}`;
-  let response;
-  try {
-    response = await fetch(url, { redirect: 'follow' });
-  } catch (error) {
-    throw new CrossVersionRollbackError(
-      `could not download ${PUBLISHED_TARGET.tag} artifact: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-  if (!response.ok) {
-    throw new CrossVersionRollbackError(
-      `could not download ${PUBLISHED_TARGET.tag} artifact: HTTP ${response.status}`,
-    );
-  }
   mkdirSync(dirname(destination), { recursive: true });
-  writeFileSync(destination, Buffer.from(await response.arrayBuffer()));
+  const result = spawnSync(
+    'curl',
+    ['--fail', '--silent', '--show-error', '--location', '--output', destination, url],
+    { encoding: 'utf-8' },
+  );
+  if (result.error) {
+    throw new CrossVersionRollbackError(
+      `could not download ${PUBLISHED_TARGET.tag} artifact: ${result.error.message}`,
+    );
+  }
+  if (result.status !== 0) {
+    throw new CrossVersionRollbackError(
+      `could not download ${PUBLISHED_TARGET.tag} artifact: curl exited ${String(result.status)} ${result.stderr ?? ''}`.trim(),
+    );
+  }
 }
 
 /** Parse the target-runtime policy line emitted by `inspect --rollback-preflight`. */
@@ -164,8 +165,10 @@ export function parseTargetPolicyEvidence(value) {
 export function evaluateRollbackEvidence({
   configBeforeRaw,
   configAfterRaw,
-  policyBefore,
-  policyAfter,
+  currentPolicy,
+  targetPolicyBefore,
+  targetPolicyAfter,
+  protectionClassificationBefore,
   centralPolicyBefore,
   centralPolicyAfter,
   targetDoctorStatus,
@@ -188,13 +191,22 @@ export function evaluateRollbackEvidence({
   ) {
     failures.push('persisted configuration changed during rollback');
   }
-  const normalizedBefore = parseTargetPolicyEvidence(policyBefore);
-  const normalizedAfter = parseTargetPolicyEvidence(policyAfter);
+  const normalizedCurrent = parseTargetPolicyEvidence(currentPolicy);
+  const normalizedBefore = parseTargetPolicyEvidence(targetPolicyBefore);
+  const normalizedAfter = parseTargetPolicyEvidence(targetPolicyAfter);
+  if (normalizedCurrent === null) {
+    failures.push('current runtime effective security baseline could not be resolved');
+  }
   if (normalizedBefore === null || normalizedAfter === null) {
-    failures.push('effective policy could not be resolved before or after rollback');
+    failures.push('target runtime effective policy could not be resolved before or after rollback');
   } else if (!isDeepStrictEqual(normalizedBefore, normalizedAfter)) {
     failures.push(
-      `effective policy changed: before=${JSON.stringify(normalizedBefore)} after=${JSON.stringify(normalizedAfter)}`,
+      `target runtime effective policy changed: before=${JSON.stringify(normalizedBefore)} after=${JSON.stringify(normalizedAfter)}`,
+    );
+  }
+  if (protectionClassificationBefore !== 'equal' && protectionClassificationBefore !== 'stronger') {
+    failures.push(
+      `target runtime protection is ${String(protectionClassificationBefore)} relative to the current runtime baseline`,
     );
   }
   if (centralPolicyBefore !== centralPolicyAfter) {
@@ -416,16 +428,18 @@ function verifyRollbackInstallAndEvidence({
   backupHashPath,
   configPath,
   configBeforeRaw,
-  policyBefore,
+  currentPolicy,
+  targetPolicyBefore,
+  protectionClassificationBefore,
   centralPolicyBefore,
   restoreOnFailure = true,
 }) {
   const configAfterRaw = readFileSync(configPath, 'utf-8');
-  let policyAfter = null;
+  let targetPolicyAfter = null;
   try {
-    policyAfter = runPreflight(currentArtifact, targetArtifact, repo, env, true).policy;
+    targetPolicyAfter = runPreflight(currentArtifact, targetArtifact, repo, env, true).targetPolicy;
   } catch (error) {
-    policyAfter = null;
+    targetPolicyAfter = null;
     if (!restoreOnFailure) throw error;
   }
   const targetDoctor = cli(
@@ -437,8 +451,10 @@ function verifyRollbackInstallAndEvidence({
   const evidence = evaluateRollbackEvidence({
     configBeforeRaw,
     configAfterRaw,
-    policyBefore,
-    policyAfter,
+    currentPolicy,
+    targetPolicyBefore,
+    targetPolicyAfter,
+    protectionClassificationBefore,
     centralPolicyBefore,
     centralPolicyAfter:
       env.FLOWGUARD_POLICY_PATH === undefined ? 'unset' : sha256File(env.FLOWGUARD_POLICY_PATH),
@@ -447,7 +463,7 @@ function verifyRollbackInstallAndEvidence({
   if (!evidence.ok && restoreOnFailure) {
     restoreBackupValidated(backupPath, backupHashPath, configPath, sha256File(backupPath));
   }
-  return { evidence, policyAfter, targetDoctorStatus: targetDoctor.status, configAfterRaw };
+  return { evidence, targetPolicyAfter, targetDoctorStatus: targetDoctor.status, configAfterRaw };
 }
 
 function writeBackup(configPath) {
@@ -498,12 +514,14 @@ async function runPositiveConfiguredRegulatedScenario({ currentArtifact, targetA
   }
   const before = runPreflight(currentArtifact, targetArtifact, repo, env);
   if (
-    before.policy.requested !== 'regulated' ||
-    before.policy.effective !== 'regulated' ||
-    before.policy.source !== 'repo'
+    before.currentPolicy.effective !== 'regulated' ||
+    before.targetPolicy.requested !== 'regulated' ||
+    before.targetPolicy.effective !== 'regulated' ||
+    before.targetPolicy.source !== 'repo' ||
+    (before.protectionClassification !== 'equal' && before.protectionClassification !== 'stronger')
   ) {
     throw new CrossVersionRollbackError(
-      `configured regulated policy did not resolve as regulated: ${JSON.stringify(before.policy)}`,
+      `configured regulated policy did not resolve as regulated: ${JSON.stringify(before)}`,
     );
   }
   runRollbackInstall(targetArtifact, repo, env, configuredMode);
@@ -516,7 +534,9 @@ async function runPositiveConfiguredRegulatedScenario({ currentArtifact, targetA
     backupHashPath,
     configPath,
     configBeforeRaw,
-    policyBefore: before.policy,
+    currentPolicy: before.currentPolicy,
+    targetPolicyBefore: before.targetPolicy,
+    protectionClassificationBefore: before.protectionClassification,
     centralPolicyBefore: 'unset',
   });
   if (!result.evidence.ok) {
@@ -527,8 +547,10 @@ async function runPositiveConfiguredRegulatedScenario({ currentArtifact, targetA
   return {
     name: 'positive-configured-regulated',
     configuredMode,
-    policyBefore: before.policy,
-    policyAfter: result.policyAfter,
+    currentPolicy: before.currentPolicy,
+    targetPolicyBefore: before.targetPolicy,
+    targetPolicyAfter: result.targetPolicyAfter,
+    protectionClassification: before.protectionClassification,
     targetDoctorStatus: result.targetDoctorStatus,
   };
 }
@@ -552,13 +574,14 @@ async function runPositiveCentralUpliftScenario({ currentArtifact, targetArtifac
   const configuredMode = JSON.parse(configBeforeRaw).policy.defaultMode;
   const before = runPreflight(currentArtifact, targetArtifact, repo, env);
   if (
-    before.policy.requested !== 'team' ||
-    before.policy.effective !== 'regulated' ||
-    before.policy.source !== 'central' ||
-    before.policy.centralMinimum !== 'regulated'
+    before.targetPolicy.requested !== 'team' ||
+    before.targetPolicy.effective !== 'regulated' ||
+    before.targetPolicy.source !== 'central' ||
+    before.targetPolicy.centralMinimum !== 'regulated' ||
+    (before.protectionClassification !== 'equal' && before.protectionClassification !== 'stronger')
   ) {
     throw new CrossVersionRollbackError(
-      `central minimum did not resolve as expected: ${JSON.stringify(before.policy)}`,
+      `central minimum did not resolve as expected: ${JSON.stringify(before)}`,
     );
   }
   runRollbackInstall(targetArtifact, repo, env, configuredMode);
@@ -571,7 +594,9 @@ async function runPositiveCentralUpliftScenario({ currentArtifact, targetArtifac
     backupHashPath,
     configPath,
     configBeforeRaw,
-    policyBefore: before.policy,
+    currentPolicy: before.currentPolicy,
+    targetPolicyBefore: before.targetPolicy,
+    protectionClassificationBefore: before.protectionClassification,
     centralPolicyBefore: sha256File(centralPolicyPath),
   });
   if (!result.evidence.ok) {
@@ -582,8 +607,10 @@ async function runPositiveCentralUpliftScenario({ currentArtifact, targetArtifac
   return {
     name: 'positive-central-uplift',
     configuredMode,
-    policyBefore: before.policy,
-    policyAfter: result.policyAfter,
+    currentPolicy: before.currentPolicy,
+    targetPolicyBefore: before.targetPolicy,
+    targetPolicyAfter: result.targetPolicyAfter,
+    protectionClassification: before.protectionClassification,
     targetDoctorStatus: result.targetDoctorStatus,
   };
 }
@@ -637,8 +664,10 @@ function runNegativeScenarios({ currentArtifact, targetArtifact, root }) {
   const evidence = evaluateRollbackEvidence({
     configBeforeRaw,
     configAfterRaw: unsafeConfigAfterRaw,
-    policyBefore: before.policy,
-    policyAfter: unsafePolicy.ok ? unsafePolicy.policy : null,
+    currentPolicy: before.currentPolicy,
+    targetPolicyBefore: before.targetPolicy,
+    targetPolicyAfter: unsafePolicy.ok ? unsafePolicy.targetPolicy : null,
+    protectionClassificationBefore: before.protectionClassification,
     centralPolicyBefore,
     centralPolicyAfter: sha256File(centralPolicyPath),
     targetDoctorStatus: targetDoctor.status ?? 1,
@@ -674,9 +703,12 @@ function runNegativeScenarios({ currentArtifact, targetArtifact, root }) {
     repo,
   );
   const restored = runPreflight(currentArtifact, targetArtifact, repo, env);
-  if (restored.policy.effective !== 'regulated') {
+  if (
+    restored.currentPolicy.effective !== 'regulated' ||
+    restored.targetPolicy.effective !== 'regulated'
+  ) {
     throw new CrossVersionRollbackError(
-      `restored previous install did not retain effective policy: ${JSON.stringify(restored.policy)}`,
+      `restored previous install did not retain effective policy: ${JSON.stringify(restored)}`,
     );
   }
 
@@ -700,7 +732,8 @@ function runNegativeScenarios({ currentArtifact, targetArtifact, root }) {
   return {
     name: 'negative-unsafe-and-incompatible',
     unsafeFailures: evidence.failures,
-    restoredPolicy: restored.policy,
+    restoredCurrentPolicy: restored.currentPolicy,
+    restoredTargetPolicy: restored.targetPolicy,
     incompatiblePreflight: { code: incompatible.code, reason: incompatible.reason },
   };
 }

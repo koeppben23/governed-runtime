@@ -4,8 +4,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { formatTargetPolicyLine, performRollbackPreflight } from './rollback-preflight.js';
+import { formatPolicyEvidenceLine, performRollbackPreflight } from './rollback-preflight.js';
 import { parseInspectArgs } from './inspect-command.js';
+import { REGULATED_POLICY, TEAM_POLICY } from '../config/policy.js';
 import { withTestEnv } from '../integration/test-helpers.js';
 
 const TARBALL_NAME = 'flowguard-core-1.0.0.tgz';
@@ -19,7 +20,11 @@ function sha256(content: string | Buffer): string {
   return createHash('sha256').update(content).digest('hex');
 }
 
-function createTargetArtifact(): { root: string; tarball: string; checksums: string } {
+function createTargetArtifact(options: { weakerPolicy?: boolean } = {}): {
+  root: string;
+  tarball: string;
+  checksums: string;
+} {
   const root = mkdtempSync(join(tmpdir(), 'fg-rollback-preflight-'));
   const packageRoot = join(root, 'package');
   mkdirSync(join(packageRoot, 'dist', 'config'), { recursive: true });
@@ -74,6 +79,10 @@ function createTargetArtifact(): { root: string; tarball: string; checksums: str
       '      resolutionReason = "repo_weaker_than_central";',
       '    }',
       '  }',
+      '  const policies = ' +
+        JSON.stringify({ team: TEAM_POLICY, regulated: REGULATED_POLICY }) +
+        ';',
+      '  const policyMode = ' + (options.weakerPolicy ? '"team"' : 'effective') + ';',
       '  return {',
       '    requestedMode: requested,',
       '    effectiveMode: effective,',
@@ -81,6 +90,7 @@ function createTargetArtifact(): { root: string; tarball: string; checksums: str
       '    effectiveGateBehavior: "human_gated",',
       '    resolutionReason,',
       '    centralEvidence,',
+      '    policy: policyMode === "regulated" ? JSON.parse(JSON.stringify(policies.regulated)) : JSON.parse(JSON.stringify(policies.team)),',
       '  };',
       '}',
       '',
@@ -175,9 +185,12 @@ describe('rollback preflight', () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.targetVersion).toBe('1.0.0');
-      expect(result.policy.requested).toBe('regulated');
-      expect(result.policy.effective).toBe('regulated');
-      expect(formatTargetPolicyLine(result.policy)).toContain('effective=regulated');
+      expect(result.currentPolicy.effective).toBe('regulated');
+      expect(result.targetPolicy.effective).toBe('regulated');
+      expect(result.protectionClassification).toBe('equal');
+      expect(formatPolicyEvidenceLine('target', result.targetPolicy)).toContain(
+        'effective=regulated',
+      );
     }
   });
 
@@ -198,10 +211,10 @@ describe('rollback preflight', () => {
       );
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.policy.requested).toBe('team');
-        expect(result.policy.effective).toBe('regulated');
-        expect(result.policy.source).toBe('central');
-        expect(result.policy.centralMinimum).toBe('regulated');
+        expect(result.targetPolicy.requested).toBe('team');
+        expect(result.targetPolicy.effective).toBe('regulated');
+        expect(result.targetPolicy.source).toBe('central');
+        expect(result.targetPolicy.centralMinimum).toBe('regulated');
       }
     } finally {
       restore();
@@ -244,7 +257,7 @@ describe('rollback preflight', () => {
     const artifact = createTargetArtifact();
     const repo = createRepo({
       schemaVersion: 'v1',
-      policy: { defaultMode: 'regulated', futureSecurityMechanism: { enforcement: 'required' } },
+      policy: { defaultMode: 'regulated', reviewBudget: { plan: 2 } },
     });
     // Current config is intentionally malformed for the target schema; preflight
     // must fail closed before any mutation.
@@ -258,5 +271,23 @@ describe('rollback preflight', () => {
     );
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.code).toBe('CONFIG_INCOMPATIBLE');
+  });
+
+  it('blocks a target runtime whose effective protection is weaker than current', async () => {
+    const artifact = createTargetArtifact({ weakerPolicy: true });
+    const repo = createRepo({
+      schemaVersion: 'v1',
+      policy: { defaultMode: 'regulated', enforceRiskClassification: true },
+    });
+    const result = await withCwd(repo, () =>
+      performRollbackPreflight({
+        host: 'opencode',
+        scope: 'repo',
+        targetTarball: artifact.tarball,
+        checksumsFile: artifact.checksums,
+      }),
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.code).toBe('POLICY_PROTECTION_REGRESSION');
   });
 });

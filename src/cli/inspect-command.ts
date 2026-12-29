@@ -26,7 +26,7 @@ import { generateComplianceSummary, type ComplianceSummary } from '../audit/summ
 import { HOST_IDS } from '../shared/hosts.js';
 import { runUpgradeCheck, reportWorkspaceUnresolved } from './inspect-upgrade-check.js';
 import { runIso27001Inspect } from './inspect-iso27001.js';
-import { formatTargetPolicyLine, performRollbackPreflight } from './rollback-preflight.js';
+import { formatPolicyEvidenceLine, performRollbackPreflight } from './rollback-preflight.js';
 import type { InstallPlatform, InstallScope } from './install-types.js';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -601,7 +601,9 @@ async function runRollbackPreflightMode(args: InspectArgs, json: boolean): Promi
     console.log(`targetSha256: ${result.targetSha256}`);
     console.log(`config: ${result.configPath}`);
     console.log('configCompatibility: compatible');
-    console.log(formatTargetPolicyLine(result.policy));
+    console.log(formatPolicyEvidenceLine('current', result.currentPolicy));
+    console.log(formatPolicyEvidenceLine('target', result.targetPolicy));
+    console.log(`policyComparison: ${result.protectionClassification}`);
   } else {
     console.error(`[error] Rollback preflight: NOT_VERIFIED [${result.code}] ${result.reason}`);
   }

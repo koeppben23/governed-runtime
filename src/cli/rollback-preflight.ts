@@ -16,7 +16,15 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { globalConfigPath } from '../adapters/persistence.js';
-import { hashFile } from '../shared/hashing.js';
+import { FlowGuardConfigSchema } from '../config/flowguard-config.js';
+import {
+  buildHydratePolicyOptionsFromConfig,
+  classifyPolicyProtectionChange,
+  detectCiContext,
+  resolvePolicyForHydrate,
+  type FlowGuardPolicy,
+} from '../config/policy.js';
+import { hashFile, hashText } from '../shared/hashing.js';
 import { InstallError } from './install-recovery.js';
 import { resolveTarget } from './install-helpers.js';
 import { verifyTarballChecksum } from './install-helpers-integrity.js';
@@ -33,7 +41,7 @@ export interface RollbackPreflightOptions {
   readonly checksumsFile?: string;
 }
 
-export interface TargetPolicyEvidence {
+export interface PolicyEvidence {
   readonly requested: string;
   readonly effective: string;
   readonly source: string;
@@ -50,7 +58,9 @@ export type RollbackPreflightResult =
       readonly targetVersion: string;
       readonly targetSha256: string;
       readonly configPath: string;
-      readonly policy: TargetPolicyEvidence;
+      readonly currentPolicy: PolicyEvidence;
+      readonly targetPolicy: PolicyEvidence;
+      readonly protectionClassification: 'equal' | 'stronger';
     }
   | {
       readonly ok: false;
@@ -144,7 +154,7 @@ try {
         const resolution = await hydrate.resolveNewPolicyResolution(parsed.data, {});
         emit({
           ok: true,
-          policy: {
+          evidence: {
             requested: resolution.requestedMode,
             effective: resolution.effectiveMode,
             source: resolution.effectiveSource,
@@ -153,6 +163,7 @@ try {
             resolutionReason: resolution.resolutionReason ?? null,
             centralMinimum: resolution.centralEvidence?.minimumMode ?? null,
           },
+          policy: resolution.policy,
         });
       }
     }
@@ -166,12 +177,15 @@ try {
 }
 `;
 
-function parseChildPolicyResult(stdout: string): {
+interface ParsedChildPolicyResult {
   readonly ok: boolean;
-  readonly policy?: TargetPolicyEvidence;
+  readonly evidence?: PolicyEvidence;
+  readonly policy?: FlowGuardPolicy;
   readonly code?: string;
   readonly reason?: string;
-} {
+}
+
+function parseChildPolicyResult(stdout: string): ParsedChildPolicyResult {
   const markerLine = stdout
     .split('\n')
     .reverse()
@@ -182,12 +196,21 @@ function parseChildPolicyResult(stdout: string): {
   try {
     const parsed = JSON.parse(markerLine.slice('__ROLLBACK_PREFLIGHT__'.length)) as {
       readonly ok?: unknown;
-      readonly policy?: TargetPolicyEvidence;
+      readonly evidence?: PolicyEvidence;
+      readonly policy?: unknown;
       readonly code?: unknown;
       readonly reason?: unknown;
     };
-    if (parsed.ok === true && parsed.policy !== undefined) {
-      return { ok: true, policy: parsed.policy };
+    const policy = parsed.policy as FlowGuardPolicy | undefined;
+    if (
+      parsed.ok === true &&
+      parsed.evidence !== undefined &&
+      policy !== undefined &&
+      typeof policy === 'object' &&
+      policy !== null &&
+      typeof policy.mode === 'string'
+    ) {
+      return { ok: true, evidence: parsed.evidence, policy };
     }
     return {
       ok: false,
@@ -213,7 +236,30 @@ function failed(
   return { ok: false, targetTarball, configPath, code, reason, failures };
 }
 
-export function formatTargetPolicyLine(policy: TargetPolicyEvidence): string {
+function policyEvidenceFromResolution(resolution: {
+  readonly requestedMode: string;
+  readonly effectiveMode: string;
+  readonly effectiveSource: string;
+  readonly effectiveGateBehavior: string;
+  readonly degradedReason?: string;
+  readonly resolutionReason?: string;
+  readonly centralEvidence?: { readonly minimumMode: string };
+}): PolicyEvidence {
+  return {
+    requested: resolution.requestedMode,
+    effective: resolution.effectiveMode,
+    source: resolution.effectiveSource,
+    gate: resolution.effectiveGateBehavior,
+    degradedReason: resolution.degradedReason ?? null,
+    resolutionReason: resolution.resolutionReason ?? null,
+    centralMinimum: resolution.centralEvidence?.minimumMode ?? null,
+  };
+}
+
+export function formatPolicyEvidenceLine(
+  role: 'current' | 'target',
+  policy: PolicyEvidence,
+): string {
   const parts = [
     `requested=${policy.requested}`,
     `effective=${policy.effective}`,
@@ -223,7 +269,59 @@ export function formatTargetPolicyLine(policy: TargetPolicyEvidence): string {
   if (policy.degradedReason !== null) parts.push(`degradedReason=${policy.degradedReason}`);
   if (policy.resolutionReason !== null) parts.push(`resolutionReason=${policy.resolutionReason}`);
   if (policy.centralMinimum !== null) parts.push(`centralMinimum=${policy.centralMinimum}`);
-  return `policy.target — ${parts.join(' ')}`;
+  return `policy.${role} — ${parts.join(' ')}`;
+}
+
+async function resolveCurrentRuntimePolicy(
+  configPath: string,
+): Promise<
+  | { readonly ok: true; readonly evidence: PolicyEvidence; readonly policy: FlowGuardPolicy }
+  | { readonly ok: false; readonly code: string; readonly reason: string }
+> {
+  let parsedConfig;
+  try {
+    const raw = JSON.parse(readFileSync(configPath, 'utf-8'));
+    const parsed = FlowGuardConfigSchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        code: 'CURRENT_CONFIG_INVALID',
+        reason: 'current configuration is invalid under the running artifact schema',
+      };
+    }
+    parsedConfig = parsed.data;
+  } catch (error) {
+    return {
+      ok: false,
+      code: 'CURRENT_CONFIG_INVALID',
+      reason: `current configuration unreadable: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+  try {
+    const centralPolicyPath = process.env['FLOWGUARD_POLICY_PATH'];
+    const resolved = await resolvePolicyForHydrate(
+      buildHydratePolicyOptionsFromConfig(parsedConfig, {
+        defaultMode: 'team',
+        ...(parsedConfig.policy.defaultMode !== undefined
+          ? { repoMode: parsedConfig.policy.defaultMode }
+          : {}),
+        ciContext: detectCiContext(),
+        ...(centralPolicyPath !== undefined ? { centralPolicyPath } : {}),
+        digestFn: hashText,
+      }),
+    );
+    return {
+      ok: true,
+      evidence: policyEvidenceFromResolution(resolved),
+      policy: resolved.policy,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      code: 'CURRENT_POLICY_UNAVAILABLE',
+      reason: `current runtime policy could not be resolved: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
 }
 
 interface VerifiedArtifact {
@@ -373,7 +471,7 @@ function runTargetRuntimeChild(
   configPath: string,
   packageRoot: string,
 ):
-  | { readonly ok: true; readonly policy: TargetPolicyEvidence }
+  | { readonly ok: true; readonly evidence: PolicyEvidence; readonly policy: FlowGuardPolicy }
   | { readonly ok: false; readonly result: RollbackPreflightResult } {
   const child = spawnSync(
     process.execPath,
@@ -392,7 +490,7 @@ function runTargetRuntimeChild(
     };
   }
   const parsed = parseChildPolicyResult(child.stdout ?? '');
-  if (!parsed.ok || parsed.policy === undefined) {
+  if (!parsed.ok || parsed.evidence === undefined || parsed.policy === undefined) {
     return {
       ok: false,
       result: failed(
@@ -403,7 +501,7 @@ function runTargetRuntimeChild(
       ),
     };
   }
-  return { ok: true, policy: parsed.policy };
+  return { ok: true, evidence: parsed.evidence, policy: parsed.policy };
 }
 
 function evaluateTargetRuntime(
@@ -412,7 +510,7 @@ function evaluateTargetRuntime(
   extractionRoot: string,
   targetVersion: string,
 ):
-  | { readonly ok: true; readonly policy: TargetPolicyEvidence }
+  | { readonly ok: true; readonly evidence: PolicyEvidence; readonly policy: FlowGuardPolicy }
   | { readonly ok: false; readonly result: RollbackPreflightResult } {
   const extracted = extractTargetPackage(targetTarball, configPath, extractionRoot, targetVersion);
   if (!extracted.ok) return { ok: false, result: extracted.result };
@@ -423,6 +521,42 @@ function evaluateTargetRuntime(
   );
   if (dependencyFailure !== null) return { ok: false, result: dependencyFailure };
   return runTargetRuntimeChild(targetTarball, configPath, extracted.packageRoot);
+}
+
+function comparePolicyProtection(
+  targetTarball: string,
+  configPath: string,
+  currentPolicy: FlowGuardPolicy,
+  targetPolicy: FlowGuardPolicy,
+):
+  | { readonly ok: true; readonly classification: 'equal' | 'stronger' }
+  | { readonly ok: false; readonly result: RollbackPreflightResult } {
+  let classification: ReturnType<typeof classifyPolicyProtectionChange>;
+  try {
+    classification = classifyPolicyProtectionChange(currentPolicy, targetPolicy);
+  } catch (error) {
+    return {
+      ok: false,
+      result: failed(
+        targetTarball,
+        configPath,
+        'POLICY_PROTECTION_UNVERIFIED',
+        `protection comparison failed: ${error instanceof Error ? error.message : String(error)}`,
+      ),
+    };
+  }
+  if (classification === 'weaker' || classification === 'incomparable') {
+    return {
+      ok: false,
+      result: failed(
+        targetTarball,
+        configPath,
+        'POLICY_PROTECTION_REGRESSION',
+        `target runtime protection is ${classification} relative to the current runtime; rollback blocked`,
+      ),
+    };
+  }
+  return { ok: true, classification };
 }
 
 export async function performRollbackPreflight(
@@ -441,6 +575,8 @@ export async function performRollbackPreflight(
       `active configuration not found at ${configPath}`,
     );
   }
+  const current = await resolveCurrentRuntimePolicy(configPath);
+  if (!current.ok) return failed(targetTarball, configPath, current.code, current.reason);
   const verified = await verifyPreflightArtifact(targetTarball, configPath, checksumsFile);
   if (!verified.ok) return verified.result;
   const extractionRoot = mkdtempSync(join(tmpdir(), 'flowguard-rollback-preflight-'));
@@ -452,13 +588,22 @@ export async function performRollbackPreflight(
       verified.artifact.targetVersion,
     );
     if (!runtime.ok) return runtime.result;
+    const comparison = comparePolicyProtection(
+      targetTarball,
+      configPath,
+      current.policy,
+      runtime.policy,
+    );
+    if (!comparison.ok) return comparison.result;
     return {
       ok: true,
       targetTarball,
       targetVersion: verified.artifact.targetVersion,
       targetSha256: verified.artifact.targetSha256,
       configPath,
-      policy: runtime.policy,
+      currentPolicy: current.evidence,
+      targetPolicy: runtime.evidence,
+      protectionClassification: comparison.classification,
     };
   } finally {
     rmSync(extractionRoot, { recursive: true, force: true });
