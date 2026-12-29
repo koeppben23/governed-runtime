@@ -24,7 +24,7 @@ import {
   isDirectCliExecution,
   main,
 } from './install.js';
-import type { CliResult, DoctorCheck } from './install-types.js';
+import { PACKAGE_VERSION, type CliResult, type DoctorCheck } from './install-types.js';
 import { createMockTarball, setupCliTestEnvironment } from './install-test-helpers.test.js';
 
 const { hostLifecycleMock } = vi.hoisted(() => ({ hostLifecycleMock: vi.fn() }));
@@ -114,20 +114,25 @@ describe('cli/formatResult', () => {
           notices: [],
         };
         const output = formatResult(result, { host, scope: 'repo' });
-        expect(output).toContain(
-          `npx --package <flowguard-core-tarball> flowguard doctor --host ${host} --install-scope repo → diagnose remaining issues`,
+        expect(output).toMatch(
+          new RegExp(
+            `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard doctor --host ${host} --install-scope repo → diagnose remaining issues`,
+          ),
         );
-        expect(output).toContain(
-          `npx --package <flowguard-core-tarball> flowguard install --host ${host} --install-scope repo --core-tarball <flowguard-core-tarball> --force`,
+        expect(output).toMatch(
+          new RegExp(
+            `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard install --host ${host} --install-scope repo --core-tarball \\./flowguard-core-[^ ]+\\.tgz → real install with the original context`,
+          ),
         );
+        expect(output).toContain('only the target artifact');
+        expect(output).not.toMatch(/flowguard install[^\n→(.]*--force/);
         expect(output).toContain(
-          `npx --package <flowguard-core-tarball> flowguard uninstall --host ${host} --install-scope repo`,
+          `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard uninstall --host ${host} --install-scope repo → remove FlowGuard completely`,
         );
-        expect(output).toContain('performs a real install/repair');
       },
     );
 
-    it('preserves detail-level host and scope in transaction recovery guidance', () => {
+    it('preserves detail-level host and scope without silently converting preview to mutation', () => {
       const result: CliResult = {
         target: '/tmp/test',
         ops: [],
@@ -142,12 +147,15 @@ describe('cli/formatResult', () => {
         warnings: [],
         notices: [],
       };
-      const output = formatResult(result, { host: 'opencode', scope: 'repo' });
+      const output = formatResult(result, { host: 'opencode', scope: 'repo', dryRun: true });
       expect(output).toContain(
-        'npx --package <flowguard-core-tarball> flowguard install --host codex --install-scope global --core-tarball <flowguard-core-tarball>',
+        `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard install --host codex --install-scope global --core-tarball ./flowguard-core-${PACKAGE_VERSION()}.tgz`,
       );
-      expect(output).toContain('without --dry-run');
-      expect(output).toContain('real recovery install');
+      expect(output).toContain('separate mutating command');
+      expect(output).toContain('No mutation occurred');
+      expect(output).toContain('only the target artifact');
+      expect(output).toContain('--dry-run made no changes');
+      expect(output).not.toMatch(/flowguard install[^\n→(.]*--force/);
     });
   });
 

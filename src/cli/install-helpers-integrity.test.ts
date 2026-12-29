@@ -152,7 +152,7 @@ describe('verifyTarballChecksum', () => {
 
   // ─── CORNER ─────────────────────────────────────────────────
 
-  it('ignores malformed hash lines (not 64 hex chars)', async () => {
+  it('rejects malformed manifest lines instead of ignoring them', async () => {
     const tarballPath = path.join(tmpDir, 'flowguard-core-1.2.0.tgz');
     await fs.writeFile(tarballPath, 'content');
     const actualHash = await hashFile(tarballPath);
@@ -161,8 +161,9 @@ describe('verifyTarballChecksum', () => {
       checksumsPath,
       `short  flowguard-core-1.2.0.tgz\n${actualHash}  flowguard-core-1.2.0.tgz\n`,
     );
-    // Two entries with same filename: one malformed (ignored), one valid (accepted)
-    await expect(verifyTarballChecksum(tarballPath, checksumsPath)).resolves.toBeUndefined();
+    await expect(verifyTarballChecksum(tarballPath, checksumsPath)).rejects.toThrow(
+      'Malformed checksum entry',
+    );
   });
 
   it('substring match does not falsely match', async () => {

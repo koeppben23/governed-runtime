@@ -35,6 +35,12 @@ import {
 import { verifyTarballChecksum } from './install-helpers-integrity.js';
 import { snapshotForRollback } from './install-helpers-rollback.js';
 import {
+  buildInstallCommand,
+  recoveryContextFromArgs,
+  runningInstallerSourceNote,
+  usesRunningInstallerPlaceholder,
+} from './install-recovery-command.js';
+import {
   FLOWGUARD_TARBALL_PATTERN,
   PACKAGE_VERSION,
   type CliArgs,
@@ -93,17 +99,25 @@ function failTarball(ctx: InstallContext, code: InstallErrorCode, msg: string): 
   return null;
 }
 
+function missingCoreTarballMessage(ctx: InstallContext): string {
+  const context = recoveryContextFromArgs(ctx.args);
+  const command = buildInstallCommand(context);
+  const sourceNote = usesRunningInstallerPlaceholder(context)
+    ? `\n${runningInstallerSourceNote()}`
+    : '';
+  return (
+    `ERROR: --core-tarball is required.\n` +
+    (command !== null ? `Usage: ${command}\n` : '') +
+    `Provide the matching flowguard-core-${PACKAGE_VERSION()}.tgz artifact.` +
+    sourceNote
+  );
+}
+
 export async function validateTarball(ctx: InstallContext): Promise<ValidatedTarball | null> {
   const { args } = ctx;
 
   if (!args.coreTarball) {
-    return failTarball(
-      ctx,
-      'MISSING_CORE_TARBALL',
-      `ERROR: --core-tarball is required.\n` +
-        `Usage: npx --package ./flowguard-core-${PACKAGE_VERSION()}.tgz flowguard install --host opencode --install-scope repo --core-tarball ./flowguard-core-${PACKAGE_VERSION()}.tgz --checksums-file ./checksums.sha256\n` +
-        `Download from: https://github.com/koeppben23/governed-runtime/releases`,
-    );
+    return failTarball(ctx, 'MISSING_CORE_TARBALL', missingCoreTarballMessage(ctx));
   }
 
   const tarballPath = resolve(args.coreTarball);

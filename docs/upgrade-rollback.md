@@ -61,24 +61,56 @@ for the upgrade.
 # 0. Pre-upgrade preflight (read-only, workspace-scoped). Exits 1 when this
 #    workspace is not upgrade-ready; historical archives are warnings only.
 npx --package ./flowguard-core-{current}.tgz flowguard inspect --upgrade-check
+```
 
-# 1. Download new release artifact and checksums.sha256 into the working
-#    directory from your approved release source (e.g., GitHub Releases).
+Download the new release artifact and `checksums.sha256` into the working
+directory from your approved release source. Then verify the checksum and
+execute/verify the new artifact fail-closed in one chain:
 
-# 2. Verify checksum manually; the installer re-checks the same evidence.
-sha256sum -c ./checksums.sha256
-
-# 3. Reinstall with the new artifact (same --host and --install-scope as the
-#    original installation; opencode/global shown here).
+```bash
+TARBALL=./flowguard-core-{new}.tgz
+CHECKSUMS=./checksums.sha256
+EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
+test "$ACTUAL_SHA256" = "$EXPECTED_SHA256" &&
 npx --package ./flowguard-core-{new}.tgz flowguard install \
   --host opencode --install-scope global \
   --core-tarball ./flowguard-core-{new}.tgz \
-  --checksums-file ./checksums.sha256 --force
-
-# 4. Verify installation/configuration (strict fails on installation warnings;
-#    operational runtime/trust remains NOT_VERIFIED).
+  --checksums-file ./checksums.sha256 --force &&
 npx --package ./flowguard-core-{new}.tgz flowguard doctor \
   --host opencode --install-scope global --strict
+```
+
+On Windows PowerShell:
+
+```powershell
+$TARBALL = '.\flowguard-core-{new}.tgz'
+$lines = @(Get-Content .\checksums.sha256 | Where-Object { $_.Trim().Length -gt 0 })
+$entries = @($lines | ForEach-Object {
+  if ($_ -match '^([0-9a-fA-F]{64})\s+\*?(.+)$') {
+    [pscustomobject]@{ Hash = $Matches[1].ToLowerInvariant(); File = $Matches[2] }
+  } else { throw 'Malformed checksum manifest line' }
+})
+$target = @($entries | Where-Object {
+  [System.IO.Path]::GetFileName($_.File) -eq [System.IO.Path]::GetFileName($TARBALL)
+})
+if ($target.Count -ne 1) {
+  throw 'Checksum manifest must contain exactly one entry for the target tarball'
+}
+$expected = $target[0].Hash
+$actual = (Get-FileHash $TARBALL -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actual -eq $expected) {
+  npx --package ./flowguard-core-{new}.tgz flowguard install `
+    --host opencode --install-scope global `
+    --core-tarball ./flowguard-core-{new}.tgz `
+    --checksums-file ./checksums.sha256 --force
+  if ($LASTEXITCODE -eq 0) {
+    npx --package ./flowguard-core-{new}.tgz flowguard doctor `
+      --host opencode --install-scope global --strict
+  }
+} else {
+  throw 'Checksum verification failed'
+}
 ```
 
 `npx --package ./flowguard-core-{current}.tgz flowguard inspect --upgrade-check`
@@ -278,56 +310,377 @@ validation; there is no in-place migration or re-sealing of older archives. See
 
 ### Standard Rollback
 
-Run rollback from the target repository root for repository scope (or any
-directory for global scope), using the same `--host` and `--install-scope` as
-the original installation. Keep the previous tarball and its matching checksum
-file in that directory or pass absolute paths.
+Before starting a rollback, stop active host work: complete or abort/archive
+active governed sessions and stop the OpenCode host that has FlowGuard loaded.
+`--no-restart-host` only prevents the installer from restarting the host; it
+does **not** stop an already running runtime or prove that the host is
+inactive. Rollback and verification happen with the host stopped; reactivate
+the host or governance only after all checks below have passed.
+
+The examples fix `HOST=opencode`, `SCOPE=repo`, and `CONFIG=.opencode/flowguard.json`
+in every step. For a global OpenCode installation, change all three consistently
+to `--install-scope global` and `~/.config/opencode/flowguard.json`. Never mix
+scopes or config paths. Keep the current and target artifacts each with its own
+matching manifest, for example `checksums-current.sha256` and
+`checksums-target.sha256`; both are verified independently before their
+respective package code runs.
+
+Rollback must preserve the **effective** protection level, not only the
+configured `policy.defaultMode`. Before changing files, back up the complete
+configuration, run the read-only preflight against the target artifact, and
+verify that the target artifact accepts the complete configuration and does not
+weaken or make incomparable the current runtime's effective protection level.
+The preflight verifies the target tarball against its own manifest entry, checks
+configuration compatibility with the target artifact schema, resolves the
+current runtime baseline, and resolves the target runtime policy with the target
+artifact's own resolver. Its success is a technical prerequisite for the
+rollback in the same fail-closed chain. If `FLOWGUARD_POLICY_PATH` is set,
+record its digest before the rollback preflight and mutation, and keep the
+variable unchanged for every preflight and post-rollback check; both chains
+below capture that digest before the target installer runs.
+
+#### 1. Preflight, backup, and rollback in one fail-closed chain
 
 ```bash
-# 1. Ensure the previous artifact and matching checksum file are available
-ls -la ./flowguard-core-{old}.tgz ./checksums.sha256
-
-# 2. If not available, obtain both from backup or approved release source
-
-# 3. Verify the previous tarball checksum manually BEFORE the first npx
-#    execution of the rollback artifact. checksums.sha256 must be the matching
-#    old-release checksum file in this directory; on macOS use
-#    shasum -a 256 -c ./checksums.sha256 and on Windows compare Get-FileHash.
-sha256sum -c ./checksums.sha256
-
-# 4. Rollback installation (opencode/global shown; use your original host/scope)
-npx --package ./flowguard-core-{old}.tgz flowguard install \
-  --host opencode --install-scope global \
-  --core-tarball ./flowguard-core-{old}.tgz \
-  --checksums-file ./checksums.sha256 --force
-
-# 5. Verify installation/configuration with the rolled-back artifact's own CLI.
-npx --package ./flowguard-core-{old}.tgz flowguard doctor \
-  --host opencode --install-scope global
+CONFIG=.opencode/flowguard.json
+BACKUP="${CONFIG}.pre-rollback-backup"
+CURRENT_TARBALL=./flowguard-core-{current}.tgz
+CURRENT_CHECKSUMS=./checksums-current.sha256
+TARGET_TARBALL=./flowguard-core-{old}.tgz
+TARGET_CHECKSUMS=./checksums-target.sha256
+assert_bound_manifest() {
+  EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$1" "$2")" &&
+  ACTUAL_SHA256="$(sha256sum "$1" | cut -d' ' -f1)" &&
+  test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
+} &&
+cp "$CONFIG" "$BACKUP" &&
+cmp "$CONFIG" "$BACKUP" &&
+sha256sum "$BACKUP" > "$BACKUP.sha256" &&
+sha256sum -c "$BACKUP.sha256" &&
+if [ -n "${FLOWGUARD_POLICY_PATH:-}" ]; then
+  sha256sum "$FLOWGUARD_POLICY_PATH" > rollback-central-policy.sha256 &&
+  sha256sum -c rollback-central-policy.sha256
+fi &&
+assert_bound_manifest "$CURRENT_TARBALL" "$CURRENT_CHECKSUMS" &&
+npx --package "$CURRENT_TARBALL" flowguard inspect --rollback-preflight \
+  --host opencode --install-scope repo \
+  --target-tarball "$TARGET_TARBALL" --checksums-file "$TARGET_CHECKSUMS" > rollback-preflight-before.txt &&
+ROLLBACK_POLICY_MODE="$(node -e 'const fs=require("fs");const c=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));const m=c?.policy?.defaultMode;if(!m)process.exit(1);process.stdout.write(m);' "$CONFIG")" &&
+test -n "$ROLLBACK_POLICY_MODE" &&
+assert_bound_manifest "$TARGET_TARBALL" "$TARGET_CHECKSUMS" &&
+npx --package "$TARGET_TARBALL" flowguard install \
+  --host opencode --install-scope repo \
+  --core-tarball "$TARGET_TARBALL" \
+  --checksums-file "$TARGET_CHECKSUMS" \
+  --policy-mode "$ROLLBACK_POLICY_MODE" --force --no-restart-host
 ```
 
-The manual checksum check is required before the first `npx` execution because
-`npx` starts package code while resolving the local tarball; the installer's own
-`--checksums-file` check is a second boundary, not the first.
+On Windows PowerShell, the equivalent complete fail-closed chain is:
+
+```powershell
+$CONFIG = '.opencode\flowguard.json'
+$BACKUP = '.opencode\flowguard.json.pre-rollback-backup'
+$CURRENT_TARBALL = '.\flowguard-core-{current}.tgz'
+$CURRENT_CHECKSUMS = '.\checksums-current.sha256'
+$TARGET_TARBALL = '.\flowguard-core-{old}.tgz'
+$TARGET_CHECKSUMS = '.\checksums-target.sha256'
+function Assert-BoundManifest([string]$Tarball, [string]$Manifest) {
+  $lines = @(Get-Content $Manifest | Where-Object { $_.Trim().Length -gt 0 })
+  $entries = @($lines | ForEach-Object {
+    if ($_ -match '^([0-9a-fA-F]{64})\s+\*?(.+)$') {
+      [pscustomobject]@{ Hash = $Matches[1].ToLowerInvariant(); File = $Matches[2] }
+    } else { throw 'Malformed checksum manifest line' }
+  })
+  $target = @($entries | Where-Object {
+    [System.IO.Path]::GetFileName($_.File) -eq [System.IO.Path]::GetFileName($Tarball)
+  })
+  if ($target.Count -ne 1) {
+    throw 'Checksum manifest must contain exactly one entry for the target tarball'
+  }
+  $actual = (Get-FileHash $Tarball -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($actual -ne $target[0].Hash) { throw 'Checksum verification failed' }
+  return $actual
+}
+Copy-Item $CONFIG $BACKUP -ErrorAction Stop
+if ((Get-FileHash $CONFIG -Algorithm SHA256).Hash -ne (Get-FileHash $BACKUP -Algorithm SHA256).Hash) {
+  throw 'Backup copy verification failed'
+}
+$backupHash = (Get-FileHash $BACKUP -Algorithm SHA256).Hash.ToLowerInvariant()
+$backupHash | Set-Content "$BACKUP.sha256"
+if ((Get-Content "$BACKUP.sha256" -Raw).Trim().ToLowerInvariant() -ne $backupHash) {
+  throw 'Backup digest verification failed'
+}
+if ($env:FLOWGUARD_POLICY_PATH) {
+  $centralPolicyHash = (Get-FileHash $env:FLOWGUARD_POLICY_PATH -Algorithm SHA256).Hash.ToLowerInvariant()
+  $centralPolicyHash | Set-Content rollback-central-policy.sha256
+  if ((Get-Content rollback-central-policy.sha256 -Raw).Trim().ToLowerInvariant() -ne $centralPolicyHash) {
+    throw 'Central policy digest verification failed'
+  }
+}
+if (-not (Assert-BoundManifest $CURRENT_TARBALL $CURRENT_CHECKSUMS)) {
+  throw 'Current artifact manifest verification failed'
+}
+$preflightBefore = & npx --package $CURRENT_TARBALL flowguard inspect --rollback-preflight `
+  --host opencode --install-scope repo `
+  --target-tarball $TARGET_TARBALL --checksums-file $TARGET_CHECKSUMS
+if ($LASTEXITCODE -ne 0) { throw 'Rollback preflight failed; rollback not attempted' }
+$preflightBefore | Set-Content rollback-preflight-before.txt
+$ROLLBACK_POLICY_MODE = (Get-Content $CONFIG -Raw | ConvertFrom-Json).policy.defaultMode
+if (-not $ROLLBACK_POLICY_MODE) { throw 'policy.defaultMode missing' }
+if (-not (Assert-BoundManifest $TARGET_TARBALL $TARGET_CHECKSUMS)) {
+  throw 'Target artifact manifest verification failed'
+}
+& npx --package $TARGET_TARBALL flowguard install `
+  --host opencode --install-scope repo `
+  --core-tarball $TARGET_TARBALL `
+  --checksums-file $TARGET_CHECKSUMS `
+  --policy-mode $ROLLBACK_POLICY_MODE --force --no-restart-host
+if ($LASTEXITCODE -ne 0) { throw 'Rollback install failed' }
+```
+
+#### 2. Verify target-runtime policy, full configuration, and old-artifact health
+
+Keep the host stopped while verifying. The backup itself must be intact, the
+persisted configuration must equal the backup, any recorded central policy file
+must retain its pre-rollback digest, the target artifact's current runtime must
+resolve the same policy baseline after rollback as before, and the old
+artifact's own `doctor` must succeed. Verify each artifact's manifest entry
+again immediately before its CLI runs.
+
+```bash
+CONFIG=.opencode/flowguard.json
+BACKUP="${CONFIG}.pre-rollback-backup"
+CURRENT_TARBALL=./flowguard-core-{current}.tgz
+CURRENT_CHECKSUMS=./checksums-current.sha256
+TARGET_TARBALL=./flowguard-core-{old}.tgz
+TARGET_CHECKSUMS=./checksums-target.sha256
+assert_bound_manifest() {
+  EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$1" "$2")" &&
+  ACTUAL_SHA256="$(sha256sum "$1" | cut -d' ' -f1)" &&
+  test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
+} &&
+sha256sum -c "$BACKUP.sha256" &&
+node -e 'const fs=require("fs"),assert=require("assert");assert.deepStrictEqual(JSON.parse(fs.readFileSync(process.argv[2],"utf8")),JSON.parse(fs.readFileSync(process.argv[1],"utf8")));' "$BACKUP" "$CONFIG" &&
+if [ -f rollback-central-policy.sha256 ]; then
+  sha256sum -c rollback-central-policy.sha256
+fi &&
+assert_bound_manifest "$CURRENT_TARBALL" "$CURRENT_CHECKSUMS" &&
+npx --package "$CURRENT_TARBALL" flowguard inspect --rollback-preflight \
+  --host opencode --install-scope repo \
+  --target-tarball "$TARGET_TARBALL" --checksums-file "$TARGET_CHECKSUMS" > rollback-preflight-after.txt &&
+grep -E '^(policy\.(current|target) —|policyComparison:)' rollback-preflight-before.txt > rollback-before-policy.txt &&
+grep -E '^(policy\.(current|target) —|policyComparison:)' rollback-preflight-after.txt > rollback-after-policy.txt &&
+test -s rollback-before-policy.txt &&
+test -s rollback-after-policy.txt &&
+diff -u rollback-before-policy.txt rollback-after-policy.txt &&
+assert_bound_manifest "$TARGET_TARBALL" "$TARGET_CHECKSUMS" &&
+npx --package "$TARGET_TARBALL" flowguard doctor \
+  --host opencode --install-scope repo
+```
+
+On Windows PowerShell:
+
+```powershell
+$CONFIG = '.opencode\flowguard.json'
+$BACKUP = '.opencode\flowguard.json.pre-rollback-backup'
+$CURRENT_TARBALL = '.\flowguard-core-{current}.tgz'
+$CURRENT_CHECKSUMS = '.\checksums-current.sha256'
+$TARGET_TARBALL = '.\flowguard-core-{old}.tgz'
+$TARGET_CHECKSUMS = '.\checksums-target.sha256'
+function Assert-BoundManifest([string]$Tarball, [string]$Manifest) {
+  $lines = @(Get-Content $Manifest | Where-Object { $_.Trim().Length -gt 0 })
+  $entries = @($lines | ForEach-Object {
+    if ($_ -match '^([0-9a-fA-F]{64})\s+\*?(.+)$') {
+      [pscustomobject]@{ Hash = $Matches[1].ToLowerInvariant(); File = $Matches[2] }
+    } else { throw 'Malformed checksum manifest line' }
+  })
+  $target = @($entries | Where-Object {
+    [System.IO.Path]::GetFileName($_.File) -eq [System.IO.Path]::GetFileName($Tarball)
+  })
+  if ($target.Count -ne 1) {
+    throw 'Checksum manifest must contain exactly one entry for the target tarball'
+  }
+  $actual = (Get-FileHash $Tarball -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($actual -ne $target[0].Hash) { throw 'Checksum verification failed' }
+  return $actual
+}
+$backupHash = (Get-FileHash $BACKUP -Algorithm SHA256).Hash.ToLowerInvariant()
+if ((Get-Content "$BACKUP.sha256" -Raw).Trim().ToLowerInvariant() -ne $backupHash) {
+  throw 'Backup checksum mismatch'
+}
+if ((Get-Content $CONFIG -Raw | ConvertFrom-Json | ConvertTo-Json -Compress -Depth 50) -ne (Get-Content $BACKUP -Raw | ConvertFrom-Json | ConvertTo-Json -Compress -Depth 50)) {
+  throw 'Persisted configuration differs from backup'
+}
+if (Test-Path rollback-central-policy.sha256) {
+  if (-not $env:FLOWGUARD_POLICY_PATH) { throw 'Central policy path missing during verification' }
+  $recordedCentralPolicyHash = (Get-Content rollback-central-policy.sha256 -Raw).Trim().ToLowerInvariant()
+  if (-not $recordedCentralPolicyHash) { throw 'Central policy digest missing' }
+  $actualCentralPolicyHash = (Get-FileHash $env:FLOWGUARD_POLICY_PATH -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($actualCentralPolicyHash -ne $recordedCentralPolicyHash) {
+    throw 'Central policy changed during rollback'
+  }
+}
+if (-not (Assert-BoundManifest $CURRENT_TARBALL $CURRENT_CHECKSUMS)) {
+  throw 'Current artifact manifest verification failed'
+}
+$preflightAfter = & npx --package $CURRENT_TARBALL flowguard inspect --rollback-preflight `
+  --host opencode --install-scope repo `
+  --target-tarball $TARGET_TARBALL --checksums-file $TARGET_CHECKSUMS
+if ($LASTEXITCODE -ne 0) { throw 'Post-rollback policy verification failed' }
+$preflightAfter | Set-Content rollback-preflight-after.txt
+$beforePolicy = @(Get-Content rollback-preflight-before.txt | Where-Object { $_ -match '^policy\.(current|target) —|^policyComparison:' })
+$afterPolicy = @(Get-Content rollback-preflight-after.txt | Where-Object { $_ -match '^policy\.(current|target) —|^policyComparison:' })
+if ($beforePolicy.Count -eq 0 -or $afterPolicy.Count -eq 0) {
+  throw 'Policy comparison baseline missing'
+}
+if (Compare-Object $beforePolicy $afterPolicy) {
+  throw 'Policy baseline changed during rollback'
+}
+if (-not (Assert-BoundManifest $TARGET_TARBALL $TARGET_CHECKSUMS)) {
+  throw 'Target artifact manifest verification failed'
+}
+& npx --package $TARGET_TARBALL flowguard doctor --host opencode --install-scope repo
+if ($LASTEXITCODE -ne 0) { throw 'Rolled-back artifact doctor failed' }
+```
 
 Use `--strict` only with rollback artifacts that support it (Wave 2B or later).
 Artifacts from before Wave 2B reject unknown options, so older supported
 artifacts must be verified with plain `doctor`. Plain `doctor` still exits
-non-zero on missing, modified, or error checks.
+non-zero on missing, modified, or error checks. Only after all checks pass may
+the host be restarted or governance activated again.
+
+#### 3. Failure recovery from the backup
+
+If any verification step fails—including a changed or unresolvable effective
+policy, a protection regression relative to the current runtime, a changed
+configuration (for example a dropped field), a missing central policy, or a
+failing old-artifact doctor—the rollback must not be reported as successful.
+Validate the backup **before any mutation**, verify the previous artifact
+against its own manifest entry, restore through a validated temporary file with
+an atomic rename, and reinstall the previous artifact without restarting the
+host:
+
+```bash
+CONFIG=.opencode/flowguard.json
+BACKUP="${CONFIG}.pre-rollback-backup"
+CURRENT_TARBALL=./flowguard-core-{current}.tgz
+CURRENT_CHECKSUMS=./checksums-current.sha256
+assert_bound_manifest() {
+  EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$1" "$2")" &&
+  ACTUAL_SHA256="$(sha256sum "$1" | cut -d' ' -f1)" &&
+  test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
+} &&
+sha256sum -c "$BACKUP.sha256" &&
+node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));' "$BACKUP" &&
+assert_bound_manifest "$CURRENT_TARBALL" "$CURRENT_CHECKSUMS" &&
+RESTORE_TMP="${CONFIG}.restore.$$" &&
+cp "$BACKUP" "$RESTORE_TMP" &&
+cmp "$BACKUP" "$RESTORE_TMP" &&
+mv "$RESTORE_TMP" "$CONFIG" &&
+npx --package "$CURRENT_TARBALL" flowguard install \
+  --host opencode --install-scope repo \
+  --core-tarball "$CURRENT_TARBALL" \
+  --checksums-file "$CURRENT_CHECKSUMS" --force --no-restart-host &&
+npx --package "$CURRENT_TARBALL" flowguard doctor \
+  --host opencode --install-scope repo
+```
+
+On Windows PowerShell:
+
+```powershell
+$CONFIG = '.opencode\flowguard.json'
+$BACKUP = '.opencode\flowguard.json.pre-rollback-backup'
+$CURRENT_TARBALL = '.\flowguard-core-{current}.tgz'
+$CURRENT_CHECKSUMS = '.\checksums-current.sha256'
+function Assert-BoundManifest([string]$Tarball, [string]$Manifest) {
+  $lines = @(Get-Content $Manifest | Where-Object { $_.Trim().Length -gt 0 })
+  $entries = @($lines | ForEach-Object {
+    if ($_ -match '^([0-9a-fA-F]{64})\s+\*?(.+)$') {
+      [pscustomobject]@{ Hash = $Matches[1].ToLowerInvariant(); File = $Matches[2] }
+    } else { throw 'Malformed checksum manifest line' }
+  })
+  $target = @($entries | Where-Object {
+    [System.IO.Path]::GetFileName($_.File) -eq [System.IO.Path]::GetFileName($Tarball)
+  })
+  if ($target.Count -ne 1) {
+    throw 'Checksum manifest must contain exactly one entry for the target tarball'
+  }
+  $actual = (Get-FileHash $Tarball -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($actual -ne $target[0].Hash) { throw 'Checksum verification failed' }
+  return $actual
+}
+$backupHash = (Get-FileHash $BACKUP -Algorithm SHA256).Hash.ToLowerInvariant()
+$recordedBackupHash = (Get-Content "$BACKUP.sha256" -Raw).Trim().ToLowerInvariant()
+if ($backupHash -ne $recordedBackupHash) { throw 'Backup checksum mismatch' }
+$null = Get-Content $BACKUP -Raw | ConvertFrom-Json
+if (-not (Assert-BoundManifest $CURRENT_TARBALL $CURRENT_CHECKSUMS)) {
+  throw 'Current artifact manifest verification failed'
+}
+$tmp = "$CONFIG.restore.$PID"
+Copy-Item $BACKUP $tmp -ErrorAction Stop
+if ((Get-FileHash $tmp -Algorithm SHA256).Hash.ToLowerInvariant() -ne $backupHash) {
+  Remove-Item $tmp -Force
+  throw 'Restored temporary configuration verification failed'
+}
+Move-Item $tmp $CONFIG -Force
+& npx --package $CURRENT_TARBALL flowguard install `
+  --host opencode --install-scope repo `
+  --core-tarball $CURRENT_TARBALL `
+  --checksums-file $CURRENT_CHECKSUMS --force --no-restart-host
+if ($LASTEXITCODE -ne 0) { throw 'Previous artifact reinstall failed' }
+& npx --package $CURRENT_TARBALL flowguard doctor --host opencode --install-scope repo
+if ($LASTEXITCODE -ne 0) { throw 'Restored artifact doctor failed' }
+```
+
+Then compare the restored policy baseline with `rollback-before-policy.txt`
+before treating the previous state as restored.
 
 ### Rollback Verification
 
 ```bash
-# Verify the previous tarball checksum before executing its CLI.
-sha256sum -c ./checksums.sha256
+CONFIG=.opencode/flowguard.json
+TARGET_TARBALL=./flowguard-core-{old}.tgz
+TARGET_CHECKSUMS=./checksums-target.sha256
+assert_bound_manifest() {
+  EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$1" "$2")" &&
+  ACTUAL_SHA256="$(sha256sum "$1" | cut -d' ' -f1)" &&
+  test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
+} &&
+assert_bound_manifest "$TARGET_TARBALL" "$TARGET_CHECKSUMS" &&
+npx --package "$TARGET_TARBALL" flowguard doctor \
+  --host opencode --install-scope repo &&
+cat .opencode/node_modules/@flowguard/core/VERSION
+```
 
-# Verify installation/configuration with the rolled-back artifact's own CLI.
-# Plain doctor works for every supported artifact version.
-npx --package ./flowguard-core-{old}.tgz flowguard doctor \
-  --host opencode --install-scope global
+On Windows PowerShell:
 
-# Or read the shipped VERSION file directly for OpenCode global scope
-cat ~/.config/opencode/node_modules/@flowguard/core/VERSION
+```powershell
+$TARGET_TARBALL = '.\flowguard-core-{old}.tgz'
+$TARGET_CHECKSUMS = '.\checksums-target.sha256'
+function Assert-BoundManifest([string]$Tarball, [string]$Manifest) {
+  $lines = @(Get-Content $Manifest | Where-Object { $_.Trim().Length -gt 0 })
+  $entries = @($lines | ForEach-Object {
+    if ($_ -match '^([0-9a-fA-F]{64})\s+\*?(.+)$') {
+      [pscustomobject]@{ Hash = $Matches[1].ToLowerInvariant(); File = $Matches[2] }
+    } else { throw 'Malformed checksum manifest line' }
+  })
+  $target = @($entries | Where-Object {
+    [System.IO.Path]::GetFileName($_.File) -eq [System.IO.Path]::GetFileName($Tarball)
+  })
+  if ($target.Count -ne 1) {
+    throw 'Checksum manifest must contain exactly one entry for the target tarball'
+  }
+  $actual = (Get-FileHash $Tarball -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($actual -eq $target[0].Hash) {
+    & npx --package $TARGET_TARBALL flowguard doctor --host opencode --install-scope repo
+    if ($LASTEXITCODE -ne 0) { throw 'Rolled-back artifact doctor failed' }
+  } else {
+    throw 'Checksum verification failed'
+  }
+}
+if (-not (Assert-BoundManifest $TARGET_TARBALL $TARGET_CHECKSUMS)) {
+  throw 'Target artifact manifest verification failed'
+}
 ```
 
 ---

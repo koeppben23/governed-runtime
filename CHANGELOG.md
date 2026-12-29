@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Harden cross-version rollback: add the read-only
+  `inspect --rollback-preflight` command that binds the target tarball to its
+  manifest entry, checks configuration compatibility against the target
+  artifact schema, resolves both the current runtime baseline and the target
+  runtime's own effective policy, and blocks weaker or incomparable target
+  protection; document one consistent host/scope/config path, explicit policy
+  preservation, stopped-host precondition, `--no-restart-host`, separate bound
+  checks for current and target artifacts, a single fail-closed
+  preflight/backup/rollback chain, complete PowerShell parity, central policy
+  digest capture before rollback mutation with post-rollback change detection,
+  and validated backup restore before mutation; add a required
+  `cross-version-rollback` CI gate with a pinned independent SHA-256,
+  configured-regulated and central-uplift scenarios, and negative
+  unsafe/incompatible/central-policy-mutation rollback proofs.
+- Make all copyable checksum-plus-install documentation blocks bind the exact
+  tarball to a valid manifest entry and fail closed on Bash and PowerShell,
+  connect rollback preflight failure to rollback prevention in the same
+  command chain, and add executable negative tests for missing, malformed,
+  duplicate, wrong-file, mismatched, failed-preflight, and corrupted-backup
+  cases on the documented user flow.
+- Derive recovery commands from the actual invocation context with correct
+  shell quoting; keep the executing installer artifact separate from the target
+  `--core-tarball`, disclose an unknown installer source instead of inventing
+  one, preserve explicit flags, never auto-add `--force`,
+  `--allow-policy-downgrade`, or `--allow-unverified-tarball`, and never
+  silently convert preview commands into mutating recovery commands.
 - Remove check-then-read filesystem races from the installer zero-side-effect
   and mandatory-scope test snapshots by traversing with `readdir` Dirent types
   instead of `existsSync`/`stat`; this resolves CodeQL alerts #144 and #145.

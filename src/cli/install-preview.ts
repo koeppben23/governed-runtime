@@ -15,6 +15,12 @@ import { CliInstallError } from './errors.js';
 import { reviewerDefinitionForPlatform, toCliError } from './install-helpers.js';
 import { planInstall } from './install-preflight.js';
 import type { InstallConfigAction } from './install-policy.js';
+import {
+  buildInstallCommand,
+  recoveryContextFromArgs,
+  runningInstallerSourceNote,
+  usesRunningInstallerPlaceholder,
+} from './install-recovery-command.js';
 import { initInstallContext, resolveConfigTargetDir } from './install-steps.js';
 import { ownershipManifestPath } from './install-ownership.js';
 import { claudeCodePluginSnapshotPaths } from './claude-code-plugin-install.js';
@@ -26,15 +32,13 @@ import {
   TUI_PLUGIN_RELATIVE_PATH,
   GUI_PLUGIN_RELATIVE_PATH,
 } from './templates.js';
-import {
-  CLI_INVOCATION_PREFIX,
-  FLOWGUARD_TARBALL_PLACEHOLDER,
-  type CliArgs,
-  type CliError,
-  type CliErrorCode,
-  type CliResult,
-  type FileOp,
-  type InstallContext,
+import type {
+  CliArgs,
+  CliError,
+  CliErrorCode,
+  CliResult,
+  FileOp,
+  InstallContext,
 } from './install-types.js';
 import type { ValidatedTarball } from './install-steps.js';
 
@@ -140,15 +144,27 @@ export async function previewInstall(args: CliArgs): Promise<CliResult> {
     const plan = await planInstall(ctx);
     if (plan === null) return resultFromContext(ctx);
     if (plan.transactionRecoveryRequired) {
-      const force = existsSync(plan.cfgPath) ? ' --force' : '';
-      const command =
-        `${CLI_INVOCATION_PREFIX} install --host ${ctx.installPlatform} --install-scope ${args.installScope} ` +
-        `--core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER}${force}`;
+      const recoveryContext = recoveryContextFromArgs(args);
+      const command = buildInstallCommand(
+        { ...recoveryContext, dryRun: false },
+        { omitDryRun: true },
+      );
+      const sourceNote = usesRunningInstallerPlaceholder(recoveryContext)
+        ? ` ${runningInstallerSourceNote()}`
+        : '';
+      const commandLine =
+        command !== null
+          ? ` If you explicitly intend to recover the pending transaction, run this separate mutating command without --dry-run: ${command}. ` +
+            'Add --force explicitly only if you intend to replace an existing installation.' +
+            sourceNote +
+            ' '
+          : '';
       return failure(
         ctx,
         'TRANSACTION_RECOVERY_REQUIRED',
         'A pending dependency transaction requires recovery before installation. ' +
-          `Run this command without --dry-run to perform a real recovery install/repair: ${command}. ` +
+          'Dry-run made no changes and cannot recover it; no mutation occurred.' +
+          commandLine +
           'Then preview again with --dry-run.',
         { host: ctx.installPlatform, scope: args.installScope },
       );

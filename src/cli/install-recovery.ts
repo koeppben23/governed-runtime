@@ -1,21 +1,21 @@
 /**
  * @module cli/install-recovery
- * @description Structured error helpers and recovery hints for the FlowGuard CLI installer.
+ * @description Structured error helpers and recovery hints for the FlowGuard installer.
  *
  * Extracted from install-helpers.ts to keep the module under the file-size budget.
  *
- * @version v1
+ * @version v2
  */
 
 import {
-  CLI_INVOCATION_PREFIX,
-  FLOWGUARD_TARBALL_PLACEHOLDER,
-  type CliError,
-  type CliErrorCode,
-  type InstallErrorCode,
-  type InstallPlatform,
-  type InstallScope,
-} from './install-types.js';
+  buildDoctorCommand,
+  buildInstallCommand,
+  buildUninstallCommand,
+  runningInstallerSourceNote,
+  usesRunningInstallerPlaceholder,
+  type RecoveryCommandContext,
+} from './install-recovery-command.js';
+import type { CliError, CliErrorCode, InstallErrorCode } from './install-types.js';
 import { CliInstallError } from './errors.js';
 
 export class InstallError extends Error {
@@ -28,37 +28,36 @@ export class InstallError extends Error {
   }
 }
 
-export interface RecoveryTarget {
-  readonly host?: InstallPlatform;
-  readonly scope?: InstallScope;
-}
+export type RecoveryTarget = RecoveryCommandContext;
 
 type RecoveryFormatter = (detail: CliError, context?: RecoveryTarget) => string;
 
-const HOST_PLACEHOLDER = '<opencode|claude-code|codex>';
-const SCOPE_PLACEHOLDER = '<repo|global>';
-
-function recoveryHost(detail: CliError | undefined, context?: RecoveryTarget): string {
-  return detail?.recoveryContext?.host ?? context?.host ?? HOST_PLACEHOLDER;
-}
-
-function recoveryScope(detail: CliError | undefined, context?: RecoveryTarget): string {
-  return detail?.recoveryContext?.scope ?? context?.scope ?? SCOPE_PLACEHOLDER;
-}
-
-function installRecoveryCommand(host: string, scope: string, force: boolean): string {
-  const forceFlag = force ? ' --force' : '';
-  return `${CLI_INVOCATION_PREFIX} install --host ${host} --install-scope ${scope} --core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER}${forceFlag}`;
+function resolveContext(detail: CliError | undefined, context?: RecoveryTarget): RecoveryTarget {
+  const recovery = detail?.recoveryContext;
+  return {
+    ...context,
+    ...(recovery?.host !== undefined ? { host: recovery.host } : {}),
+    ...(recovery?.scope !== undefined ? { scope: recovery.scope } : {}),
+  };
 }
 
 function fallbackRecoveryLines(detail: CliError | undefined, context?: RecoveryTarget): string[] {
-  const host = recoveryHost(detail, context);
-  const scope = recoveryScope(detail, context);
-  return [
-    `    ${CLI_INVOCATION_PREFIX} doctor --host ${host} --install-scope ${scope} → diagnose remaining issues`,
-    `    ${installRecoveryCommand(host, scope, true)} → performs a real install/repair; repairs incomplete install`,
-    `    ${CLI_INVOCATION_PREFIX} uninstall --host ${host} --install-scope ${scope} → remove FlowGuard completely`,
+  const resolved = resolveContext(detail, context);
+  const doctor = buildDoctorCommand(resolved);
+  const install = buildInstallCommand(resolved);
+  const uninstall = buildUninstallCommand(resolved);
+  if (doctor === null || install === null || uninstall === null) {
+    return [
+      '    Re-run the original FlowGuard command with the same --host and --install-scope; no complete recovery context was recorded.',
+    ];
+  }
+  const lines = [
+    `    ${doctor} → diagnose remaining issues`,
+    `    ${install} → real install with the original context; add --force explicitly only if you intend to replace an existing installation`,
+    `    ${uninstall} → remove FlowGuard completely`,
   ];
+  if (usesRunningInstallerPlaceholder(resolved)) lines.push(`    ${runningInstallerSourceNote()}`);
+  return lines;
 }
 
 export function formatFallbackRecoveryLines(context?: RecoveryTarget): string[] {
@@ -85,11 +84,25 @@ const RECOVERY_MAP: Partial<Record<CliErrorCode, string | RecoveryFormatter>> = 
     'Inspect the integrity error above, re-download the release artifacts, and retry verification.',
   ALREADY_INSTALLED: 'Add --force to overwrite, or run uninstall first',
   TRANSACTION_RECOVERY_REQUIRED: (detail, context) => {
-    const host = recoveryHost(detail, context);
-    const scope = recoveryScope(detail, context);
+    const resolved = resolveContext(detail, context);
+    const preview = resolved.dryRun === true;
+    const command = buildInstallCommand({ ...resolved, dryRun: false }, { omitDryRun: true });
+    if (command === null) {
+      return 'A pending dependency transaction requires a real recovery install; no complete invocation context was recorded.';
+    }
+    const sourceNote = usesRunningInstallerPlaceholder(resolved)
+      ? ` ${runningInstallerSourceNote()}`
+      : '';
+    if (preview) {
+      return (
+        'A pending dependency transaction requires recovery; --dry-run made no changes and cannot recover it. ' +
+        'No mutation occurred. If you explicitly intend to recover the pending transaction, run this separate mutating command without --dry-run: ' +
+        `${command} (add --force explicitly only if you intend to replace an existing installation), then preview again.${sourceNote}`
+      );
+    }
     return (
-      `Run ${installRecoveryCommand(host, scope, false)} [--force] without --dry-run ` +
-      'to perform a real recovery install, then preview again'
+      `Run this recovery command with the original host, scope, and flags: ${command} ` +
+      `(add --force explicitly only if you intend to replace an existing installation).${sourceNote}`
     );
   },
   MANAGED_ARTIFACT_CONFLICT: 'Move or rename the customer-owned conflicting file, then retry.',
@@ -131,7 +144,17 @@ const RECOVERY_MAP: Partial<Record<CliErrorCode, string | RecoveryFormatter>> = 
     'Preserve the reported installation, remove or archive the foreign FlowGuard plugin, then reinstall the intended scope. No process was signalled.',
   HOST_COMMAND_MISSING:
     'Verify the plugin status and /start after restart; inspect the OpenCode host log.',
-  HOST_VERIFICATION_UNAVAILABLE: `Check the OpenCode host log and run ${CLI_INVOCATION_PREFIX} doctor --host opencode --install-scope <repo|global>; no restart was attempted.`,
+  HOST_VERIFICATION_UNAVAILABLE: (detail, context) => {
+    const resolved = resolveContext(detail, context);
+    const doctor = buildDoctorCommand(resolved);
+    if (doctor === null) {
+      return 'Check the OpenCode host log and re-run doctor with the original host and scope; no restart was attempted.';
+    }
+    const sourceNote = usesRunningInstallerPlaceholder(resolved)
+      ? ` ${runningInstallerSourceNote()}`
+      : '';
+    return `Check the OpenCode host log and run ${doctor}; no restart was attempted.${sourceNote}`;
+  },
 };
 
 export function formatRecoveryLines(errorDetails: CliError[], context?: RecoveryTarget): string[] {

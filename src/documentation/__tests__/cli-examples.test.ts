@@ -53,6 +53,11 @@ const INSPECT_OPTIONS = new Set([
   '--session',
   '--json',
   '--upgrade-check',
+  '--rollback-preflight',
+  '--host',
+  '--install-scope',
+  '--target-tarball',
+  '--checksums-file',
   '--iso27001-mapping',
   '--output',
 ]);
@@ -75,6 +80,7 @@ const VALUE_OPTIONS = new Set([
   '--policy-mode',
   '--core-tarball',
   '--checksums-file',
+  '--target-tarball',
   '--log-mode',
   '--session',
   '--iso27001-mapping',
@@ -96,6 +102,7 @@ const BOOLEAN_OPTIONS = new Set([
   '--strict',
   '--json',
   '--upgrade-check',
+  '--rollback-preflight',
   '--no-host',
   '--raw',
   '--help',
@@ -144,6 +151,7 @@ function normalizeCommand(command: string): string {
   return command
     .replace(/^\$\s*/, '')
     .replace(/\s+#.*$/, '')
+    .replace(/\s+(?:&&|\|\||;|>|2>|\|).*$/, '')
     .trim();
 }
 
@@ -227,6 +235,10 @@ export function extractExamplesFromMarkdown(
         }
         if (/\\\s*$/.test(current)) {
           current = current.replace(/\\\s*$/, '').trimEnd();
+          continue;
+        }
+        if (/`\s*$/.test(current)) {
+          current = current.replace(/`\s*$/, '').trimEnd();
           continue;
         }
         record(examples, relativePath, currentLine, current, 'fence');
@@ -400,7 +412,9 @@ export function validateExample(example: CommandExample): string[] {
         if ((token === '--host' || token === '--platform') && value.startsWith('<')) {
           normalized[index + 1] = 'opencode';
         }
-        if (token === '--policy-mode' && value.startsWith('<')) normalized[index + 1] = 'team';
+        if (token === '--policy-mode' && (value.startsWith('<') || value.startsWith('$'))) {
+          normalized[index + 1] = 'team';
+        }
         if (
           ['--core-tarball', '--checksums-file', '--log-mode'].includes(token ?? '') &&
           (value === '<path>' || value.startsWith('<'))

@@ -81,6 +81,31 @@ describe('validateTarball', () => {
     expect(result!.version).toBe(VERSION);
   });
 
+  it('reports a missing core tarball from the actual host, scope, preview, and flag context', async () => {
+    const ctx = initInstallContext(
+      globalArgs({
+        installPlatform: 'codex',
+        dryRun: true,
+        checksumsFile: '/tmp/checksums with space.sha256',
+        policyMode: 'team',
+        policyModeExplicit: false,
+      }),
+    );
+    const result = await validateTarball(ctx);
+    expect(result).toBeNull();
+    const message = ctx.errors.join('\n');
+    expect(message).toContain(
+      `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard install --host codex --install-scope global --core-tarball ./flowguard-core-${VERSION}.tgz`,
+    );
+    expect(message).toContain("--checksums-file '/tmp/checksums with space.sha256'");
+    expect(message).toContain('--dry-run');
+    expect(message).toContain('only the target artifact');
+    expect(message).not.toContain('--host opencode');
+    expect(message).not.toContain('--install-scope repo');
+    expect(message).not.toContain('--force');
+    expect(message).not.toContain('--policy-mode');
+  });
+
   it('returns null when tarball does not exist', async () => {
     const ctx = initInstallContext(repoArgs({ coreTarball: join(testDir, 'nonexistent.tgz') }));
     const result = await validateTarball(ctx);

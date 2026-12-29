@@ -13,21 +13,27 @@ import { execSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  CLI_INVOCATION_PREFIX,
-  FLOWGUARD_TARBALL_PLACEHOLDER,
-  type DoctorCheck,
-} from './install-types.js';
+  buildInstallCommand,
+  runningInstallerSourceNote,
+  usesRunningInstallerPlaceholder,
+} from './install-recovery-command.js';
+import type { DoctorCheck, InstallPlatform, InstallScope } from './install-types.js';
 import { PLUGIN_RELATIVE_PATH } from './templates.js';
 
-export async function checkPluginActivation(target: string): Promise<DoctorCheck[]> {
+export async function checkPluginActivation(
+  target: string,
+  context: { readonly host: InstallPlatform; readonly scope: InstallScope },
+): Promise<DoctorCheck[]> {
   const checks: DoctorCheck[] = [];
   const pluginFile = join(target, PLUGIN_RELATIVE_PATH);
 
   if (!existsSync(pluginFile)) {
+    const install = buildInstallCommand(context);
+    const note = usesRunningInstallerPlaceholder(context) ? ` ${runningInstallerSourceNote()}` : '';
     checks.push({
       file: pluginFile,
       status: 'missing',
-      detail: `Plugin file not installed — run ${CLI_INVOCATION_PREFIX} install --host opencode --install-scope <repo|global> --core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER}`,
+      detail: `Plugin file not installed — run ${install ?? 'the install command with the same host and scope'}.${note}`,
     });
     return checks;
   }

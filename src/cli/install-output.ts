@@ -11,6 +11,12 @@
 import { formatFallbackRecoveryLines, formatRecoveryLines } from './install-recovery.js';
 import type { RecoveryTarget } from './install-recovery.js';
 import {
+  buildDoctorCommand,
+  buildInstallCommand,
+  runningInstallerSourceNote,
+  usesRunningInstallerPlaceholder,
+} from './install-recovery-command.js';
+import {
   CLI_INVOCATION_PREFIX,
   FLOWGUARD_TARBALL_PLACEHOLDER,
   PACKAGE_VERSION,
@@ -19,6 +25,7 @@ import {
   type DoctorStatus,
   type DoctorCheck,
   type InstallPlatform,
+  type InstallScope,
 } from './install-types.js';
 
 // ─── CLI Output ───────────────────────────────────────────────────────────────
@@ -131,6 +138,27 @@ function appendPolicyInfo(lines: string[], checks: DoctorCheck[]): void {
   }
 }
 
+function doctorRecoveryCommands(
+  host: InstallPlatform,
+  scope: InstallScope | undefined,
+  strict: boolean,
+): { install: string; doctor: string; note: string } {
+  if (scope === undefined) {
+    return {
+      install: `${CLI_INVOCATION_PREFIX} install --host ${host} --install-scope <repo|global> --core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER}`,
+      doctor: `${CLI_INVOCATION_PREFIX} doctor --host ${host} --install-scope <repo|global>`,
+      note: '',
+    };
+  }
+  return {
+    install: buildInstallCommand({ host, scope }) ?? '',
+    doctor: buildDoctorCommand({ host, scope, strict }) ?? '',
+    note: usesRunningInstallerPlaceholder({ host, scope })
+      ? ` ${runningInstallerSourceNote()}`
+      : '',
+  };
+}
+
 function appendDoctorStatusSummary(input: {
   readonly lines: string[];
   readonly checks: DoctorCheck[];
@@ -140,6 +168,7 @@ function appendDoctorStatusSummary(input: {
   readonly host: InstallPlatform;
   readonly hostName: string;
   readonly strict: boolean;
+  readonly scope?: InstallScope;
 }): void {
   const {
     lines,
@@ -150,6 +179,7 @@ function appendDoctorStatusSummary(input: {
     host,
     hostName,
     strict,
+    scope,
   } = input;
   const ok = actionableChecks.filter((c) => c.status === 'ok').length;
   const warn = actionableChecks.filter((c) => c.status === 'warn').length;
@@ -171,10 +201,21 @@ function appendDoctorStatusSummary(input: {
   lines.push(
     '  Readiness: installation/configuration checks do not prove native host registration, plugin load, or governance activation.',
   );
-  if (warn > 0) appendWarningSummary(checks, lines, host, hostName, warn);
+  if (warn > 0) {
+    appendWarningSummary({
+      checks,
+      lines,
+      host,
+      hostName,
+      warnCount: warn,
+      strict,
+      ...(scope !== undefined ? { scope } : {}),
+    });
+  }
   if (actionable === 0 || actionableChecks.some((c) => c.status !== 'ok' && c.status !== 'warn')) {
+    const recovery = doctorRecoveryCommands(host, scope, strict);
     lines.push(
-      `  Next: \`${CLI_INVOCATION_PREFIX} install --host ${host} --install-scope <repo|global> --core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER} --force\` (real install/repair) to repair, or \`${CLI_INVOCATION_PREFIX} doctor --host ${host} --install-scope <repo|global>\` after fixing`,
+      `  Next: \`${recovery.install}\` (real install; add --force explicitly only if you intend to replace an existing installation) to repair, or \`${recovery.doctor}\` after fixing.${recovery.note}`,
     );
   }
 }
@@ -183,7 +224,7 @@ function appendDoctorStatusSummary(input: {
 export function formatDoctor(
   checks: DoctorCheck[],
   host: InstallPlatform,
-  options: { readonly strict?: boolean } = {},
+  options: { readonly strict?: boolean; readonly scope?: InstallScope } = {},
 ): string {
   const hostNames: Record<InstallPlatform, string> = {
     opencode: 'OpenCode',
@@ -233,29 +274,34 @@ export function formatDoctor(
     host,
     hostName,
     strict: options.strict === true,
+    ...(options.scope !== undefined ? { scope: options.scope } : {}),
   });
   return lines.join('\n');
 }
 
-function appendWarningSummary(
-  checks: DoctorCheck[],
-  lines: string[],
-  host: InstallPlatform,
-  hostName: string,
-  warnCount: number,
-): void {
+function appendWarningSummary(input: {
+  readonly checks: DoctorCheck[];
+  readonly lines: string[];
+  readonly host: InstallPlatform;
+  readonly hostName: string;
+  readonly warnCount: number;
+  readonly strict: boolean;
+  readonly scope?: InstallScope;
+}): void {
+  const { checks, lines, host, hostName, warnCount, strict, scope } = input;
   const binaryWarns = checks.filter(
     (c) => c.status === 'warn' && c.check === SHIPPED_EXECUTABLE_CHECK,
   ).length;
   lines.push(`  ${warnCount} warning(s)`);
+  const recovery = doctorRecoveryCommands(host, scope, strict);
   if (binaryWarns > 0)
     lines.push(
-      `  ${binaryWarns} shipped-executable warning(s) — repair via \`${CLI_INVOCATION_PREFIX} install --host ${host} --install-scope <repo|global> --core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER} --force\` (real install/repair) and re-run \`${CLI_INVOCATION_PREFIX} doctor --host ${host} --install-scope <repo|global>\``,
+      `  ${binaryWarns} shipped-executable warning(s) — repair via \`${recovery.install}\` (real install; add --force explicitly only if you intend to replace an existing installation) and re-run \`${recovery.doctor}\`.${recovery.note}`,
     );
   const otherWarns = warnCount - binaryWarns;
   if (otherWarns > 0)
     lines.push(
-      `  ${otherWarns} trust/context warning(s) for ${hostName} — review check details above and re-run \`${CLI_INVOCATION_PREFIX} doctor --host ${host} --install-scope <repo|global>\``,
+      `  ${otherWarns} trust/context warning(s) for ${hostName} — review check details above and re-run \`${recovery.doctor}\``,
     );
 }
 

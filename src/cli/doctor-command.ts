@@ -37,8 +37,12 @@ import {
   sha256,
 } from './install-helpers.js';
 import {
-  CLI_INVOCATION_PREFIX,
-  FLOWGUARD_TARBALL_PLACEHOLDER,
+  buildInstallCommand,
+  buildUninstallCommand,
+  runningInstallerSourceNote,
+  usesRunningInstallerPlaceholder,
+} from './install-recovery-command.js';
+import {
   PACKAGE_VERSION,
   type CliArgs,
   type DoctorCheck,
@@ -176,7 +180,16 @@ async function checkCommandFiles(target: string, checks: DoctorCheck[]): Promise
 }
 
 function repairInstallCommand(scope: InstallScope, platform: HostId): string {
-  return `${CLI_INVOCATION_PREFIX} install --host ${platform} --install-scope ${scope} --core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER} --force`;
+  return (
+    buildInstallCommand({ host: platform, scope }) ??
+    'flowguard install --host <host> --install-scope <scope> --core-tarball <path>'
+  );
+}
+
+function repairInstallInstruction(scope: InstallScope, platform: HostId): string {
+  const context = { host: platform, scope };
+  const note = usesRunningInstallerPlaceholder(context) ? ` ${runningInstallerSourceNote()}` : '';
+  return `run ${repairInstallCommand(scope, platform)} to restore (add --force explicitly only if you intend to replace the existing installation).${note}`;
 }
 
 async function checkReviewerAgent(
@@ -187,12 +200,11 @@ async function checkReviewerAgent(
 ): Promise<void> {
   const agentPath = join(target, 'agents', REVIEWER_AGENT_FILENAME);
   const agentContent = await checkedRead(agentPath, checks);
-  const repairCommand = repairInstallCommand(scope, platform);
   if (!agentContent) {
     const last = checks[checks.length - 1];
     if (last && last.file === agentPath && last.status === 'missing') {
       last.status = 'warn';
-      last.detail = `reviewer agent not installed — run ${repairCommand} to restore`;
+      last.detail = `reviewer agent not installed — ${repairInstallInstruction(scope, platform)}`;
     }
     return;
   }
@@ -200,7 +212,7 @@ async function checkReviewerAgent(
     checks.push({
       file: agentPath,
       status: 'warn',
-      detail: `agent file missing frontmatter — run ${repairCommand} to restore`,
+      detail: `agent file missing frontmatter — ${repairInstallInstruction(scope, platform)}`,
     });
   } else {
     checks.push({ file: agentPath, status: 'ok' });
@@ -295,6 +307,13 @@ async function checkNativeOpenCodeInstallation(
   ];
 }
 
+function missingConfigDetail(scope: InstallScope, cfgPath: string): string {
+  const context = { host: 'opencode' as const, scope };
+  const install = buildInstallCommand(context);
+  const note = usesRunningInstallerPlaceholder(context) ? ` ${runningInstallerSourceNote()}` : '';
+  return `CONFIG_MISSING: FlowGuard ${scope} config not found at ${cfgPath}; run ${install ?? `the install command with --host opencode --install-scope ${scope}`} first.${note}`;
+}
+
 async function checkWorkspaceConfig(
   scope: InstallScope,
   platform: HostId = 'opencode',
@@ -314,7 +333,7 @@ async function checkWorkspaceConfig(
         checks.push({
           file: cfgPath,
           status: 'error',
-          detail: `CONFIG_MISSING: FlowGuard global config not found; run ${CLI_INVOCATION_PREFIX} install --host opencode --install-scope global --core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER} first`,
+          detail: missingConfigDetail('global', cfgPath),
         });
         return checks;
       }
@@ -336,7 +355,7 @@ async function checkWorkspaceConfig(
         checks.push({
           file: cfgPath,
           status: 'error',
-          detail: `CONFIG_MISSING: FlowGuard repo config not found; run ${CLI_INVOCATION_PREFIX} install --host opencode --install-scope repo --core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER} first`,
+          detail: missingConfigDetail('repo', cfgPath),
         });
         return checks;
       }
@@ -447,7 +466,12 @@ export async function doctor(args: CliArgs): Promise<DoctorCheck[]> {
   }
   checks.push(...(await checkWorkspaceConfig(args.installScope, installPlatform, target)));
   if (installPlatform === 'opencode') {
-    checks.push(...(await checkPluginActivation(target)));
+    checks.push(
+      ...(await checkPluginActivation(target, {
+        host: installPlatform,
+        scope: args.installScope,
+      })),
+    );
     checks.push(...checkDiagnosticCapabilities());
     checks.push(...(await checkLastSessionHandshake(args.installScope)));
   }
@@ -505,10 +529,11 @@ async function checkBrokenInstall(
   const corePath = join(target, 'node_modules', '@flowguard', 'core');
 
   if (existsSync(mandatesPath) && !existsSync(corePath)) {
+    const uninstall = buildUninstallCommand({ host: platform, scope });
     checks.push({
       file: mandatesPath,
       status: 'error',
-      detail: `FlowGuard files installed but dependencies unresolved — run \`${repairInstallCommand(scope, platform)}\` to repair, or \`${CLI_INVOCATION_PREFIX} uninstall --host ${platform} --install-scope ${scope}\` to remove completely.`,
+      detail: `FlowGuard files installed but dependencies unresolved — ${repairInstallInstruction(scope, platform)}, or ${uninstall !== null ? `run \`${uninstall}\`` : 'run uninstall with the same host and scope'} to remove completely.`,
     });
   }
   return checks;

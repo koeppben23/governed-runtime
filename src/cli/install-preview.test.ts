@@ -265,10 +265,14 @@ describe('install --dry-run', () => {
       ).toBe(true);
       const message = result.errors.join('\n');
       expect(message).toContain(
-        `npx --package <flowguard-core-tarball> flowguard install --host ${platform} --install-scope repo --core-tarball <flowguard-core-tarball> --force`,
+        `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard install --host ${platform} --install-scope repo --core-tarball ${tarball}`,
       );
+      expect(message).toContain('--policy-mode solo');
+      expect(message).not.toMatch(/flowguard install[^\n→(.]*--force/);
       expect(message).toContain('without --dry-run');
-      expect(message).toContain('real recovery install/repair');
+      expect(message).toContain('no mutation occurred');
+      expect(message).toContain('Add --force explicitly only if you intend to replace');
+      expect(message).toContain('only the target artifact');
       expect(result.ops).toEqual([]);
       expect(existsSync(pending.journalPath)).toBe(true);
       expect(existsSync(pending.stagingRoot)).toBe(true);
