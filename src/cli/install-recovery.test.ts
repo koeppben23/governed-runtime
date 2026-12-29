@@ -81,14 +81,15 @@ describe('formatRecoveryLines', () => {
       scope: 'global',
     }).join('\n');
     expect(output).toContain(
-      `npx --package ${tarball} flowguard doctor --host codex --install-scope global → diagnose remaining issues`,
+      'npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard doctor --host codex --install-scope global → diagnose remaining issues',
     );
     expect(output).toContain(
-      `npx --package ${tarball} flowguard install --host codex --install-scope global --core-tarball ${tarball} → real install with the original context`,
+      `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard install --host codex --install-scope global --core-tarball ${tarball} → real install with the original context`,
     );
     expect(output).toContain(
-      `npx --package ${tarball} flowguard uninstall --host codex --install-scope global`,
+      'npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard uninstall --host codex --install-scope global',
     );
+    expect(output).toContain('the --core-tarball value is only the target artifact');
     expect(output).not.toMatch(/flowguard install[^\n→(.]*--force/);
     expect(output).not.toContain('--allow-policy-downgrade');
     expect(output).not.toContain('--allow-unverified-tarball');
@@ -102,7 +103,7 @@ describe('formatRecoveryLines', () => {
         { host, scope: 'repo' },
       ).join('\n');
       expect(output).toContain(
-        `npx --package ${tarball} flowguard install --host ${host} --install-scope repo --core-tarball ${tarball}`,
+        `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard install --host ${host} --install-scope repo --core-tarball ${tarball}`,
       );
       expect(output).not.toMatch(/flowguard install[^\n→(.]*--force/);
       expect(output).toContain('add --force explicitly only if you intend to replace');
@@ -130,13 +131,15 @@ describe('formatRecoveryLines', () => {
         },
       ]).join('\n');
       expect(output).toContain(
-        `npx --package ${tarball} flowguard doctor --host ${host} --install-scope global → diagnose remaining issues`,
+        `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard doctor --host ${host} --install-scope global → diagnose remaining issues`,
       );
       expect(output).toContain(
-        `npx --package ${tarball} flowguard install --host ${host} --install-scope global --core-tarball ${tarball} → real install with the original context`,
+        `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard install --host ${host} --install-scope global --core-tarball ${tarball} → real install with the original context`,
       );
       expect(output).toContain(
-        `npx --package ${tarball} flowguard uninstall --host ${host} --install-scope global`,
+        'npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard uninstall --host ' +
+          host +
+          ' --install-scope global',
       );
       expect(output).not.toMatch(/flowguard install[^\n→(.]*--force/);
     },

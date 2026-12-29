@@ -346,7 +346,7 @@ describe('documentation/user-docs-drift', () => {
       expect(nonProduction).toContain('--checksums-file /path/to/new/checksums.sha256');
     });
 
-    it('verifies rollback checksums before executing the old artifact and keeps strict verification version-aware', () => {
+    it('binds rollback checksums to the executed artifact, preserves scope/no-restart, and keeps strict version-aware', () => {
       const content = readDoc('docs/upgrade-rollback.md');
       const rollbackStart = content.indexOf('### Standard Rollback');
       const rollbackEnd = content.indexOf('\n## Artifact Management');
@@ -354,22 +354,25 @@ describe('documentation/user-docs-drift', () => {
       expect(rollbackEnd).toBeGreaterThan(rollbackStart);
       const rollback = content.slice(rollbackStart, rollbackEnd);
 
-      const oldArtifactBlocks = [...rollback.matchAll(/```bash\n([\s\S]*?)```/g)]
-        .map((match) => match[1] ?? '')
-        .filter((block) => block.includes('flowguard-core-{old}.tgz'));
-      expect(oldArtifactBlocks.length).toBeGreaterThanOrEqual(2);
-      for (const block of oldArtifactBlocks) {
-        const checksumIndex = block.search(/sha256sum -c (?:\.\/)?checksums\.sha256/);
-        const firstNpxIndex = block.indexOf('npx --package ./flowguard-core-{old}.tgz');
-        expect(checksumIndex).toBeGreaterThan(-1);
-        expect(firstNpxIndex).toBeGreaterThan(checksumIndex);
+      expect(rollback).toContain('inspect --rollback-preflight');
+      expect(rollback).toContain('EXPECTED_SHA256');
+      expect(rollback).toContain('--policy-mode "$ROLLBACK_POLICY_MODE"');
+      expect(rollback).toContain('--no-restart-host');
+      expect(rollback).toContain('RESTORE_TMP="${CONFIG}.restore.$$"');
+      for (const block of [...rollback.matchAll(/```(?:bash|powershell)\n([\s\S]*?)```/g)].map(
+        (match) => match[1] ?? '',
+      )) {
+        expect(block).not.toContain('--install-scope global');
         expect(block).not.toContain('--strict');
+        if (block.includes('flowguard install')) {
+          expect(block).toContain('--no-restart-host');
+        }
       }
 
       expect(rollback).toMatch(/Use `--strict` only with rollback artifacts that support it/i);
       expect(rollback).toContain('Wave 2B or later');
       expect(rollback).toContain('Artifacts from before Wave 2B reject unknown options');
-      expect(rollback).toContain('npx --package ./flowguard-core-{old}.tgz flowguard doctor');
+      expect(rollback).toContain('flowguard doctor');
     });
   });
 

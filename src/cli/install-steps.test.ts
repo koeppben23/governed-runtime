@@ -95,10 +95,11 @@ describe('validateTarball', () => {
     expect(result).toBeNull();
     const message = ctx.errors.join('\n');
     expect(message).toContain(
-      `npx --package ./flowguard-core-${VERSION}.tgz flowguard install --host codex --install-scope global --core-tarball ./flowguard-core-${VERSION}.tgz`,
+      `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard install --host codex --install-scope global --core-tarball ./flowguard-core-${VERSION}.tgz`,
     );
     expect(message).toContain("--checksums-file '/tmp/checksums with space.sha256'");
     expect(message).toContain('--dry-run');
+    expect(message).toContain('only the target artifact');
     expect(message).not.toContain('--host opencode');
     expect(message).not.toContain('--install-scope repo');
     expect(message).not.toContain('--force');

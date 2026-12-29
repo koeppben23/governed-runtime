@@ -15,7 +15,12 @@ import { CliInstallError } from './errors.js';
 import { reviewerDefinitionForPlatform, toCliError } from './install-helpers.js';
 import { planInstall } from './install-preflight.js';
 import type { InstallConfigAction } from './install-policy.js';
-import { buildInstallCommand, recoveryContextFromArgs } from './install-recovery-command.js';
+import {
+  buildInstallCommand,
+  recoveryContextFromArgs,
+  runningInstallerSourceNote,
+  usesRunningInstallerPlaceholder,
+} from './install-recovery-command.js';
 import { initInstallContext, resolveConfigTargetDir } from './install-steps.js';
 import { ownershipManifestPath } from './install-ownership.js';
 import { claudeCodePluginSnapshotPaths } from './claude-code-plugin-install.js';
@@ -139,14 +144,20 @@ export async function previewInstall(args: CliArgs): Promise<CliResult> {
     const plan = await planInstall(ctx);
     if (plan === null) return resultFromContext(ctx);
     if (plan.transactionRecoveryRequired) {
+      const recoveryContext = recoveryContextFromArgs(args);
       const command = buildInstallCommand(
-        { ...recoveryContextFromArgs(args), dryRun: false },
+        { ...recoveryContext, dryRun: false },
         { omitDryRun: true },
       );
+      const sourceNote = usesRunningInstallerPlaceholder(recoveryContext)
+        ? ` ${runningInstallerSourceNote()}`
+        : '';
       const commandLine =
         command !== null
           ? ` If you explicitly intend to recover the pending transaction, run this separate mutating command without --dry-run: ${command}. ` +
-            'Add --force explicitly only if you intend to replace an existing installation. '
+            'Add --force explicitly only if you intend to replace an existing installation.' +
+            sourceNote +
+            ' '
           : '';
       return failure(
         ctx,

@@ -304,7 +304,11 @@ those Wave 1/2B guarantees with this artifact; pass the existing policy mode
 explicitly (and back up `flowguard.json`) if reinstalling with `--force`.
 
 ```bash
-sha256sum -c checksums.sha256 &&
+TARBALL=./flowguard-core-2.0.0-tp.3.tgz
+CHECKSUMS=./checksums.sha256
+EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
+test "$ACTUAL_SHA256" = "$EXPECTED_SHA256" &&
 npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard install \
   --host opencode --install-scope repo \
   --core-tarball ./flowguard-core-2.0.0-tp.3.tgz \
@@ -314,10 +318,21 @@ npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard install \
 On Windows PowerShell, the same fail-closed sequence is:
 
 ```powershell
-$expected = (Get-Content .\checksums.sha256 |
-  Where-Object { $_ -match 'flowguard-core-2\.0\.0-tp\.3\.tgz' } |
-  Select-Object -First 1).Split()[0].ToLowerInvariant()
-$actual = (Get-FileHash .\flowguard-core-2.0.0-tp.3.tgz -Algorithm SHA256).Hash.ToLowerInvariant()
+$TARBALL = '.\flowguard-core-2.0.0-tp.3.tgz'
+$lines = @(Get-Content .\checksums.sha256 | Where-Object { $_.Trim().Length -gt 0 })
+$entries = @($lines | ForEach-Object {
+  if ($_ -match '^([0-9a-fA-F]{64})\s+\*?(.+)$') {
+    [pscustomobject]@{ Hash = $Matches[1].ToLowerInvariant(); File = $Matches[2] }
+  } else { throw 'Malformed checksum manifest line' }
+})
+$target = @($entries | Where-Object {
+  [System.IO.Path]::GetFileName($_.File) -eq [System.IO.Path]::GetFileName($TARBALL)
+})
+if ($target.Count -ne 1) {
+  throw 'Checksum manifest must contain exactly one entry for the target tarball'
+}
+$expected = $target[0].Hash
+$actual = (Get-FileHash $TARBALL -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($actual -eq $expected) {
   npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard install `
     --host opencode --install-scope repo `

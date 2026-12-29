@@ -116,17 +116,18 @@ describe('cli/formatResult', () => {
         const output = formatResult(result, { host, scope: 'repo' });
         expect(output).toMatch(
           new RegExp(
-            `npx --package \\./flowguard-core-[^ ]+\\.tgz flowguard doctor --host ${host} --install-scope repo → diagnose remaining issues`,
+            `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard doctor --host ${host} --install-scope repo → diagnose remaining issues`,
           ),
         );
         expect(output).toMatch(
           new RegExp(
-            `npx --package \\./flowguard-core-[^ ]+\\.tgz flowguard install --host ${host} --install-scope repo --core-tarball \\./flowguard-core-[^ ]+\\.tgz → real install with the original context`,
+            `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard install --host ${host} --install-scope repo --core-tarball \\./flowguard-core-[^ ]+\\.tgz → real install with the original context`,
           ),
         );
+        expect(output).toContain('only the target artifact');
         expect(output).not.toMatch(/flowguard install[^\n→(.]*--force/);
         expect(output).toContain(
-          `npx --package ./flowguard-core-${PACKAGE_VERSION()}.tgz flowguard uninstall --host ${host} --install-scope repo → remove FlowGuard completely`,
+          `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard uninstall --host ${host} --install-scope repo → remove FlowGuard completely`,
         );
       },
     );
@@ -148,10 +149,11 @@ describe('cli/formatResult', () => {
       };
       const output = formatResult(result, { host: 'opencode', scope: 'repo', dryRun: true });
       expect(output).toContain(
-        `npx --package ./flowguard-core-${PACKAGE_VERSION()}.tgz flowguard install --host codex --install-scope global --core-tarball ./flowguard-core-${PACKAGE_VERSION()}.tgz`,
+        `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard install --host codex --install-scope global --core-tarball ./flowguard-core-${PACKAGE_VERSION()}.tgz`,
       );
       expect(output).toContain('separate mutating command');
       expect(output).toContain('No mutation occurred');
+      expect(output).toContain('only the target artifact');
       expect(output).toContain('--dry-run made no changes');
       expect(output).not.toMatch(/flowguard install[^\n→(.]*--force/);
     });

@@ -7,25 +7,50 @@ import {
   CrossVersionRollbackError,
   PUBLISHED_TARGET,
   evaluateRollbackEvidence,
-  extractPolicyResolved,
-  findConfigCompatibilityDifferences,
+  parseTargetPolicyEvidence,
   verifyPinnedTargetTarball,
 } from '../cross-version-rollback-smoke.mjs';
 
 const validConfig = JSON.stringify({
   policy: { defaultMode: 'regulated', enforceRiskClassification: true },
 });
+const validPolicy = {
+  requested: 'regulated',
+  effective: 'regulated',
+  source: 'repo',
+  gate: 'human_gated',
+  degradedReason: null,
+  resolutionReason: null,
+  centralMinimum: null,
+};
 
 describe('cross-version rollback documentation contract', () => {
-  it('requires backup, explicit policy, effective-policy comparison, central policy, and restore', () => {
+  it('fixes one host/scope/config path and requires preflight, no-restart, and validated backup restore', () => {
     const rollback = readFileSync(join(process.cwd(), 'docs', 'upgrade-rollback.md'), 'utf-8');
-    expect(rollback).toContain('pre-rollback-backup');
-    expect(rollback).toContain('--policy-mode "$ROLLBACK_POLICY_MODE"');
-    expect(rollback).toContain('policy\\.resolved');
-    expect(rollback).toContain('FLOWGUARD_POLICY_PATH');
-    expect(rollback).toContain('Failure recovery from the backup');
-    expect(rollback).toContain('diff -u rollback-before-policy.txt rollback-after-policy.txt');
-    expect(rollback).toContain('sha256sum -c ./checksums.sha256 &&');
+    const start = rollback.indexOf('### Standard Rollback');
+    const end = rollback.indexOf('\n---\n\n## Artifact Management', start);
+    const section = rollback.slice(start, end);
+    expect(section).toContain('CONFIG=.opencode/flowguard.json');
+    expect(section).toContain('--install-scope repo');
+    const codeBlocks = [...section.matchAll(/```(?:bash|powershell)\n([\s\S]*?)```/g)].map(
+      (match) => match[1] ?? '',
+    );
+    expect(codeBlocks.length).toBeGreaterThan(5);
+    for (const block of codeBlocks) {
+      expect(block).not.toContain('--install-scope global');
+      expect(block).not.toContain('~/.config/opencode/flowguard.json');
+    }
+    expect(section).toContain('inspect --rollback-preflight');
+    expect(section).toContain('--policy-mode "$ROLLBACK_POLICY_MODE"');
+    expect(section).toContain('--no-restart-host');
+    expect(section).toContain('EXPECTED_SHA256');
+    expect(section).toContain('FLOWGUARD_POLICY_PATH');
+    expect(section).toContain('sha256sum -c "$BACKUP.sha256"');
+    expect(section).toContain('RESTORE_TMP="${CONFIG}.restore.$$"');
+    expect(section.indexOf('sha256sum -c "$BACKUP.sha256"')).toBeLessThan(
+      section.indexOf('cp "$BACKUP" "$RESTORE_TMP"'),
+    );
+    expect(section).toContain('policy.target —');
   });
 });
 
@@ -47,64 +72,60 @@ describe('cross-version rollback smoke helpers', () => {
     }
   });
 
-  it('accepts only the exact pinned content hash', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'flowguard-pin-match-'));
-    try {
-      const bytes = Buffer.from('synthetic pinned artifact');
-      const file = join(directory, PUBLISHED_TARGET.tarballName);
-      writeFileSync(file, bytes);
-      const expected = createHash('sha256').update(bytes).digest('hex');
-      // The pinned real-release hash never equals a synthetic fixture, so a
-      // direct pass path is impossible without the actual published artifact.
-      expect(expected).not.toBe(PUBLISHED_TARGET.tarballSha256);
-      expect(() => verifyPinnedTargetTarball(file)).toThrow(/hash mismatch/);
-    } finally {
-      rmSync(directory, { recursive: true, force: true });
-    }
+  it('requires a real structured target policy line', () => {
+    const line =
+      'policy.target — requested=team effective=regulated source=central gate=human_gated resolutionReason=repo_weaker_than_central centralMinimum=regulated';
+    expect(parseTargetPolicyEvidence(line)).toEqual({
+      requested: 'team',
+      effective: 'regulated',
+      source: 'central',
+      gate: 'human_gated',
+      degradedReason: null,
+      resolutionReason: 'repo_weaker_than_central',
+      centralMinimum: 'regulated',
+    });
+    expect(parseTargetPolicyEvidence('cannot resolve effective policy')).toBeNull();
+    expect(parseTargetPolicyEvidence('policy.target — error')).toBeNull();
   });
 
-  it('detects configuration fields the target artifact schema would drop or change', () => {
-    const raw = {
-      policy: { defaultMode: 'regulated', futureSecurityFlag: true },
-    };
-    const parsed = { policy: { defaultMode: 'regulated' } };
-    expect(findConfigCompatibilityDifferences(raw, parsed)).toEqual(['policy.futureSecurityFlag']);
-    expect(
-      findConfigCompatibilityDifferences({ policy: { defaultMode: 'regulated' } }, parsed),
-    ).toEqual([]);
-  });
-
-  it('extracts the canonical policy.resolved line from doctor output', () => {
-    const output = [
-      '    [NOTE] policy.configured — defaultMode=team source=/tmp/flowguard.json',
-      '    [NOTE] policy.resolved — requested=team effective=regulated source=central gate=human_gated centralMinimum=regulated',
-    ].join('\n');
-    expect(extractPolicyResolved(output)).toBe(
-      'requested=team effective=regulated source=central gate=human_gated centralMinimum=regulated',
-    );
-    expect(extractPolicyResolved('no policy line')).toBeNull();
-  });
-
-  it('fails closed when configuration or effective policy changes during rollback', () => {
-    const pass = evaluateRollbackEvidence({
+  it('fails closed when identical error strings replace real policy evidence', () => {
+    const result = evaluateRollbackEvidence({
       configBeforeRaw: validConfig,
       configAfterRaw: validConfig,
-      effectiveBefore: 'requested=regulated effective=regulated source=repo gate=human_gated',
-      effectiveAfter: 'requested=regulated effective=regulated source=repo gate=human_gated',
+      policyBefore: 'cannot resolve effective policy before rollback',
+      policyAfter: 'cannot resolve effective policy before rollback',
       centralPolicyBefore: 'central-a',
       centralPolicyAfter: 'central-a',
       targetDoctorStatus: 0,
     });
-    expect(pass).toEqual({ ok: true, failures: [] });
+    expect(result.ok).toBe(false);
+    expect(result.failures).toContain(
+      'effective policy could not be resolved before or after rollback',
+    );
+  });
 
+  it('accepts matching configuration and structured target policy evidence', () => {
+    const result = evaluateRollbackEvidence({
+      configBeforeRaw: validConfig,
+      configAfterRaw: validConfig,
+      policyBefore: validPolicy,
+      policyAfter: { ...validPolicy },
+      centralPolicyBefore: 'central-a',
+      centralPolicyAfter: 'central-a',
+      targetDoctorStatus: 0,
+    });
+    expect(result).toEqual({ ok: true, failures: [] });
+  });
+
+  it('fails closed when configuration, policy, central evidence, or doctor status changes', () => {
     const downgraded = JSON.stringify({
       policy: { defaultMode: 'team', enforceRiskClassification: true },
     });
     const changedConfig = evaluateRollbackEvidence({
       configBeforeRaw: validConfig,
       configAfterRaw: downgraded,
-      effectiveBefore: 'requested=regulated effective=regulated source=repo gate=human_gated',
-      effectiveAfter: 'requested=team effective=team source=repo gate=human_gated',
+      policyBefore: validPolicy,
+      policyAfter: { ...validPolicy, requested: 'team', effective: 'team' },
       centralPolicyBefore: 'central-a',
       centralPolicyAfter: 'central-a',
       targetDoctorStatus: 0,
@@ -116,12 +137,11 @@ describe('cross-version rollback smoke helpers', () => {
         expect.stringContaining('effective policy changed'),
       ]),
     );
-
     const unverified = evaluateRollbackEvidence({
       configBeforeRaw: validConfig,
       configAfterRaw: validConfig,
-      effectiveBefore: null,
-      effectiveAfter: null,
+      policyBefore: null,
+      policyAfter: null,
       centralPolicyBefore: 'central-a',
       centralPolicyAfter: 'central-b',
       targetDoctorStatus: 1,
@@ -136,3 +156,6 @@ describe('cross-version rollback smoke helpers', () => {
     );
   });
 });
+
+// Keep createHash imported for parity with the pinned-artifact helper tests.
+void createHash;

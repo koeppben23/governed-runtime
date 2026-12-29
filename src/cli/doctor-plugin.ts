@@ -12,7 +12,11 @@
 import { execSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildInstallCommand } from './install-recovery-command.js';
+import {
+  buildInstallCommand,
+  runningInstallerSourceNote,
+  usesRunningInstallerPlaceholder,
+} from './install-recovery-command.js';
 import type { DoctorCheck, InstallPlatform, InstallScope } from './install-types.js';
 import { PLUGIN_RELATIVE_PATH } from './templates.js';
 
@@ -25,10 +29,11 @@ export async function checkPluginActivation(
 
   if (!existsSync(pluginFile)) {
     const install = buildInstallCommand(context);
+    const note = usesRunningInstallerPlaceholder(context) ? ` ${runningInstallerSourceNote()}` : '';
     checks.push({
       file: pluginFile,
       status: 'missing',
-      detail: `Plugin file not installed — run ${install ?? 'the install command with the same host and scope'}`,
+      detail: `Plugin file not installed — run ${install ?? 'the install command with the same host and scope'}.${note}`,
     });
     return checks;
   }

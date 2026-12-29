@@ -20,9 +20,15 @@ import {
 
 export type RecoveryShell = 'posix' | 'powershell';
 
+/** Marker shown when the artifact that invoked the running CLI is unknown. */
+const RUNNING_INSTALLER_ARTIFACT_PLACEHOLDER = 'FLOWGUARD_INSTALLER_ARTIFACT';
+
 export interface RecoveryCommandContext {
   readonly host?: InstallPlatform;
   readonly scope?: InstallScope;
+  /** The artifact/package that invoked the running CLI, when reliably known. */
+  readonly installerSource?: string;
+  /** Target artifact for --core-tarball; never used as the installer source. */
   readonly coreTarball?: string;
   readonly checksumsFile?: string;
   readonly dryRun?: boolean;
@@ -62,8 +68,19 @@ export function quoteShellArg(
 
 function invocationPrefix(ctx: RecoveryCommandContext): string {
   const shell = ctx.shell ?? defaultRecoveryShell();
-  const packageSpec = ctx.coreTarball ?? defaultTarballPath();
+  const packageSpec = ctx.installerSource ?? RUNNING_INSTALLER_ARTIFACT_PLACEHOLDER;
   return `npx --package ${quoteShellArg(packageSpec, shell)} flowguard`;
+}
+
+export function usesRunningInstallerPlaceholder(ctx: RecoveryCommandContext): boolean {
+  return ctx.installerSource === undefined;
+}
+
+export function runningInstallerSourceNote(): string {
+  return (
+    `Replace ${RUNNING_INSTALLER_ARTIFACT_PLACEHOLDER} with the exact artifact used to run this CLI; ` +
+    'the --core-tarball value is only the target artifact, not the installer source.'
+  );
 }
 
 function contextFlags(ctx: RecoveryCommandContext): string | null {

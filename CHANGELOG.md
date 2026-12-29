@@ -9,17 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Harden cross-version rollback: back up the full configuration, pass the
-  existing policy mode explicitly to older installers, compare configured and
-  effective policy (including the central minimum) before and after, restore
-  the backup on any mismatch, and add a required `cross-version-rollback` CI
-  gate with a pinned independent SHA-256 for the immutable `v2.0.0-tp.3`
-  artifact plus positive and negative rollback proofs.
-- Make all copyable checksum-plus-install documentation blocks fail closed on
-  Bash and PowerShell, and add executable negative tests proving a failed
-  checksum never reaches package execution on either shell.
+- Harden cross-version rollback: add the read-only
+  `inspect --rollback-preflight` command that binds the target tarball to its
+  manifest entry, checks configuration compatibility against the target
+  artifact schema, and resolves effective policy with the target runtime's own
+  resolver; document one consistent host/scope/config path, explicit policy
+  preservation, `--no-restart-host`, validated backup restore before mutation,
+  and add a required `cross-version-rollback` CI gate with a pinned independent
+  SHA-256, configured-regulated and central-uplift scenarios, and negative
+  unsafe/incompatible rollback proofs.
+- Make all copyable checksum-plus-install documentation blocks bind the exact
+  tarball to a valid manifest entry and fail closed on Bash and PowerShell, and
+  add executable negative tests for missing, malformed, duplicate, wrong-file,
+  mismatched, and corrupted-backup cases.
 - Derive recovery commands from the actual invocation context with correct
-  shell quoting; preserve explicit flags, never auto-add `--force`,
+  shell quoting; keep the executing installer artifact separate from the target
+  `--core-tarball`, disclose an unknown installer source instead of inventing
+  one, preserve explicit flags, never auto-add `--force`,
   `--allow-policy-downgrade`, or `--allow-unverified-tarball`, and never
   silently convert preview commands into mutating recovery commands.
 - Remove check-then-read filesystem races from the installer zero-side-effect

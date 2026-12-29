@@ -127,15 +127,16 @@ describe('formatDoctor', () => {
     (host) => {
       const result = formatDoctor([{ file: 'x', status: 'missing' }], host, { scope: 'repo' });
       expect(result).toContain(
-        `npx --package ./flowguard-core-${PACKAGE_VERSION()}.tgz flowguard install --host ${host} --install-scope repo --core-tarball ./flowguard-core-${PACKAGE_VERSION()}.tgz`,
+        `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard install --host ${host} --install-scope repo --core-tarball ./flowguard-core-${PACKAGE_VERSION()}.tgz`,
       );
       expect(result).toContain(
-        `npx --package ./flowguard-core-${PACKAGE_VERSION()}.tgz flowguard doctor --host ${host} --install-scope repo`,
+        `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard doctor --host ${host} --install-scope repo`,
       );
       expect(result).not.toMatch(/flowguard install[^\n→(.]*--force/);
       expect(result).toContain(
         'add --force explicitly only if you intend to replace an existing installation',
       );
+      expect(result).toContain('only the target artifact');
     },
   );
 

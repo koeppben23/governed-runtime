@@ -1,11 +1,13 @@
 /**
  * @module scripts/__tests__/install-doc-fail-closed
- * @description Executable negative tests for copyable installation docs:
- * a failed checksum verification must never reach package execution, under
- * Bash and PowerShell.
+ * @description Executable tests for copyable installation/rollback docs:
+ * checksum verification is bound to the target tarball, failed or incomplete
+ * manifests never reach package execution, backup restore validates before
+ * mutation, under Bash and PowerShell.
  */
 
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
@@ -55,8 +57,8 @@ function extractBlocks(file: string): DocBlock[] {
   return blocks;
 }
 
-function hasChecksumVerification(body: string): boolean {
-  return /sha256sum\s+-c|shasum\s+-a\s+256\s+-c|Get-FileHash/i.test(body);
+function hasArtifactVerification(body: string): boolean {
+  return /EXPECTED_SHA256|sha256sum\s+-c|shasum\s+-a\s+256\s+-c|Get-FileHash/i.test(body);
 }
 
 function hasPackageExecution(body: string): boolean {
@@ -66,128 +68,451 @@ function hasPackageExecution(body: string): boolean {
 const markdownFiles = [join(ROOT, 'README.md'), ...collectMarkdownFiles(join(ROOT, 'docs'))];
 const executableBlocks = markdownFiles
   .flatMap(extractBlocks)
-  .filter((block) => hasChecksumVerification(block.body) && hasPackageExecution(block.body));
+  .filter((block) => hasArtifactVerification(block.body) && hasPackageExecution(block.body));
 const bashBlocks = executableBlocks.filter((block) => ['bash', 'sh'].includes(block.language));
 const powershellBlocks = executableBlocks.filter((block) =>
   ['powershell', 'pwsh', 'ps1'].includes(block.language),
 );
 
-function writeFixture(directory: string, marker: string): void {
-  writeFileSync(
-    join(directory, 'checksums.sha256'),
-    [
-      `${'b'.repeat(64)}  flowguard-core-2.0.0-tp.3.tgz`,
-      `${'b'.repeat(64)}  flowguard-core-{new}.tgz`,
-      `${'b'.repeat(64)}  flowguard-core-{old}.tgz`,
-      '',
-    ].join('\n'),
-    'utf-8',
-  );
-  writeFileSync(join(directory, 'config.json'), '{"policy":{"defaultMode":"regulated"}}\n');
-  writeFileSync(join(directory, 'backup-config.json'), '{"policy":{"defaultMode":"regulated"}}\n');
-  writeFileSync(
-    join(directory, 'backup-config.json.sha256'),
-    `${'c'.repeat(64)}  backup-config.json\n`,
-  );
-  const stubDir = join(directory, 'stub-bin');
-  mkdirSync(stubDir, { recursive: true });
+const README_TARBALL = 'flowguard-core-2.0.0-tp.3.tgz';
+const NEW_TARBALL = 'flowguard-core-{new}.tgz';
+const OLD_TARBALL = 'flowguard-core-{old}.tgz';
+const CURRENT_TARBALL = 'flowguard-core-{current}.tgz';
+const TARBALLS = [README_TARBALL, NEW_TARBALL, OLD_TARBALL, CURRENT_TARBALL];
+
+function sha256(content: Buffer | string): string {
+  return createHash('sha256').update(content).digest('hex');
+}
+
+function writeSha256Stub(stubDir: string): void {
+  const script = `#!/usr/bin/env node
+const fs = require('fs');
+const crypto = require('crypto');
+const args = process.argv.slice(2);
+const hashOf = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+if (args[0] === '-c') {
+  const manifest = fs.readFileSync(args[1], 'utf8').split(/\\r?\\n/).filter((line) => line.trim().length > 0);
+  let failed = false;
+  for (const line of manifest) {
+    const match = /^([0-9a-fA-F]{64})\\s+\\*?(.+)$/.exec(line.trim());
+    if (!match) { failed = true; continue; }
+    try {
+      if (hashOf(match[2]) !== match[1].toLowerCase()) failed = true;
+    } catch { failed = true; }
+  }
+  process.exit(failed ? 1 : 0);
+}
+const file = args[args.length - 1];
+process.stdout.write(hashOf(file) + '  ' + file + '\\n');
+`;
   for (const name of ['sha256sum', 'shasum']) {
     const stub = join(stubDir, name);
-    writeFileSync(stub, '#!/bin/sh\nexit 1\n');
+    writeFileSync(stub, script);
     chmodSync(stub, 0o755);
   }
-  const npxStub = join(stubDir, 'npx');
-  writeFileSync(npxStub, `#!/bin/sh\nprintf 'called\\n' >> "${marker}"\nexit 0\n`);
-  chmodSync(npxStub, 0o755);
+}
+
+function writeNpxStub(stubDir: string, marker: string): void {
+  const posix = join(stubDir, 'npx');
+  writeFileSync(
+    posix,
+    `#!/usr/bin/env node\nrequire('fs').appendFileSync(${JSON.stringify(marker)}, process.argv.slice(2).join(' ') + '\\n');\n`,
+  );
+  chmodSync(posix, 0o755);
   writeFileSync(
     join(stubDir, 'npx.cmd'),
-    `@echo off\r\necho called>>"%STUB_NPX_MARKER%"\r\nexit /b 0\r\n`,
+    `@echo off\r\necho %*>>"${marker}"\r\nexit /b 0\r\n`,
     'utf-8',
   );
 }
 
-function runBashBlock(block: DocBlock): { markerExists: boolean; status: number | null } {
+function writeFixture(directory: string, marker: string): void {
+  for (const tarball of TARBALLS) {
+    writeFileSync(join(directory, tarball), `fixture ${tarball}\n`);
+  }
+  mkdirSync(join(directory, '.opencode'), { recursive: true });
+  writeFileSync(
+    join(directory, '.opencode', 'flowguard.json'),
+    `${JSON.stringify({ schemaVersion: 'v1', policy: { defaultMode: 'regulated' } }, null, 2)}\n`,
+  );
+  const backup = join(directory, '.opencode', 'flowguard.json.pre-rollback-backup');
+  writeFileSync(backup, readFileSync(join(directory, '.opencode', 'flowguard.json')));
+  // Invalid backup digest for generic negative coverage; blocks must abort
+  // before any mutation or package execution.
+  writeFileSync(
+    `${backup}.sha256`,
+    `${'0'.repeat(64)}  .opencode/flowguard.json.pre-rollback-backup\n`,
+  );
+  // Deliberately invalid/incomplete manifest for generic negative coverage.
+  writeFileSync(join(directory, 'checksums.sha256'), `${'a'.repeat(64)}  another-file.tgz\n`);
+  const stubDir = join(directory, 'stub-bin');
+  mkdirSync(stubDir, { recursive: true });
+  writeSha256Stub(stubDir);
+  writeNpxStub(stubDir, marker);
+}
+
+function runBashBlock(
+  block: DocBlock,
+  setup?: (directory: string, marker: string) => void,
+): { status: number | null; marker: string; output: string } {
   const directory = mkdtempSync(join(tmpdir(), 'flowguard-doc-bash-'));
   const marker = join(directory, 'npx-called');
   try {
     writeFixture(directory, marker);
+    setup?.(directory, marker);
+    const pathSeparator = process.platform === 'win32' ? ';' : ':';
     const result = spawnSync('bash', ['-c', block.body], {
       cwd: directory,
       encoding: 'utf-8',
       env: {
         ...process.env,
-        PATH: `${join(directory, 'stub-bin')}:${process.env.PATH ?? ''}`,
-        BACKUP: join(directory, 'backup-config.json'),
-        CONFIG: join(directory, 'config.json'),
-        ROLLBACK_POLICY_MODE: 'regulated',
+        PATH: `${join(directory, 'stub-bin')}${pathSeparator}${process.env.PATH ?? ''}`,
         STUB_NPX_MARKER: marker,
       },
     });
-    return { markerExists: existsSync(marker), status: result.status };
+    return {
+      status: result.status,
+      marker: existsSync(marker) ? readFileSync(marker, 'utf-8') : '',
+      output: `${result.stdout ?? ''}\n${result.stderr ?? ''}`,
+    };
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function runPowershellBlock(block: DocBlock): {
-  markerExists: boolean;
-  status: number | null;
-} {
+function pwshAvailable(): boolean {
+  const probe = spawnSync('pwsh', ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.Major']);
+  if (process.platform === 'win32') {
+    expect(probe.status, 'pwsh must be available on Windows CI').toBe(0);
+    return true;
+  }
+  return probe.status === 0;
+}
+
+function runPowershellBlock(
+  block: DocBlock,
+  options: {
+    fileHashFor?: (directory: string) => string;
+    manifestFor?: (directory: string) => string;
+    beforeRun?: (directory: string) => void;
+  } = {},
+): { status: number | null; marker: string; output: string } {
   const directory = mkdtempSync(join(tmpdir(), 'flowguard-doc-pwsh-'));
   const marker = join(directory, 'npx-called');
   try {
     writeFixture(directory, marker);
+    if (options.manifestFor !== undefined) {
+      writeFileSync(join(directory, 'checksums.sha256'), options.manifestFor(directory));
+    }
+    options.beforeRun?.(directory);
     const script = [
       'function Get-FileHash {',
       '  param([Parameter(Mandatory=$true)][string]$Path, [string]$Algorithm)',
-      "  [pscustomobject]@{ Algorithm = $Algorithm; Hash = ('0' * 64); Path = $Path }",
+      '  [pscustomobject]@{ Algorithm = $Algorithm; Hash = $env:STUB_FILE_HASH; Path = $Path }',
       '}',
       block.body,
       '',
     ].join('\n');
     const scriptPath = join(directory, 'block.ps1');
     writeFileSync(scriptPath, script, 'utf-8');
+    const pathKey = process.platform === 'win32' ? 'Path' : 'PATH';
+    const pathSeparator = process.platform === 'win32' ? ';' : ':';
+    const existingPath = process.env[pathKey] ?? process.env.PATH ?? process.env.Path ?? '';
     const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', scriptPath], {
       cwd: directory,
       encoding: 'utf-8',
       env: {
         ...process.env,
-        PATH: `${join(directory, 'stub-bin')}:${process.env.PATH ?? ''}`,
-        Path: `${join(directory, 'stub-bin')};${process.env.Path ?? process.env.PATH ?? ''}`,
-        BACKUP: join(directory, 'backup-config.json'),
-        CONFIG: join(directory, 'config.json'),
+        [pathKey]: `${join(directory, 'stub-bin')}${pathSeparator}${existingPath}`,
+        STUB_FILE_HASH:
+          options.fileHashFor?.(directory) ?? sha256(readFileSync(join(directory, README_TARBALL))),
         STUB_NPX_MARKER: marker,
       },
     });
-    return { markerExists: existsSync(marker), status: result.status };
+    return {
+      status: result.status,
+      marker: existsSync(marker) ? readFileSync(marker, 'utf-8') : '',
+      output: `${result.stdout ?? ''}\n${result.stderr ?? ''}`,
+    };
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 }
 
+function manifestLine(directory: string, tarball: string, hash?: string): string {
+  return `${hash ?? sha256(readFileSync(join(directory, tarball)))}  ${tarball}\n`;
+}
+
+const readmeBash = bashBlocks.find(
+  (block) => block.file === 'README.md' && block.body.includes('flowguard-core-2.0.0-tp.3.tgz'),
+);
+const rollbackBash = bashBlocks.find(
+  (block) =>
+    block.file === 'docs/upgrade-rollback.md' &&
+    block.body.includes('ROLLBACK_POLICY_MODE') &&
+    block.body.includes('--no-restart-host'),
+);
+const restoreBash = bashBlocks.find(
+  (block) => block.file === 'docs/upgrade-rollback.md' && block.body.includes('RESTORE_TMP='),
+);
+const restorePowershell = powershellBlocks.find(
+  (block) => block.file === 'docs/upgrade-rollback.md' && block.body.includes('restore.$PID'),
+);
+const readmePowershell = powershellBlocks.find(
+  (block) => block.file === 'README.md' && block.body.includes('flowguard-core-2.0.0-tp.3.tgz'),
+);
+
 describe('install documentation checksum gates', () => {
-  it('finds copyable checksum+execution blocks in Bash and PowerShell', () => {
+  it('finds artifact-bound Bash and PowerShell blocks and the rollback restore block', () => {
     expect(bashBlocks.length).toBeGreaterThan(0);
     expect(powershellBlocks.length).toBeGreaterThan(0);
+    expect(readmeBash, 'README artifact-bound bash block').toBeDefined();
+    expect(rollbackBash, 'rollback artifact-bound bash block').toBeDefined();
+    expect(restoreBash, 'rollback restore bash block').toBeDefined();
+    expect(readmePowershell, 'README artifact-bound powershell block').toBeDefined();
   });
 
   it.each(bashBlocks.map((block) => [`${block.file}:${block.body.slice(0, 80)}`, block] as const))(
-    'never executes package code after checksum failure in Bash: %s',
+    'never executes package code with an invalid or incomplete manifest in Bash: %s',
     (_label, block) => {
       const result = runBashBlock(block);
       expect(result.status).not.toBe(0);
-      expect(result.markerExists).toBe(false);
+      expect(result.marker).toBe('');
     },
   );
 
   it.each(
     powershellBlocks.map((block) => [`${block.file}:${block.body.slice(0, 80)}`, block] as const),
-  )('never executes package code after checksum failure in PowerShell: %s', (_label, block) => {
-    const probe = spawnSync('pwsh', ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.Major']);
-    if (process.platform !== 'win32' && probe.status !== 0) return;
-    expect(probe.status, 'pwsh must be available on Windows CI').toBe(0);
-    const result = runPowershellBlock(block);
+  )(
+    'never executes package code with an invalid or incomplete manifest in PowerShell: %s',
+    (_label, block) => {
+      if (!pwshAvailable()) return;
+      const result = runPowershellBlock(block);
+      expect(result.status).not.toBe(0);
+      expect(result.marker).toBe('');
+    },
+  );
+
+  it('accepts only a manifest entry bound to the tarball it executes (Bash)', () => {
+    expect(readmeBash).toBeDefined();
+    if (!readmeBash) return;
+    const cases: Array<{ name: string; setup: (directory: string) => void; valid: boolean }> = [
+      {
+        name: 'valid',
+        valid: true,
+        setup: (directory) => {
+          writeFileSync(
+            join(directory, 'checksums.sha256'),
+            manifestLine(directory, README_TARBALL),
+          );
+        },
+      },
+      {
+        name: 'other-file-only',
+        valid: false,
+        setup: (directory) => {
+          writeFileSync(
+            join(directory, 'checksums.sha256'),
+            `${sha256('other')}  another-file.tgz\n`,
+          );
+        },
+      },
+      {
+        name: 'missing-target-entry',
+        valid: false,
+        setup: (directory) => {
+          writeFileSync(join(directory, 'checksums.sha256'), '');
+        },
+      },
+      {
+        name: 'malformed-line',
+        valid: false,
+        setup: (directory) => {
+          writeFileSync(
+            join(directory, 'checksums.sha256'),
+            `bad-line\n${manifestLine(directory, README_TARBALL)}`,
+          );
+        },
+      },
+      {
+        name: 'duplicate-target-entry',
+        valid: false,
+        setup: (directory) => {
+          const line = manifestLine(directory, README_TARBALL);
+          writeFileSync(join(directory, 'checksums.sha256'), `${line}${line}`);
+        },
+      },
+      {
+        name: 'hash-mismatch',
+        valid: false,
+        setup: (directory) => {
+          writeFileSync(
+            join(directory, 'checksums.sha256'),
+            manifestLine(directory, README_TARBALL, '0'.repeat(64)),
+          );
+        },
+      },
+    ];
+    for (const testCase of cases) {
+      const result = runBashBlock(readmeBash, (directory) => testCase.setup(directory));
+      if (testCase.valid) {
+        expect(result.status, testCase.name).toBe(0);
+        expect(result.marker, testCase.name).toContain('flowguard install');
+        expect(result.marker, testCase.name).toContain('--install-scope repo');
+        expect(result.marker, testCase.name).toContain('--no-restart-host');
+      } else {
+        expect(result.status, testCase.name).not.toBe(0);
+        expect(result.marker, testCase.name).toBe('');
+      }
+    }
+  });
+
+  it('runs the documented rollback command only for a bound manifest and preserves scope/no-restart', () => {
+    expect(rollbackBash).toBeDefined();
+    if (!rollbackBash) return;
+    const valid = runBashBlock(rollbackBash, (directory) => {
+      writeFileSync(join(directory, 'checksums.sha256'), manifestLine(directory, OLD_TARBALL));
+    });
+    expect(valid.status).toBe(0);
+    expect(valid.marker).toContain('flowguard install');
+    expect(valid.marker).toContain('--host opencode');
+    expect(valid.marker).toContain('--install-scope repo');
+    expect(valid.marker).toContain('--policy-mode regulated');
+    expect(valid.marker).toContain('--force');
+    expect(valid.marker).toContain('--no-restart-host');
+    expect(valid.marker).not.toContain('--allow-policy-downgrade');
+    expect(valid.marker).not.toContain('--allow-unverified-tarball');
+
+    const missing = runBashBlock(rollbackBash, (directory) => {
+      writeFileSync(join(directory, 'checksums.sha256'), `${sha256('other')}  another-file.tgz\n`);
+    });
+    expect(missing.status).not.toBe(0);
+    expect(missing.marker).toBe('');
+  });
+
+  it('does not overwrite the active config with a corrupted backup or execute packages', () => {
+    expect(restoreBash).toBeDefined();
+    if (!restoreBash) return;
+    const originalConfig = `${JSON.stringify(
+      { schemaVersion: 'v1', policy: { defaultMode: 'regulated' } },
+      null,
+      2,
+    )}\n`;
+    const directory = mkdtempSync(join(tmpdir(), 'flowguard-restore-check-'));
+    try {
+      writeFixture(directory, join(directory, 'npx-called'));
+      writeFileSync(join(directory, '.opencode', 'flowguard.json'), originalConfig);
+      const backup = join(directory, '.opencode', 'flowguard.json.pre-rollback-backup');
+      writeFileSync(backup, originalConfig);
+      writeFileSync(
+        `${backup}.sha256`,
+        `${sha256(originalConfig)}  .opencode/flowguard.json.pre-rollback-backup\n`,
+      );
+      // Corrupt the backup after its manifest was recorded.
+      writeFileSync(backup, 'corrupted backup bytes');
+      writeFileSync(join(directory, 'checksums.sha256'), manifestLine(directory, CURRENT_TARBALL));
+      const pathSeparator = process.platform === 'win32' ? ';' : ':';
+      const run = spawnSync('bash', ['-c', restoreBash.body], {
+        cwd: directory,
+        encoding: 'utf-8',
+        env: {
+          ...process.env,
+          PATH: `${join(directory, 'stub-bin')}${pathSeparator}${process.env.PATH ?? ''}`,
+          STUB_NPX_MARKER: join(directory, 'npx-called'),
+        },
+      });
+      expect(run.status).not.toBe(0);
+      expect(readFileSync(join(directory, '.opencode', 'flowguard.json'), 'utf-8')).toBe(
+        originalConfig,
+      );
+      expect(existsSync(join(directory, 'npx-called'))).toBe(false);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('does not overwrite the active config with a corrupted backup in PowerShell', () => {
+    if (!restorePowershell) return;
+    if (!pwshAvailable()) return;
+    const originalConfig = `${JSON.stringify(
+      { schemaVersion: 'v1', policy: { defaultMode: 'regulated' } },
+      null,
+      2,
+    )}\n`;
+    const result = runPowershellBlock(restorePowershell, {
+      manifestFor: (directory) => manifestLine(directory, CURRENT_TARBALL),
+      fileHashFor: () => '0'.repeat(64),
+      beforeRun: (directory) => {
+        writeFileSync(join(directory, '.opencode', 'flowguard.json'), originalConfig);
+        const backup = join(directory, '.opencode', 'flowguard.json.pre-rollback-backup');
+        writeFileSync(backup, originalConfig);
+        writeFileSync(
+          `${backup}.sha256`,
+          `${sha256(originalConfig)}  .opencode/flowguard.json.pre-rollback-backup\n`,
+        );
+        writeFileSync(backup, 'corrupted backup bytes');
+      },
+    });
     expect(result.status).not.toBe(0);
-    expect(result.markerExists).toBe(false);
+    expect(result.marker).toBe('');
+  });
+
+  it('validates manifest and hash cases in the README PowerShell block', () => {
+    if (!readmePowershell) return;
+    if (!pwshAvailable()) return;
+    const tarball = README_TARBALL;
+    const manifestCases: Array<{
+      name: string;
+      manifest: (directory: string) => string;
+      fileHash: (directory: string) => string;
+      valid: boolean;
+    }> = [
+      {
+        name: 'valid',
+        valid: true,
+        manifest: (directory) => manifestLine(directory, tarball),
+        fileHash: (directory) => sha256(readFileSync(join(directory, tarball))),
+      },
+      {
+        name: 'other-file-only',
+        valid: false,
+        manifest: () => `${sha256('other')}  another-file.tgz\n`,
+        fileHash: (directory) => sha256(readFileSync(join(directory, tarball))),
+      },
+      {
+        name: 'malformed-line',
+        valid: false,
+        manifest: (directory) => `bad-line\n${manifestLine(directory, tarball)}`,
+        fileHash: (directory) => sha256(readFileSync(join(directory, tarball))),
+      },
+      {
+        name: 'duplicate-entry',
+        valid: false,
+        manifest: (directory) => {
+          const line = manifestLine(directory, tarball);
+          return `${line}${line}`;
+        },
+        fileHash: (directory) => sha256(readFileSync(join(directory, tarball))),
+      },
+      {
+        name: 'hash-mismatch',
+        valid: false,
+        manifest: (directory) => manifestLine(directory, tarball),
+        fileHash: () => '0'.repeat(64),
+      },
+    ];
+    for (const testCase of manifestCases) {
+      const result = runPowershellBlock(readmePowershell, {
+        manifestFor: testCase.manifest,
+        fileHashFor: testCase.fileHash,
+      });
+      if (testCase.valid) {
+        expect(result.status, testCase.name).toBe(0);
+        expect(result.marker, testCase.name).toContain('flowguard install');
+      } else {
+        expect(result.status, testCase.name).not.toBe(0);
+        expect(result.marker, testCase.name).toBe('');
+      }
+    }
   });
 });

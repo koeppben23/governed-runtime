@@ -4,11 +4,14 @@
  * v2.0.0-tp.3 artifact.
  *
  * The gate downloads (or accepts) the published tarball, verifies it against
- * an independently pinned SHA-256, then runs the documented rollback procedure
- * in an isolated environment. It proves both:
- * - a compatible rollback preserves configured policy, central minimum, the
- *   effective policy, and the full configuration;
- * - an unsafe rollback is detected and the configuration backup is restored.
+ * an independently pinned SHA-256, then executes the documented rollback
+ * workflow in an isolated environment through the current CLI's read-only
+ * rollback preflight and the older installer. It proves:
+ * - configured regulated policy survives the rollback;
+ * - central-minimum uplift survives the rollback under the target runtime;
+ * - incompatible configurations are rejected before mutation;
+ * - an unsafe rollback without explicit policy is detected, the backup is
+ *   validated before restore, and the previous artifact is reinstalled.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -21,12 +24,11 @@ import {
   readFileSync,
   renameSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { parseArgs } from 'node:util';
 
@@ -37,8 +39,6 @@ export const PUBLISHED_TARGET = Object.freeze({
   tarballSha256: 'a08937552149e5bcbf47c1bda8bcbf39dfd1ea15cf082e25eda5463df2afe17e',
 });
 
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const npxCommand = process.platform === 'win32' ? 'npx.cmd' : 'npx';
 
 export class CrossVersionRollbackError extends Error {
@@ -107,58 +107,65 @@ async function downloadPinnedTarget(destination) {
       `could not download ${PUBLISHED_TARGET.tag} artifact: HTTP ${response.status}`,
     );
   }
-  const bytes = Buffer.from(await response.arrayBuffer());
   mkdirSync(dirname(destination), { recursive: true });
-  writeFileSync(destination, bytes);
+  writeFileSync(destination, Buffer.from(await response.arrayBuffer()));
 }
 
-/** Compare every value present in the raw config against the target schema projection. */
-export function findConfigCompatibilityDifferences(rawConfig, parsedConfig, path = '') {
-  if (rawConfig === null || typeof rawConfig !== 'object' || Array.isArray(rawConfig)) {
-    return isDeepStrictEqual(rawConfig, parsedConfig) ? [] : [path || '<root>'];
-  }
-  if (parsedConfig === null || typeof parsedConfig !== 'object' || Array.isArray(parsedConfig)) {
-    return [path || '<root>'];
-  }
-  const differences = [];
-  for (const [key, value] of Object.entries(rawConfig)) {
-    const nextPath = path === '' ? key : `${path}.${key}`;
-    if (!(key in parsedConfig)) {
-      differences.push(nextPath);
-      continue;
+/** Parse the target-runtime policy line emitted by `inspect --rollback-preflight`. */
+export function parseTargetPolicyEvidence(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    const record = value;
+    if (
+      typeof record.requested !== 'string' ||
+      typeof record.effective !== 'string' ||
+      typeof record.source !== 'string' ||
+      typeof record.gate !== 'string'
+    ) {
+      return null;
     }
-    if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-      differences.push(...findConfigCompatibilityDifferences(value, parsedConfig[key], nextPath));
-    } else if (!isDeepStrictEqual(value, parsedConfig[key])) {
-      differences.push(nextPath);
-    }
-  }
-  return differences;
-}
-
-function assertTargetConfigCompatible(rawConfig, targetSchema) {
-  const parsed = targetSchema.safeParse(rawConfig);
-  if (!parsed.success) {
     return {
-      ok: false,
-      differences: [`target schema rejected config: ${parsed.error.message}`],
+      requested: record.requested,
+      effective: record.effective,
+      source: record.source,
+      gate: record.gate,
+      degradedReason: typeof record.degradedReason === 'string' ? record.degradedReason : null,
+      resolutionReason:
+        typeof record.resolutionReason === 'string' ? record.resolutionReason : null,
+      centralMinimum: typeof record.centralMinimum === 'string' ? record.centralMinimum : null,
     };
   }
-  const differences = findConfigCompatibilityDifferences(rawConfig, parsed.data);
-  return { ok: differences.length === 0, differences };
-}
-
-export function extractPolicyResolved(output) {
-  const normalized = output.replace(/\u001b\[[0-9;]*m/g, '');
-  const match = normalized.match(/policy\.resolved\s+—\s+(.+)/);
-  return match?.[1]?.trim() ?? null;
+  if (typeof value !== 'string') return null;
+  const normalized = value.replace(/\u001b\[[0-9;]*m/g, '');
+  const line = normalized
+    .split(/\r?\n/)
+    .map((candidate) => candidate.trim())
+    .find((candidate) => candidate.startsWith('policy.target — '));
+  if (line === undefined) return null;
+  const fields = new Map();
+  for (const token of line.slice('policy.target — '.length).split(/\s+/)) {
+    const separator = token.indexOf('=');
+    if (separator <= 0) return null;
+    fields.set(token.slice(0, separator), token.slice(separator + 1));
+  }
+  const required = ['requested', 'effective', 'source', 'gate'];
+  if (required.some((key) => !fields.has(key))) return null;
+  return {
+    requested: fields.get('requested'),
+    effective: fields.get('effective'),
+    source: fields.get('source'),
+    gate: fields.get('gate'),
+    degradedReason: fields.get('degradedReason') ?? null,
+    resolutionReason: fields.get('resolutionReason') ?? null,
+    centralMinimum: fields.get('centralMinimum') ?? null,
+  };
 }
 
 export function evaluateRollbackEvidence({
   configBeforeRaw,
   configAfterRaw,
-  effectiveBefore,
-  effectiveAfter,
+  policyBefore,
+  policyAfter,
   centralPolicyBefore,
   centralPolicyAfter,
   targetDoctorStatus,
@@ -181,11 +188,13 @@ export function evaluateRollbackEvidence({
   ) {
     failures.push('persisted configuration changed during rollback');
   }
-  if (effectiveBefore === null || effectiveAfter === null) {
+  const normalizedBefore = parseTargetPolicyEvidence(policyBefore);
+  const normalizedAfter = parseTargetPolicyEvidence(policyAfter);
+  if (normalizedBefore === null || normalizedAfter === null) {
     failures.push('effective policy could not be resolved before or after rollback');
-  } else if (effectiveBefore !== effectiveAfter) {
+  } else if (!isDeepStrictEqual(normalizedBefore, normalizedAfter)) {
     failures.push(
-      `effective policy changed: before="${effectiveBefore}" after="${effectiveAfter}"`,
+      `effective policy changed: before=${JSON.stringify(normalizedBefore)} after=${JSON.stringify(normalizedAfter)}`,
     );
   }
   if (centralPolicyBefore !== centralPolicyAfter) {
@@ -198,10 +207,7 @@ export function evaluateRollbackEvidence({
 }
 
 function run(command, args, options) {
-  const result = spawnSync(command, args, {
-    encoding: 'utf-8',
-    ...options,
-  });
+  const result = spawnSync(command, args, { encoding: 'utf-8', ...options });
   if (result.error) {
     throw new CrossVersionRollbackError(`${command} could not start: ${result.error.message}`);
   }
@@ -296,10 +302,7 @@ function setupWorkspace(workRoot) {
     'git config user.email',
     'git',
     ['config', 'user.email', 'flowguard@example.invalid'],
-    {
-      cwd: repo,
-      env: process.env,
-    },
+    { cwd: repo, env: process.env },
   );
   runOrThrow('git commit', 'git', ['commit', '--allow-empty', '-m', 'chore: initialize'], {
     cwd: repo,
@@ -308,47 +311,19 @@ function setupWorkspace(workRoot) {
   return repo;
 }
 
-function addSecurityOverrides(configPath) {
+function applySecurityOverrides(configPath) {
   const config = JSON.parse(readFileSync(configPath, 'utf-8'));
   config.policy = {
     ...config.policy,
-    defaultMode: 'team',
     enforceRiskClassification: true,
     minimumActorAssuranceForApproval: 'claim_validated',
-    discoveryHealth: {
-      enforcement: 'required',
-      onDegraded: 'block',
-      onDrift: 'block',
-    },
-    validationEvidence: {
-      enforcement: 'required',
-      allowNoCommands: false,
-    },
+    discoveryHealth: { enforcement: 'required', onDegraded: 'block', onDrift: 'block' },
+    validationEvidence: { enforcement: 'required', allowNoCommands: false },
   };
   writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`, 'utf-8');
-  return config;
 }
 
-async function loadTargetConfigSchema(targetTarball, workRoot) {
-  const extractionRoot = join(workRoot, 'target-package');
-  mkdirSync(extractionRoot, { recursive: true });
-  runOrThrow(
-    'extract pinned target artifact',
-    'tar',
-    ['-xzf', targetTarball, '-C', extractionRoot],
-    { cwd: workRoot, env: process.env },
-  );
-  const packageRoot = join(extractionRoot, 'package');
-  const dependencies = join(packageRoot, 'node_modules');
-  if (!existsSync(dependencies)) {
-    symlinkSync(join(REPO_ROOT, 'node_modules'), dependencies, 'dir');
-  }
-  const schemaPath = join(packageRoot, 'dist', 'config', 'flowguard-config.js');
-  const module = await import(pathToFileURL(schemaPath).href);
-  return module.FlowGuardConfigSchema;
-}
-
-function installCurrent(artifact, repo, env) {
+function installCurrent(artifact, repo, env, policyMode) {
   cliOrThrow(
     'install current artifact',
     artifact,
@@ -363,7 +338,7 @@ function installCurrent(artifact, repo, env) {
       '--checksums-file',
       artifact.checksums,
       '--policy-mode',
-      'team',
+      policyMode,
       '--no-restart-host',
     ],
     env,
@@ -371,83 +346,122 @@ function installCurrent(artifact, repo, env) {
   );
 }
 
-function captureEffectivePolicy(artifact, repo, env, requireHealthy) {
+function runPreflight(currentArtifact, targetArtifact, repo, env, expectOk = true) {
   const result = cli(
-    artifact,
+    currentArtifact,
+    [
+      'inspect',
+      '--rollback-preflight',
+      '--host',
+      'opencode',
+      '--install-scope',
+      'repo',
+      '--target-tarball',
+      targetArtifact.tarball,
+      '--checksums-file',
+      targetArtifact.checksums,
+      '--json',
+    ],
+    env,
+    repo,
+  );
+  const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
+  let parsed;
+  try {
+    parsed = JSON.parse(result.stdout ?? '');
+  } catch {
+    const error = new CrossVersionRollbackError(
+      `rollback preflight did not emit JSON (exit ${String(result.status)}):\n${output}`,
+    );
+    if (expectOk) throw error;
+    return { ok: false, failures: [error.message] };
+  }
+  if (expectOk) {
+    if (result.status !== 0 || parsed.ok !== true) {
+      throw new CrossVersionRollbackError(
+        `rollback preflight failed (exit ${String(result.status)}): ${JSON.stringify(parsed)}`,
+      );
+    }
+    return parsed;
+  }
+  return parsed;
+}
+
+function restoreBackupValidated(backupPath, backupHashPath, configPath, expectedHash) {
+  const backupActual = sha256File(backupPath);
+  const recorded = readFileSync(backupHashPath, 'utf-8').trim().split(/\s+/)[0] ?? '';
+  if (backupActual !== recorded || backupActual !== expectedHash) {
+    throw new CrossVersionRollbackError(
+      'backup validation failed before restore; active configuration left untouched',
+    );
+  }
+  const temporary = `${configPath}.restore.${process.pid}`;
+  copyFileSync(backupPath, temporary);
+  if (sha256File(temporary) !== expectedHash) {
+    rmSync(temporary, { force: true });
+    throw new CrossVersionRollbackError('restored temporary configuration verification failed');
+  }
+  renameSync(temporary, configPath);
+  if (sha256File(configPath) !== expectedHash) {
+    throw new CrossVersionRollbackError('restored configuration hash verification failed');
+  }
+}
+
+function verifyRollbackInstallAndEvidence({
+  currentArtifact,
+  targetArtifact,
+  repo,
+  env,
+  backupPath,
+  backupHashPath,
+  configPath,
+  configBeforeRaw,
+  policyBefore,
+  centralPolicyBefore,
+  restoreOnFailure = true,
+}) {
+  const configAfterRaw = readFileSync(configPath, 'utf-8');
+  let policyAfter = null;
+  try {
+    policyAfter = runPreflight(currentArtifact, targetArtifact, repo, env, true).policy;
+  } catch (error) {
+    policyAfter = null;
+    if (!restoreOnFailure) throw error;
+  }
+  const targetDoctor = cli(
+    targetArtifact,
     ['doctor', '--host', 'opencode', '--install-scope', 'repo'],
     env,
     repo,
   );
-  if (requireHealthy && result.status !== 0) {
-    throw new CrossVersionRollbackError(
-      `current doctor failed before rollback with exit ${String(result.status)}:\n${result.stdout ?? ''}\n${result.stderr ?? ''}`,
-    );
+  const evidence = evaluateRollbackEvidence({
+    configBeforeRaw,
+    configAfterRaw,
+    policyBefore,
+    policyAfter,
+    centralPolicyBefore,
+    centralPolicyAfter:
+      env.FLOWGUARD_POLICY_PATH === undefined ? 'unset' : sha256File(env.FLOWGUARD_POLICY_PATH),
+    targetDoctorStatus: targetDoctor.status ?? 1,
+  });
+  if (!evidence.ok && restoreOnFailure) {
+    restoreBackupValidated(backupPath, backupHashPath, configPath, sha256File(backupPath));
   }
-  const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
-  const resolved = extractPolicyResolved(output);
-  if (resolved === null) {
-    throw new CrossVersionRollbackError(
-      `doctor output did not contain policy.resolved:\n${output}`,
-    );
-  }
-  return resolved;
+  return { evidence, policyAfter, targetDoctorStatus: targetDoctor.status, configAfterRaw };
 }
 
-function restoreBackup(backupPath, configPath) {
-  copyFileSync(backupPath, configPath);
-  if (
-    !isDeepStrictEqual(
-      JSON.parse(readFileSync(backupPath, 'utf-8')),
-      JSON.parse(readFileSync(configPath, 'utf-8')),
-    )
-  ) {
-    throw new CrossVersionRollbackError('backup restore did not reproduce the configuration');
-  }
-}
-
-async function runPositiveScenario({ currentArtifact, targetArtifact, targetSchema, root }) {
-  const workRoot = join(root, 'positive');
-  mkdirSync(workRoot, { recursive: true });
-  const repo = setupWorkspace(workRoot);
-  const centralPolicyPath = join(workRoot, 'central-policy.json');
-  const env = createEnvironment(workRoot);
-  installCurrent(currentArtifact, repo, env);
-  const configPath = join(repo, '.opencode', 'flowguard.json');
-  addSecurityOverrides(configPath);
-  writeFileSync(
-    centralPolicyPath,
-    JSON.stringify({ schemaVersion: 'v1', minimumMode: 'regulated' }),
-    'utf-8',
-  );
-  env.FLOWGUARD_POLICY_PATH = centralPolicyPath;
+function writeBackup(configPath) {
   const configBeforeRaw = readFileSync(configPath, 'utf-8');
-  const compatibility = assertTargetConfigCompatible(JSON.parse(configBeforeRaw), targetSchema);
-  if (!compatibility.ok) {
-    throw new CrossVersionRollbackError(
-      `compatible rollback fixture was rejected by target schema: ${compatibility.differences.join(', ')}`,
-    );
-  }
-  const futureConfig = JSON.parse(configBeforeRaw);
-  futureConfig.policy.futureSecurityMechanism = { enforcement: 'required' };
-  const incompatible = assertTargetConfigCompatible(futureConfig, targetSchema);
-  if (incompatible.ok) {
-    throw new CrossVersionRollbackError(
-      'target schema compatibility check did not detect a security field it would drop',
-    );
-  }
-  const effectiveBefore = captureEffectivePolicy(currentArtifact, repo, env, true);
-  if (!effectiveBefore.includes('effective=regulated')) {
-    throw new CrossVersionRollbackError(
-      `central minimum did not raise the effective policy: ${effectiveBefore}`,
-    );
-  }
   const backupPath = `${configPath}.pre-rollback-backup`;
+  const backupHashPath = `${backupPath}.sha256`;
   copyFileSync(configPath, backupPath);
-  const configuredMode = JSON.parse(configBeforeRaw).policy.defaultMode;
-  const centralPolicyBefore = sha256File(centralPolicyPath);
+  writeFileSync(backupHashPath, `${sha256File(backupPath)}  ${backupPath}\n`, 'utf-8');
+  return { configBeforeRaw, backupPath, backupHashPath, backupHash: sha256File(backupPath) };
+}
 
+function runRollbackInstall(targetArtifact, repo, env, configuredMode) {
   cliOrThrow(
-    'safe rollback with explicit configured policy',
+    'rollback with explicit configured policy',
     targetArtifact,
     [
       'install',
@@ -467,43 +481,114 @@ async function runPositiveScenario({ currentArtifact, targetArtifact, targetSche
     env,
     repo,
   );
+}
 
-  const configAfterRaw = readFileSync(configPath, 'utf-8');
-  const effectiveAfter = captureEffectivePolicy(currentArtifact, repo, env, false);
-  const targetDoctor = cli(
-    targetArtifact,
-    ['doctor', '--host', 'opencode', '--install-scope', 'repo'],
-    env,
-    repo,
-  );
-  const evidence = evaluateRollbackEvidence({
-    configBeforeRaw,
-    configAfterRaw,
-    effectiveBefore,
-    effectiveAfter,
-    centralPolicyBefore,
-    centralPolicyAfter: sha256File(centralPolicyPath),
-    targetDoctorStatus: targetDoctor.status ?? 1,
-  });
-  if (!evidence.ok) {
-    // The documented recovery path: restore the configuration backup before
-    // reporting failure and reinstalling the previous artifact.
-    restoreBackup(backupPath, configPath);
+async function runPositiveConfiguredRegulatedScenario({ currentArtifact, targetArtifact, root }) {
+  const workRoot = join(root, 'positive-regulated');
+  mkdirSync(workRoot, { recursive: true });
+  const repo = setupWorkspace(workRoot);
+  const env = createEnvironment(workRoot);
+  installCurrent(currentArtifact, repo, env, 'regulated');
+  const configPath = join(repo, '.opencode', 'flowguard.json');
+  applySecurityOverrides(configPath);
+  const { configBeforeRaw, backupPath, backupHashPath } = writeBackup(configPath);
+  const configuredMode = JSON.parse(configBeforeRaw).policy.defaultMode;
+  if (configuredMode !== 'regulated') {
+    throw new CrossVersionRollbackError('positive fixture did not persist regulated policy');
+  }
+  const before = runPreflight(currentArtifact, targetArtifact, repo, env);
+  if (
+    before.policy.requested !== 'regulated' ||
+    before.policy.effective !== 'regulated' ||
+    before.policy.source !== 'repo'
+  ) {
     throw new CrossVersionRollbackError(
-      `safe rollback failed verification: ${evidence.failures.join('; ')}`,
+      `configured regulated policy did not resolve as regulated: ${JSON.stringify(before.policy)}`,
+    );
+  }
+  runRollbackInstall(targetArtifact, repo, env, configuredMode);
+  const result = verifyRollbackInstallAndEvidence({
+    currentArtifact,
+    targetArtifact,
+    repo,
+    env,
+    backupPath,
+    backupHashPath,
+    configPath,
+    configBeforeRaw,
+    policyBefore: before.policy,
+    centralPolicyBefore: 'unset',
+  });
+  if (!result.evidence.ok) {
+    throw new CrossVersionRollbackError(
+      `positive regulated rollback failed verification: ${result.evidence.failures.join('; ')}`,
     );
   }
   return {
-    name: 'positive-safe-rollback',
+    name: 'positive-configured-regulated',
     configuredMode,
-    effectiveBefore,
-    effectiveAfter,
-    targetDoctorStatus: targetDoctor.status,
-    incompatibleConfigRejected: incompatible.differences,
+    policyBefore: before.policy,
+    policyAfter: result.policyAfter,
+    targetDoctorStatus: result.targetDoctorStatus,
   };
 }
 
-function runNegativeScenario({ currentArtifact, targetArtifact, root }) {
+async function runPositiveCentralUpliftScenario({ currentArtifact, targetArtifact, root }) {
+  const workRoot = join(root, 'positive-central');
+  mkdirSync(workRoot, { recursive: true });
+  const repo = setupWorkspace(workRoot);
+  const env = createEnvironment(workRoot);
+  installCurrent(currentArtifact, repo, env, 'team');
+  const configPath = join(repo, '.opencode', 'flowguard.json');
+  applySecurityOverrides(configPath);
+  const centralPolicyPath = join(workRoot, 'central-policy.json');
+  writeFileSync(
+    centralPolicyPath,
+    JSON.stringify({ schemaVersion: 'v1', minimumMode: 'regulated' }),
+    'utf-8',
+  );
+  env.FLOWGUARD_POLICY_PATH = centralPolicyPath;
+  const { configBeforeRaw, backupPath, backupHashPath } = writeBackup(configPath);
+  const configuredMode = JSON.parse(configBeforeRaw).policy.defaultMode;
+  const before = runPreflight(currentArtifact, targetArtifact, repo, env);
+  if (
+    before.policy.requested !== 'team' ||
+    before.policy.effective !== 'regulated' ||
+    before.policy.source !== 'central' ||
+    before.policy.centralMinimum !== 'regulated'
+  ) {
+    throw new CrossVersionRollbackError(
+      `central minimum did not resolve as expected: ${JSON.stringify(before.policy)}`,
+    );
+  }
+  runRollbackInstall(targetArtifact, repo, env, configuredMode);
+  const result = verifyRollbackInstallAndEvidence({
+    currentArtifact,
+    targetArtifact,
+    repo,
+    env,
+    backupPath,
+    backupHashPath,
+    configPath,
+    configBeforeRaw,
+    policyBefore: before.policy,
+    centralPolicyBefore: sha256File(centralPolicyPath),
+  });
+  if (!result.evidence.ok) {
+    throw new CrossVersionRollbackError(
+      `central uplift rollback failed verification: ${result.evidence.failures.join('; ')}`,
+    );
+  }
+  return {
+    name: 'positive-central-uplift',
+    configuredMode,
+    policyBefore: before.policy,
+    policyAfter: result.policyAfter,
+    targetDoctorStatus: result.targetDoctorStatus,
+  };
+}
+
+function runNegativeScenarios({ currentArtifact, targetArtifact, root }) {
   const workRoot = join(root, 'negative');
   mkdirSync(workRoot, { recursive: true });
   const repo = setupWorkspace(workRoot);
@@ -514,31 +599,11 @@ function runNegativeScenario({ currentArtifact, targetArtifact, root }) {
     'utf-8',
   );
   const env = createEnvironment(workRoot, centralPolicyPath);
-  cliOrThrow(
-    'install current artifact for negative rollback',
-    currentArtifact,
-    [
-      'install',
-      '--host',
-      'opencode',
-      '--install-scope',
-      'repo',
-      '--core-tarball',
-      currentArtifact.tarball,
-      '--checksums-file',
-      currentArtifact.checksums,
-      '--policy-mode',
-      'regulated',
-      '--no-restart-host',
-    ],
-    env,
-    repo,
-  );
+  installCurrent(currentArtifact, repo, env, 'regulated');
   const configPath = join(repo, '.opencode', 'flowguard.json');
-  const configBeforeRaw = readFileSync(configPath, 'utf-8');
-  const backupPath = `${configPath}.pre-rollback-backup`;
-  copyFileSync(configPath, backupPath);
-  const effectiveBefore = captureEffectivePolicy(currentArtifact, repo, env, true);
+  const { configBeforeRaw, backupPath, backupHashPath, backupHash } = writeBackup(configPath);
+  const before = runPreflight(currentArtifact, targetArtifact, repo, env);
+  const centralPolicyBefore = sha256File(centralPolicyPath);
 
   // Deliberately unsafe: omit --policy-mode, reproducing the published
   // installer default-to-team downgrade.
@@ -561,8 +626,8 @@ function runNegativeScenario({ currentArtifact, targetArtifact, root }) {
     env,
     repo,
   );
-  const configAfterRaw = readFileSync(configPath, 'utf-8');
-  const effectiveAfter = captureEffectivePolicy(currentArtifact, repo, env, false);
+  const unsafeConfigAfterRaw = readFileSync(configPath, 'utf-8');
+  const unsafePolicy = runPreflight(currentArtifact, targetArtifact, repo, env, false);
   const targetDoctor = cli(
     targetArtifact,
     ['doctor', '--host', 'opencode', '--install-scope', 'repo'],
@@ -571,10 +636,10 @@ function runNegativeScenario({ currentArtifact, targetArtifact, root }) {
   );
   const evidence = evaluateRollbackEvidence({
     configBeforeRaw,
-    configAfterRaw,
-    effectiveBefore,
-    effectiveAfter,
-    centralPolicyBefore: sha256File(centralPolicyPath),
+    configAfterRaw: unsafeConfigAfterRaw,
+    policyBefore: before.policy,
+    policyAfter: unsafePolicy.ok ? unsafePolicy.policy : null,
+    centralPolicyBefore,
     centralPolicyAfter: sha256File(centralPolicyPath),
     targetDoctorStatus: targetDoctor.status ?? 1,
   });
@@ -583,12 +648,12 @@ function runNegativeScenario({ currentArtifact, targetArtifact, root }) {
       'unsafe rollback without explicit policy mode was not detected',
     );
   }
-  restoreBackup(backupPath, configPath);
-  const restoredRaw = readFileSync(configPath, 'utf-8');
-  if (!isDeepStrictEqual(JSON.parse(restoredRaw), JSON.parse(configBeforeRaw))) {
+  restoreBackupValidated(backupPath, backupHashPath, configPath, backupHash);
+  if (
+    !isDeepStrictEqual(JSON.parse(readFileSync(configPath, 'utf-8')), JSON.parse(configBeforeRaw))
+  ) {
     throw new CrossVersionRollbackError('negative rollback backup restore failed');
   }
-  // Restore the previous artifact from the restored configuration.
   cliOrThrow(
     'reinstall previous artifact after backup restore',
     currentArtifact,
@@ -608,16 +673,35 @@ function runNegativeScenario({ currentArtifact, targetArtifact, root }) {
     env,
     repo,
   );
-  const restoredEffective = captureEffectivePolicy(currentArtifact, repo, env, true);
-  if (!restoredEffective.includes('effective=regulated')) {
+  const restored = runPreflight(currentArtifact, targetArtifact, repo, env);
+  if (restored.policy.effective !== 'regulated') {
     throw new CrossVersionRollbackError(
-      `restored previous install did not retain effective policy: ${restoredEffective}`,
+      `restored previous install did not retain effective policy: ${JSON.stringify(restored.policy)}`,
+    );
+  }
+
+  // The documented preflight must reject a configuration containing a field
+  // the target artifact schema does not support, before any mutation.
+  const incompatibleRepo = setupWorkspace(join(workRoot, 'incompatible'));
+  const incompatibleConfig = JSON.parse(configBeforeRaw);
+  incompatibleConfig.policy.futureSecurityMechanism = { enforcement: 'required' };
+  mkdirSync(join(incompatibleRepo, '.opencode'), { recursive: true });
+  writeFileSync(
+    join(incompatibleRepo, '.opencode', 'flowguard.json'),
+    `${JSON.stringify(incompatibleConfig, null, 2)}\n`,
+    'utf-8',
+  );
+  const incompatible = runPreflight(currentArtifact, targetArtifact, incompatibleRepo, env, false);
+  if (incompatible.ok === true) {
+    throw new CrossVersionRollbackError(
+      'rollback preflight accepted a configuration incompatible with the target artifact',
     );
   }
   return {
-    name: 'negative-unsafe-rollback-detected',
-    failuresDetected: evidence.failures,
-    restoredEffective,
+    name: 'negative-unsafe-and-incompatible',
+    unsafeFailures: evidence.failures,
+    restoredPolicy: restored.policy,
+    incompatiblePreflight: { code: incompatible.code, reason: incompatible.reason },
   };
 }
 
@@ -643,15 +727,18 @@ async function runCrossVersionRollbackSmoke(options) {
         `target artifact version ${targetArtifact.version} does not match pinned ${PUBLISHED_TARGET.version}`,
       );
     }
-    const targetSchema = await loadTargetConfigSchema(targetArtifact.tarball, root);
-    const positive = await runPositiveScenario({
+    const positiveRegulated = await runPositiveConfiguredRegulatedScenario({
       currentArtifact,
       targetArtifact,
-      targetSchema,
       root,
     });
-    const negative = runNegativeScenario({ currentArtifact, targetArtifact, root });
-    return { positive, negative };
+    const positiveCentral = await runPositiveCentralUpliftScenario({
+      currentArtifact,
+      targetArtifact,
+      root,
+    });
+    const negative = runNegativeScenarios({ currentArtifact, targetArtifact, root });
+    return { positiveRegulated, positiveCentral, negative };
   } finally {
     if (options.keep !== true) rmSync(root, { recursive: true, force: true });
   }

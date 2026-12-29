@@ -34,7 +34,12 @@ import {
 } from './install-helpers.js';
 import { verifyTarballChecksum } from './install-helpers-integrity.js';
 import { snapshotForRollback } from './install-helpers-rollback.js';
-import { buildInstallCommand, recoveryContextFromArgs } from './install-recovery-command.js';
+import {
+  buildInstallCommand,
+  recoveryContextFromArgs,
+  runningInstallerSourceNote,
+  usesRunningInstallerPlaceholder,
+} from './install-recovery-command.js';
 import {
   FLOWGUARD_TARBALL_PATTERN,
   PACKAGE_VERSION,
@@ -95,11 +100,16 @@ function failTarball(ctx: InstallContext, code: InstallErrorCode, msg: string): 
 }
 
 function missingCoreTarballMessage(ctx: InstallContext): string {
-  const command = buildInstallCommand(recoveryContextFromArgs(ctx.args));
+  const context = recoveryContextFromArgs(ctx.args);
+  const command = buildInstallCommand(context);
+  const sourceNote = usesRunningInstallerPlaceholder(context)
+    ? `\n${runningInstallerSourceNote()}`
+    : '';
   return (
     `ERROR: --core-tarball is required.\n` +
     (command !== null ? `Usage: ${command}\n` : '') +
-    `Provide the matching flowguard-core-${PACKAGE_VERSION()}.tgz artifact.`
+    `Provide the matching flowguard-core-${PACKAGE_VERSION()}.tgz artifact.` +
+    sourceNote
   );
 }
 

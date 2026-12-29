@@ -61,6 +61,31 @@ describe('install recovery command formatting', () => {
     expect(command).toContain("'./checksums '\\''file'\\''.sha256'");
   });
 
+  it('keeps installer source separate from the target --core-tarball artifact', () => {
+    const command = buildInstallCommand({
+      host: 'codex',
+      scope: 'global',
+      installerSource: './running-installer.tgz',
+      coreTarball: './target-rollback.tgz',
+      shell: 'posix',
+    });
+    expect(command).toContain('npx --package ./running-installer.tgz flowguard install');
+    expect(command).toContain('--core-tarball ./target-rollback.tgz');
+    expect(command).not.toContain('--package ./target-rollback.tgz');
+  });
+
+  it('discloses an unknown executing installer source instead of using the target tarball', () => {
+    const command = buildInstallCommand({
+      host: 'codex',
+      scope: 'global',
+      coreTarball: './target-rollback.tgz',
+      shell: 'posix',
+    });
+    expect(command).toContain('npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard install');
+    expect(command).toContain('--core-tarball ./target-rollback.tgz');
+    expect(command).not.toContain('--package ./target-rollback.tgz');
+  });
+
   it('never adds security-boundary flags or force that were not explicitly present', () => {
     const command = buildInstallCommand(
       recoveryContextFromArgs(

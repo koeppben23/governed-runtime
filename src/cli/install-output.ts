@@ -10,7 +10,12 @@
 
 import { formatFallbackRecoveryLines, formatRecoveryLines } from './install-recovery.js';
 import type { RecoveryTarget } from './install-recovery.js';
-import { buildDoctorCommand, buildInstallCommand } from './install-recovery-command.js';
+import {
+  buildDoctorCommand,
+  buildInstallCommand,
+  runningInstallerSourceNote,
+  usesRunningInstallerPlaceholder,
+} from './install-recovery-command.js';
 import {
   CLI_INVOCATION_PREFIX,
   FLOWGUARD_TARBALL_PLACEHOLDER,
@@ -133,6 +138,27 @@ function appendPolicyInfo(lines: string[], checks: DoctorCheck[]): void {
   }
 }
 
+function doctorRecoveryCommands(
+  host: InstallPlatform,
+  scope: InstallScope | undefined,
+  strict: boolean,
+): { install: string; doctor: string; note: string } {
+  if (scope === undefined) {
+    return {
+      install: `${CLI_INVOCATION_PREFIX} install --host ${host} --install-scope <repo|global> --core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER}`,
+      doctor: `${CLI_INVOCATION_PREFIX} doctor --host ${host} --install-scope <repo|global>`,
+      note: '',
+    };
+  }
+  return {
+    install: buildInstallCommand({ host, scope }) ?? '',
+    doctor: buildDoctorCommand({ host, scope, strict }) ?? '',
+    note: usesRunningInstallerPlaceholder({ host, scope })
+      ? ` ${runningInstallerSourceNote()}`
+      : '',
+  };
+}
+
 function appendDoctorStatusSummary(input: {
   readonly lines: string[];
   readonly checks: DoctorCheck[];
@@ -187,16 +213,9 @@ function appendDoctorStatusSummary(input: {
     });
   }
   if (actionable === 0 || actionableChecks.some((c) => c.status !== 'ok' && c.status !== 'warn')) {
-    const install =
-      scope !== undefined
-        ? buildInstallCommand({ host, scope })
-        : `${CLI_INVOCATION_PREFIX} install --host ${host} --install-scope <repo|global> --core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER}`;
-    const doctor =
-      scope !== undefined
-        ? buildDoctorCommand({ host, scope, strict })
-        : `${CLI_INVOCATION_PREFIX} doctor --host ${host} --install-scope <repo|global>`;
+    const recovery = doctorRecoveryCommands(host, scope, strict);
     lines.push(
-      `  Next: \`${install}\` (real install; add --force explicitly only if you intend to replace an existing installation) to repair, or \`${doctor}\` after fixing`,
+      `  Next: \`${recovery.install}\` (real install; add --force explicitly only if you intend to replace an existing installation) to repair, or \`${recovery.doctor}\` after fixing.${recovery.note}`,
     );
   }
 }
@@ -274,22 +293,15 @@ function appendWarningSummary(input: {
     (c) => c.status === 'warn' && c.check === SHIPPED_EXECUTABLE_CHECK,
   ).length;
   lines.push(`  ${warnCount} warning(s)`);
-  const install =
-    scope !== undefined
-      ? buildInstallCommand({ host, scope })
-      : `${CLI_INVOCATION_PREFIX} install --host ${host} --install-scope <repo|global> --core-tarball ${FLOWGUARD_TARBALL_PLACEHOLDER}`;
-  const doctor =
-    scope !== undefined
-      ? buildDoctorCommand({ host, scope, strict })
-      : `${CLI_INVOCATION_PREFIX} doctor --host ${host} --install-scope <repo|global>`;
+  const recovery = doctorRecoveryCommands(host, scope, strict);
   if (binaryWarns > 0)
     lines.push(
-      `  ${binaryWarns} shipped-executable warning(s) — repair via \`${install}\` (real install; add --force explicitly only if you intend to replace an existing installation) and re-run \`${doctor}\``,
+      `  ${binaryWarns} shipped-executable warning(s) — repair via \`${recovery.install}\` (real install; add --force explicitly only if you intend to replace an existing installation) and re-run \`${recovery.doctor}\`.${recovery.note}`,
     );
   const otherWarns = warnCount - binaryWarns;
   if (otherWarns > 0)
     lines.push(
-      `  ${otherWarns} trust/context warning(s) for ${hostName} — review check details above and re-run \`${doctor}\``,
+      `  ${otherWarns} trust/context warning(s) for ${hostName} — review check details above and re-run \`${recovery.doctor}\``,
     );
 }
 

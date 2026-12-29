@@ -17,7 +17,12 @@ import { detectInstalledArtifacts, formatTargetPath, resolveTarget } from './ins
 import { classifyInstallOutcome } from './install-outcome.js';
 import { applyHostLifecycle, runOpenCodeHostLifecycle } from './opencode-host-lifecycle.js';
 import { doctorExitCode, formatDoctor, formatResult } from './install-output.js';
-import { buildDoctorCommand, recoveryContextFromArgs } from './install-recovery-command.js';
+import {
+  buildDoctorCommand,
+  recoveryContextFromArgs,
+  runningInstallerSourceNote,
+  usesRunningInstallerPlaceholder,
+} from './install-recovery-command.js';
 import { uninstall } from './uninstall-command.js';
 import { resolvePackageRoot, SHIPPED_EXECUTABLE_CHECK } from './install-types.js';
 import type {
@@ -149,8 +154,14 @@ async function executeDoctorAction(args: CliArgs, cliLog: FlowGuardLogger): Prom
         `[status] Doctor checked the ${args.installScope} installation because no scope was specified.`,
       );
       console.error(`[status] FlowGuard artifacts were also found at ${altDisplay}.`);
-      const altCommand = buildDoctorCommand({ host: platform, scope: altScope });
-      if (altCommand !== null) console.error(`[next] To inspect them, run: ${altCommand}`);
+      const altContext = { host: platform, scope: altScope };
+      const altCommand = buildDoctorCommand(altContext);
+      if (altCommand !== null) {
+        console.error(`[next] To inspect them, run: ${altCommand}`);
+        if (usesRunningInstallerPlaceholder(altContext)) {
+          console.error(`[next] ${runningInstallerSourceNote()}`);
+        }
+      }
       console.error('');
     }
   }

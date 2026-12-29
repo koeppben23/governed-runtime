@@ -23,8 +23,11 @@ import { GitError, resolveRoot } from '../adapters/git.js';
 
 import { verifyChain } from '../audit/integrity.js';
 import { generateComplianceSummary, type ComplianceSummary } from '../audit/summary.js';
+import { HOST_IDS } from '../shared/hosts.js';
 import { runUpgradeCheck, reportWorkspaceUnresolved } from './inspect-upgrade-check.js';
 import { runIso27001Inspect } from './inspect-iso27001.js';
+import { formatTargetPolicyLine, performRollbackPreflight } from './rollback-preflight.js';
+import type { InstallPlatform, InstallScope } from './install-types.js';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -40,6 +43,11 @@ export interface InspectArgs {
   readonly iso27001Mapping?: string;
   /** Optional companion-report output path (write-once). */
   readonly output?: string;
+  readonly rollbackPreflight?: boolean;
+  readonly host?: InstallPlatform;
+  readonly installScope?: InstallScope;
+  readonly targetTarball?: string;
+  readonly checksumsFile?: string;
 }
 
 interface MutableInspectArgs {
@@ -48,15 +56,35 @@ interface MutableInspectArgs {
   upgradeCheck: boolean;
   iso27001Mapping?: string;
   output?: string;
+  rollbackPreflight?: boolean;
+  host?: InstallPlatform;
+  installScope?: InstallScope;
+  targetTarball?: string;
+  checksumsFile?: string;
 }
 
-const VALUE_FLAGS = new Set(['--session', '--iso27001-mapping', '--output']);
+const VALUE_FLAGS = new Set([
+  '--session',
+  '--iso27001-mapping',
+  '--output',
+  '--host',
+  '--install-scope',
+  '--target-tarball',
+  '--checksums-file',
+]);
 
 function valueFlagError(flag: string): string {
-  return flag === '--session' ? '--session requires a session ID' : `${flag} requires a file path`;
+  if (flag === '--session') return '--session requires a session ID';
+  if (flag === '--host') return '--host requires opencode, claude-code, or codex';
+  if (flag === '--install-scope') return '--install-scope requires repo or global';
+  return `${flag} requires a file path`;
 }
 
-function assignValueFlag(args: MutableInspectArgs, flag: string, value: string): string | null {
+function assignStandardValueFlag(
+  args: MutableInspectArgs,
+  flag: string,
+  value: string,
+): string | null {
   if (flag === '--session') {
     args.sessionId = value;
     return null;
@@ -73,7 +101,44 @@ function assignValueFlag(args: MutableInspectArgs, flag: string, value: string):
   return null;
 }
 
-function validateInspectCombinations(args: MutableInspectArgs): string | null {
+function assignRollbackValueFlag(
+  args: MutableInspectArgs,
+  flag: string,
+  value: string,
+): string | null {
+  if (flag === '--host') {
+    if (!HOST_IDS.includes(value as InstallPlatform)) return `Invalid host: ${value}`;
+    args.host = value as InstallPlatform;
+    return null;
+  }
+  if (flag === '--install-scope') {
+    if (value !== 'repo' && value !== 'global') return `Invalid install scope: ${value}`;
+    args.installScope = value;
+    return null;
+  }
+  if (flag === '--target-tarball') {
+    if (args.targetTarball !== undefined) return '--target-tarball may be provided only once';
+    args.targetTarball = value;
+    return null;
+  }
+  if (args.checksumsFile !== undefined) return '--checksums-file may be provided only once';
+  args.checksumsFile = value;
+  return null;
+}
+
+function assignValueFlag(args: MutableInspectArgs, flag: string, value: string): string | null {
+  if (
+    flag === '--host' ||
+    flag === '--install-scope' ||
+    flag === '--target-tarball' ||
+    flag === '--checksums-file'
+  ) {
+    return assignRollbackValueFlag(args, flag, value);
+  }
+  return assignStandardValueFlag(args, flag, value);
+}
+
+function validateStandardInspectCombinations(args: MutableInspectArgs): string | null {
   if (args.upgradeCheck && args.sessionId !== undefined) {
     return '--upgrade-check cannot be combined with --session';
   }
@@ -87,6 +152,29 @@ function validateInspectCombinations(args: MutableInspectArgs): string | null {
     return '--output requires --iso27001-mapping';
   }
   return null;
+}
+
+function validateRollbackInspectCombinations(args: MutableInspectArgs): string | null {
+  const rollbackFlags = [args.host, args.installScope, args.targetTarball, args.checksumsFile].some(
+    (value) => value !== undefined,
+  );
+  if (args.rollbackPreflight === true) {
+    if (args.sessionId !== undefined || args.upgradeCheck || args.iso27001Mapping !== undefined) {
+      return '--rollback-preflight cannot be combined with session, upgrade, or ISO modes';
+    }
+    if (args.host === undefined) return '--rollback-preflight requires --host';
+    if (args.installScope === undefined) return '--rollback-preflight requires --install-scope';
+    if (args.targetTarball === undefined) return '--rollback-preflight requires --target-tarball';
+    return null;
+  }
+  if (rollbackFlags) {
+    return '--host, --install-scope, --target-tarball, and --checksums-file require --rollback-preflight';
+  }
+  return null;
+}
+
+function validateInspectCombinations(args: MutableInspectArgs): string | null {
+  return validateStandardInspectCombinations(args) ?? validateRollbackInspectCombinations(args);
 }
 
 type ArgConsumption =
@@ -106,6 +194,10 @@ function consumeInspectArg(
     args.upgradeCheck = true;
     return { kind: 'ok', nextIndex: index };
   }
+  if (arg === '--rollback-preflight') {
+    args.rollbackPreflight = true;
+    return { kind: 'ok', nextIndex: index };
+  }
   if (arg === '--json') {
     args.json = true;
     return { kind: 'ok', nextIndex: index };
@@ -116,6 +208,21 @@ function consumeInspectArg(
   const assignmentError = assignValueFlag(args, arg, value);
   if (assignmentError !== null) return { kind: 'error', error: assignmentError };
   return { kind: 'ok', nextIndex: index + 1 };
+}
+
+function buildInspectArgs(args: MutableInspectArgs): InspectArgs {
+  return {
+    json: args.json,
+    upgradeCheck: args.upgradeCheck,
+    ...(args.sessionId !== undefined ? { sessionId: args.sessionId } : {}),
+    ...(args.iso27001Mapping !== undefined ? { iso27001Mapping: args.iso27001Mapping } : {}),
+    ...(args.output !== undefined ? { output: args.output } : {}),
+    ...(args.rollbackPreflight === true ? { rollbackPreflight: true } : {}),
+    ...(args.host !== undefined ? { host: args.host } : {}),
+    ...(args.installScope !== undefined ? { installScope: args.installScope } : {}),
+    ...(args.targetTarball !== undefined ? { targetTarball: args.targetTarball } : {}),
+    ...(args.checksumsFile !== undefined ? { checksumsFile: args.checksumsFile } : {}),
+  };
 }
 
 export function parseInspectArgs(
@@ -134,16 +241,7 @@ export function parseInspectArgs(
   const combinationError = validateInspectCombinations(args);
   if (combinationError !== null) return { ok: false, error: combinationError };
 
-  return {
-    ok: true,
-    args: {
-      json: args.json,
-      upgradeCheck: args.upgradeCheck,
-      ...(args.sessionId !== undefined ? { sessionId: args.sessionId } : {}),
-      ...(args.iso27001Mapping !== undefined ? { iso27001Mapping: args.iso27001Mapping } : {}),
-      ...(args.output !== undefined ? { output: args.output } : {}),
-    },
-  };
+  return { ok: true, args: buildInspectArgs(args) };
 }
 
 export function getInspectUsage(): string {
@@ -155,6 +253,8 @@ Modes:
   flowguard inspect                      List all sessions in the workspace
   flowguard inspect --session <id>       Full compliance report for one session
   flowguard inspect --upgrade-check      Pre-upgrade preflight for this workspace
+  flowguard inspect --rollback-preflight --host <host> --install-scope <repo|global> --target-tarball <tgz>
+                                          Read-only rollback compatibility/policy preflight
   flowguard inspect --session <id> --iso27001-mapping <file>
                                           ISO/IEC 27001:2022 evidence-to-control report
                                           (Markdown by default, JSON with --json)
@@ -163,16 +263,20 @@ Options:
   --session <id>          Session ID to inspect
   --upgrade-check         Report sessions/archives that block a hard-cut upgrade
                           (exit 1 when the workspace is not upgrade-ready)
+  --rollback-preflight    Verify target artifact checksum, configuration
+                          compatibility, and target-runtime effective policy
+  --host <host>           Rollback preflight only: opencode, claude-code, codex
+  --install-scope <s>     Rollback preflight only: repo or global
+  --target-tarball <p>    Rollback preflight only: target flowguard-core-*.tgz
+  --checksums-file <p>    Rollback preflight only: checksum manifest
+                          (defaults to checksums.sha256 next to target tarball)
   --iso27001-mapping <f>  Organization-owned ISO/IEC 27001:2022 mapping file
                           (requires --session; exit 2 when the completion
                           export is missing or fails verification)
   --output <f>            Write the companion report to a new file (write-once;
                           requires --iso27001-mapping)
-  --json                  Output JSON (requires --session or --upgrade-check)
-  -h, --help              Show this help
-
-inspect operates on the current repository and does not accept
-installation-target or host-selection flags.`;
+  --json                  Output JSON (requires session, upgrade, or rollback mode)
+  -h, --help              Show this help`;
 }
 
 // ─── Session Discovery ────────────────────────────────────────────────────────
@@ -481,6 +585,29 @@ async function dispatchInspect(workspace: ResolvedWorkspace, args: InspectArgs):
   return inspectSingleSessionMode(workspace.fingerprint, sessionId, json);
 }
 
+async function runRollbackPreflightMode(args: InspectArgs, json: boolean): Promise<number> {
+  const result = await performRollbackPreflight({
+    host: args.host ?? 'opencode',
+    scope: args.installScope ?? 'repo',
+    targetTarball: args.targetTarball ?? '',
+    ...(args.checksumsFile !== undefined ? { checksumsFile: args.checksumsFile } : {}),
+  });
+  if (json) {
+    console.log(JSON.stringify(result, null, 2));
+  } else if (result.ok) {
+    console.log('Rollback preflight: PASS');
+    console.log(`targetTarball: ${result.targetTarball}`);
+    console.log(`targetVersion: ${result.targetVersion}`);
+    console.log(`targetSha256: ${result.targetSha256}`);
+    console.log(`config: ${result.configPath}`);
+    console.log('configCompatibility: compatible');
+    console.log(formatTargetPolicyLine(result.policy));
+  } else {
+    console.error(`[error] Rollback preflight: NOT_VERIFIED [${result.code}] ${result.reason}`);
+  }
+  return result.ok ? 0 : 1;
+}
+
 export async function inspectMain(argv: string[]): Promise<number> {
   const parsed = parseInspectArgs(argv);
 
@@ -492,7 +619,9 @@ export async function inspectMain(argv: string[]): Promise<number> {
     return exitWithError(parsed.error);
   }
 
-  const { sessionId, json, upgradeCheck } = parsed.args;
+  const { sessionId, json, upgradeCheck, rollbackPreflight } = parsed.args;
+
+  if (rollbackPreflight === true) return runRollbackPreflightMode(parsed.args, json);
 
   if (json && !sessionId && !upgradeCheck) {
     return exitWithError('--json requires --session <id> or --upgrade-check');

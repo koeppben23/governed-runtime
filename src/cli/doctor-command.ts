@@ -36,7 +36,12 @@ import {
   safeRead,
   sha256,
 } from './install-helpers.js';
-import { buildInstallCommand, buildUninstallCommand } from './install-recovery-command.js';
+import {
+  buildInstallCommand,
+  buildUninstallCommand,
+  runningInstallerSourceNote,
+  usesRunningInstallerPlaceholder,
+} from './install-recovery-command.js';
 import {
   PACKAGE_VERSION,
   type CliArgs,
@@ -182,7 +187,9 @@ function repairInstallCommand(scope: InstallScope, platform: HostId): string {
 }
 
 function repairInstallInstruction(scope: InstallScope, platform: HostId): string {
-  return `run ${repairInstallCommand(scope, platform)} to restore (add --force explicitly only if you intend to replace the existing installation)`;
+  const context = { host: platform, scope };
+  const note = usesRunningInstallerPlaceholder(context) ? ` ${runningInstallerSourceNote()}` : '';
+  return `run ${repairInstallCommand(scope, platform)} to restore (add --force explicitly only if you intend to replace the existing installation).${note}`;
 }
 
 async function checkReviewerAgent(
@@ -301,8 +308,10 @@ async function checkNativeOpenCodeInstallation(
 }
 
 function missingConfigDetail(scope: InstallScope, cfgPath: string): string {
-  const install = buildInstallCommand({ host: 'opencode', scope });
-  return `CONFIG_MISSING: FlowGuard ${scope} config not found at ${cfgPath}; run ${install ?? `the install command with --host opencode --install-scope ${scope}`} first`;
+  const context = { host: 'opencode' as const, scope };
+  const install = buildInstallCommand(context);
+  const note = usesRunningInstallerPlaceholder(context) ? ` ${runningInstallerSourceNote()}` : '';
+  return `CONFIG_MISSING: FlowGuard ${scope} config not found at ${cfgPath}; run ${install ?? `the install command with --host opencode --install-scope ${scope}`} first.${note}`;
 }
 
 async function checkWorkspaceConfig(

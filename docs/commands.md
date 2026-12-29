@@ -680,25 +680,36 @@ npx --package ./flowguard-core-{version}.tgz flowguard inspect --session <id>   
 npx --package ./flowguard-core-{version}.tgz flowguard inspect --session <id> --json # ComplianceSummary as JSON
 npx --package ./flowguard-core-{version}.tgz flowguard inspect --upgrade-check      # Read-only pre-upgrade preflight; exits 1 when the workspace is not upgrade-ready, not a git worktree, or not initialized
 npx --package ./flowguard-core-{version}.tgz flowguard inspect --upgrade-check --json # Upgrade preflight report as JSON
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --rollback-preflight --host opencode --install-scope repo --target-tarball <flowguard-core-*.tgz> --checksums-file <checksums.sha256> # Read-only rollback compatibility/policy preflight
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --rollback-preflight --host opencode --install-scope repo --target-tarball <flowguard-core-*.tgz> --checksums-file <checksums.sha256> --json # Structured rollback preflight report
 npx --package ./flowguard-core-{version}.tgz flowguard inspect --session <id> --iso27001-mapping <file> # ISO/IEC 27001:2022 evidence-to-control companion report (Markdown; opt-in)
 npx --package ./flowguard-core-{version}.tgz flowguard inspect --session <id> --iso27001-mapping <file> --json --output <file> # JSON companion report, written once
 ```
 
 **Modes:**
 
-| Mode                     | Output                                                                                                                                                                                          |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| List (no args)           | Session ID, event count, phase progression, last event age                                                                                                                                      |
-| Single session           | Check-by-check pass/fail with statistics and chain integrity                                                                                                                                    |
-| `--json`                 | Direct `ComplianceSummary` object from `src/audit/summary.ts`                                                                                                                                   |
-| `--upgrade-check`        | Workspace-scoped hard-cut preflight (blockers and warnings); requires a resolvable, initialized workspace                                                                                       |
-| `--upgrade-check --json` | Structured preflight report for automation                                                                                                                                                      |
-| `--iso27001-mapping`     | Read-only evidence-to-control projection over the verified completion export (see [ISO/IEC 27001 mapping](./iso27001-evidence-mapping.md)); exits 2 when the package is missing or unverifiable |
+| Mode                     | Output                                                                                                                                                                                                                     |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| List (no args)           | Session ID, event count, phase progression, last event age                                                                                                                                                                 |
+| Single session           | Check-by-check pass/fail with statistics and chain integrity                                                                                                                                                               |
+| `--json`                 | Direct `ComplianceSummary` object from `src/audit/summary.ts`                                                                                                                                                              |
+| `--upgrade-check`        | Workspace-scoped hard-cut preflight (blockers and warnings); requires a resolvable, initialized workspace                                                                                                                  |
+| `--upgrade-check --json` | Structured preflight report for automation                                                                                                                                                                                 |
+| `--rollback-preflight`   | Verifies the target tarball against its own checksum-manifest entry, checks current configuration compatibility with the target artifact schema, and resolves effective policy with the target runtime resolver; read-only |
+| `--iso27001-mapping`     | Read-only evidence-to-control projection over the verified completion export (see [ISO/IEC 27001 mapping](./iso27001-evidence-mapping.md)); exits 2 when the package is missing or unverifiable                            |
 
 The `--upgrade-check` mode is part of the operator recovery path in
 [Upgrade and Rollback](./upgrade-rollback.md) (section "Operator recovery for
 incompatible persisted state"); a release that predates the flag does not
 support it.
+
+The `--rollback-preflight` mode requires explicit `--host`, `--install-scope`,
+and `--target-tarball`; `--checksums-file` defaults to `checksums.sha256` next
+to the target tarball. It is read-only and fails closed on missing, malformed,
+duplicate, or mismatched manifest entries, schema incompatibility, or an
+unavailable target runtime resolver. See
+[Upgrade and Rollback](./upgrade-rollback.md) for the documented rollback
+sequence.
 
 **Data sources (delegated, no duplicate logic):**
 
