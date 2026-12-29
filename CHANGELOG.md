@@ -61,6 +61,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Create demo lease and stale-lock guard owner records with owner-only
   permissions on POSIX. Use one file handle per audit tamper operation and
   lock snapshot so the security regressions compare the intended file.
+- Harden the user contract and diagnostics: share one `package.json` mutation
+  plan between dry-run and install so malformed or shape-invalid files preview
+  as backup-backed overwrites and execution replans immediately before
+  mutation; separate config file source (`configScope`/`file`) from canonical
+  resolution source in doctor; align archive, commands, and security docs with
+  the regulated completion chain (`/approve` → `EXPORT_READY`, `/export` →
+  `EXPORT_MATERIALIZED` → `COMPLETE`); extend the published `v2.0.0-tp.3` guide
+  through the first verified export with a concrete example task and
+  session-list/single-session verification, and point `develop` installs to a
+  matching commit build instead of GitHub Releases; replace the stale
+  `/hydrate` activation example in CLI help and policy docs with native
+  `/start`, keeping headless prompt examples explicitly non-activating; and add
+  a top-level README path chooser for users and contributors.
 
 ### Added
 

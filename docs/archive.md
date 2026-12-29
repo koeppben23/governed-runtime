@@ -220,12 +220,17 @@ documented in `demos/java-task-manager/EVIDENCE_PACKAGE.md`.
 
 ## Regulated Archive Completion Semantics
 
-In regulated mode (`policySnapshot.mode === 'regulated'`), clean completion
-(`EVIDENCE_REVIEW → APPROVE → COMPLETE`) requires archive creation **and**
-verification to succeed. The decision tool emits `session_completed` to the
-audit trail **before** calling `archiveRegulatedEvidence()`, ensuring the archive
-contains the terminal lifecycle event. The `regulatedArchiveStatus` field on
-session state tracks the immutable regulated-evidence lifecycle:
+In regulated mode (`policySnapshot.mode === 'regulated'`), `/approve` at
+`EVIDENCE_REVIEW` advances only to `EXPORT_READY`; it does not complete the
+workflow. Clean completion
+(`EVIDENCE_REVIEW → APPROVE → EXPORT_READY → EXPORT_MATERIALIZED → COMPLETE`)
+requires `/export` to materialize and persist the verifiable completion
+evidence; only then does the canonical export rail advance to `COMPLETE`. Bound
+to that completion, the regulated archive chain emits `session_completed` to
+the audit trail **before** calling `archiveRegulatedEvidence()` and verifying
+the archive, ensuring the mandatory regulated archive contains the terminal
+lifecycle event. The `regulatedArchiveStatus` field on session state tracks the
+immutable regulated-evidence lifecycle:
 
 | Status     | Meaning                                 |
 | ---------- | --------------------------------------- |

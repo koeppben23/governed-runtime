@@ -115,6 +115,63 @@ OpenCode V2 watches plugin/config changes; use `/reload` to force rediscovery.
 Installed Desktop/product and accessibility acceptance remains tracked in
 #1196 and is not claimed by this guide.
 
+### 4. Activate Governance and Complete the First Governed Workflow
+
+Installation does not activate governance. After the host has loaded the
+installed plugin, open the repository root in OpenCode and activate governance
+explicitly in the root session:
+
+```text
+/start
+```
+
+`/start` is the native activation command; an optional single argument selects a
+policy mode supported by this artifact (for example `/start regulated`).
+`/hydrate` only reloads an already authorized session and cannot activate
+governance; do not use `/hydrate` as an activation substitute.
+
+The first governed ticket workflow runs in this order:
+
+`/start` → `/task` → `/plan` → `/approve` → `/implement` → `/approve` → `/export`.
+
+1. `/start` — activate governance for this root session.
+2. `/task` — record the governed task. A small concrete first task for most
+   repositories is `/task Add a short README note explaining how to run the test suite`.
+3. `/plan` — generate the plan and run its independent review loop.
+4. `/approve` — approve the plan at `PLAN_REVIEW`.
+5. `/implement` — implement the approved plan; FlowGuard runs validation and the
+   independent implementation review.
+6. `/approve` — approve the evidence gate at `EVIDENCE_REVIEW`; this advances
+   only to `EXPORT_READY` and does not complete the workflow.
+7. `/export` — materialize and persist the verifiable completion export. The
+   workflow reaches `COMPLETE` only after `EXPORT_MATERIALIZED` evidence is
+   persisted; in regulated mode the mandatory regulated archive is created and
+   verified as part of that completion chain.
+
+Verify completion after `/export`:
+
+1. In OpenCode, `/status` must report `COMPLETE` with persisted export evidence.
+2. From the repository root, list the workspace sessions with the same artifact:
+
+```bash
+npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard inspect
+```
+
+Copy the session identifier from the `SESSION ID` column for the session you
+just completed, assign it to `SESSION_ID`, and run the single-session compliance
+report. For native OpenCode sessions, this is the persisted OpenCode
+host-session ID, not the internal FlowGuard session UUID.
+
+```bash
+SESSION_ID='paste-session-id-from-the-list'
+npx --package ./flowguard-core-2.0.0-tp.3.tgz \
+  flowguard inspect --session "$SESSION_ID"
+```
+
+The inspect report verifies the session audit chain and compliance evidence
+read-only. A successful `/approve` at `EVIDENCE_REVIEW` alone is not workflow
+completion.
+
 ## Reinstall and Uninstall
 
 Before a `--force` reinstall, read `policy.defaultMode` from
@@ -124,11 +181,12 @@ policy-preservation or downgrade guard; omitting `--policy-mode` resets the
 policy to the CLI default `team`.
 
 ```bash
+POLICY_MODE="$(node -p 'JSON.parse(require("fs").readFileSync(".opencode/flowguard.json","utf8")).policy.defaultMode')"
 npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard install \
   --host opencode --install-scope repo \
   --core-tarball ./flowguard-core-2.0.0-tp.3.tgz \
   --checksums-file ./checksums.sha256 \
-  --policy-mode <existing-policy-mode> --force --no-restart-host
+  --policy-mode "$POLICY_MODE" --force --no-restart-host
 ```
 
 To remove the repository-scoped installation, use the same host and scope:

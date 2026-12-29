@@ -1,10 +1,12 @@
 # Installation
 
-FlowGuard is distributed as a pre-built proprietary release artifact via GitHub Releases. No build step required.
-Release publication is tag-driven (`v*`): if no release tag has been published yet, the Releases page can be empty for that repository snapshot.
+Published FlowGuard releases are pre-built proprietary artifacts distributed
+via GitHub Releases. This page describes the unreleased `develop` documentation
+snapshot and its command surface; it does not document the published
+`v2.0.0-tp.3` artifact. Release publication is tag-driven (`v*`), and a
+`develop` snapshot has no matching published release tarball.
 
-This page describes the `develop` documentation snapshot and its unreleased
-command surface. For the published `v2.0.0-tp.3` artifact, use the
+For the published `v2.0.0-tp.3` artifact, use the
 [version-bound v2.0.0-tp.3 installation guide](./release-v2.0.0-tp.3.md); the
 later `develop` options and safety guarantees on this page do not apply to that
 artifact. See [Documentation Channels](./documentation-channels.md) for the
@@ -38,9 +40,19 @@ directory or pass absolute paths.
 cd /path/to/your-repository
 ```
 
-### 1. Download the Release Artifact
+### 1. Obtain the Matching Develop Build Artifact
 
-Download `flowguard-core-{version}.tgz` and `checksums.sha256` from the [Releases page](https://github.com/koeppben23/governed-runtime/releases) into the target repository root (or note absolute paths).
+Use the `flowguard-core-{version}.tgz` tarball and its matching
+`checksums.sha256` built from the same `develop` commit; see
+[Dogfood installation from source](./development/debugging.md#10-dogfood-installation-from-source).
+Do not download the published `v2.0.0-tp.3` artifact from GitHub Releases for
+these develop instructions: that artifact predates the `develop` surface
+described here (including `--dry-run`, `doctor --strict`, and mandatory
+`--install-scope`). GitHub Releases hosts only published, version-bound release
+artifacts; follow the
+[version-bound v2.0.0-tp.3 installation guide](./release-v2.0.0-tp.3.md) for
+that published artifact. Keep the matching tarball and `checksums.sha256` in the
+target repository root (or note absolute paths).
 
 The installer verifies the tarball by default. Keep `checksums.sha256` next to
 the tarball, or pass its location with `--checksums-file`. Missing or mismatched
@@ -281,8 +293,8 @@ Expected output (truncated):
   Operational readiness checks:
     [warn] OpenCode V2 runtime load, INACTIVE parity, operator UI and reviewer assurance NOT_VERIFIED
   Policy resolution:
-    [NOTE] policy.configured — defaultMode=... source=...
-    [NOTE] policy.resolved — requested=... effective=... source=... gate=...
+    [NOTE] policy.configured — defaultMode=... configScope=... file=...
+    [NOTE] policy.resolved — requested=... effective=... resolutionSource=... gate=... configScope=... file=...
     [NOTE] policy.session — session-effective ... or NOT_VERIFIED
 
   Status: HEALTHY_WITH_WARNINGS
@@ -303,16 +315,19 @@ application or library. The host plugin installer above places
 `@flowguard/core` under the host configuration directory (for example
 `.opencode/node_modules/@flowguard/core`); it does not add the package to your
 project root's dependencies, so a root-level `import ... from '@flowguard/core'`
-fails with `ERR_MODULE_NOT_FOUND`. Library consumers install the release
-tarball directly into their own project, using the same artifact path the
+fails with `ERR_MODULE_NOT_FOUND`. Library consumers install the matching
+build tarball directly into their own project, using the same artifact path the
 `public-api-examples` CI gate verifies.
 
-### 1. Download and Verify the Release Artifact
+### 1. Obtain and Verify the Matching Build Artifact
 
-Download `flowguard-core-{version}.tgz` and `checksums.sha256` from the
-[Releases page](https://github.com/koeppben23/governed-runtime/releases) into
-the same directory (for example `vendor/`). Run verification from that
-directory before installing or executing any package code:
+For the `develop` snapshot, use the `flowguard-core-{version}.tgz` tarball and
+`checksums.sha256` built from the same commit (see
+[Dogfood installation from source](./development/debugging.md#10-dogfood-installation-from-source));
+for a published release, use its version-bound release guide and GitHub Release
+artifact. Put both files in the same directory (for example `vendor/`). Run
+verification from that directory before installing or executing any package
+code:
 
 ```bash
 cd vendor
@@ -443,6 +458,9 @@ npm run flowguard:doctor
 Malformed OpenCode JSON/JSONC blocks installation without changing the file.
 For installer-managed `package.json` recovery, FlowGuard writes a timestamped
 `.flowguard-backup-*` before replacement; a failed backup blocks the write.
+`--dry-run` uses the same package planning logic and reports malformed or
+shape-invalid `package.json` as a planned backup-backed overwrite, never as a
+merge.
 
 Inspect the backup, repair the malformed JSON if needed, then rerun from the
 repository root:

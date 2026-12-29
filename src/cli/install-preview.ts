@@ -9,10 +9,10 @@
  * @version v2
  */
 
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { CliInstallError } from './errors.js';
 import { reviewerDefinitionForPlatform, toCliError } from './install-helpers.js';
+import { planPackageJsonMutation } from './install-json.js';
 import { planInstall } from './install-preflight.js';
 import type { InstallConfigAction } from './install-policy.js';
 import {
@@ -103,21 +103,25 @@ function collectPlatformPaths(ctx: InstallContext, args: CliArgs): string[] {
   return codexPluginSnapshotPaths(args.installScope);
 }
 
-function collectPlannedOps(
+async function collectPlannedOps(
   ctx: InstallContext,
   args: CliArgs,
   tarball: ValidatedTarball,
   configAction: InstallConfigAction,
-): FileOp[] {
+): Promise<FileOp[]> {
   const cfgPath = join(resolveConfigTargetDir(ctx), 'flowguard.json');
   const pkgPath = join(ctx.target, 'package.json');
+  const pkgPlan = await planPackageJsonMutation(pkgPath);
+  const pkgReason =
+    pkgPlan.kind === 'merge'
+      ? 'would merge package.json'
+      : pkgPlan.kind === 'replace-malformed'
+        ? 'would overwrite malformed package.json after creating a timestamped .flowguard-backup-* backup'
+        : 'would write package.json';
   const ops = [
     plannedOp(join(ctx.target, 'vendor', tarball.name), 'would copy verified core tarball'),
     plannedOp(join(ctx.target, MANDATES_FILENAME), 'would write managed mandates'),
-    plannedOp(
-      pkgPath,
-      existsSync(pkgPath) ? 'would merge package.json' : 'would write package.json',
-    ),
+    plannedOp(pkgPath, pkgReason),
     plannedOp(
       cfgPath,
       configAction === 'merge'
@@ -184,7 +188,9 @@ export async function previewInstall(args: CliArgs): Promise<CliResult> {
           (plan.policyPlan.downgradeAuthorized ? ' (explicitly authorized downgrade)' : ''),
       });
     }
-    ctx.ops.push(...collectPlannedOps(ctx, args, plan.tarball, plan.policyPlan.configAction));
+    ctx.ops.push(
+      ...(await collectPlannedOps(ctx, args, plan.tarball, plan.policyPlan.configAction)),
+    );
     ctx.notices.push({
       kind: 'status',
       message:

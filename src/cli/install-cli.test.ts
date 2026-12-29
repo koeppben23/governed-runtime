@@ -24,6 +24,7 @@ import {
   isDirectCliExecution,
   main,
 } from './install.js';
+import { getUsage } from './install-output.js';
 import { PACKAGE_VERSION, type CliResult, type DoctorCheck } from './install-types.js';
 import { createMockTarball, setupCliTestEnvironment } from './install-test-helpers.test.js';
 
@@ -63,6 +64,22 @@ vi.mock('node:child_process', async (importOriginal) => {
 });
 
 setupCliTestEnvironment();
+
+describe('cli/getUsage', () => {
+  it('separates a non-activating headless prompt from native /start activation', () => {
+    const usage = getUsage();
+    expect(usage).toContain(
+      'flowguard run --host opencode -- "Inspect the project without activating FlowGuard"',
+    );
+    expect(usage).not.toMatch(/flowguard run[^\n]*\/start/);
+    expect(usage).toContain('Headless prompt examples do not activate governance.');
+    expect(usage).toContain(
+      'Native OpenCode governance activation (inside an OpenCode session; not via flowguard run):',
+    );
+    expect(usage.split('\n').map((line) => line.trim())).toContain('/start team-ci');
+    expect(usage).not.toContain('/hydrate');
+  });
+});
 
 describe('cli/formatResult', () => {
   describe('HAPPY', () => {

@@ -102,9 +102,15 @@ For compliance-required environments (banks, healthcare, etc.).
 
 ### Via Command
 
-```bash
-/hydrate policyMode=regulated
+Activate governance with the native `/start` command and the optional policy
+mode:
+
+```text
+/start regulated
 ```
+
+`/start` is the activation path; `/hydrate` only reloads an already authorized
+session and is not an activation substitute.
 
 ### Via Configuration
 
