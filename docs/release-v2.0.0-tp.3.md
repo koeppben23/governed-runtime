@@ -135,7 +135,8 @@ The first governed ticket workflow runs in this order:
 `/start` → `/task` → `/plan` → `/approve` → `/implement` → `/approve` → `/export`.
 
 1. `/start` — activate governance for this root session.
-2. `/task <description>` — record the governed task.
+2. `/task` — record the governed task. A small concrete first task for most
+   repositories is `/task Add a short README note explaining how to run the test suite`.
 3. `/plan` — generate the plan and run its independent review loop.
 4. `/approve` — approve the plan at `PLAN_REVIEW`.
 5. `/implement` — implement the approved plan; FlowGuard runs validation and the
@@ -147,12 +148,23 @@ The first governed ticket workflow runs in this order:
    persisted; in regulated mode the mandatory regulated archive is created and
    verified as part of that completion chain.
 
-Verify completion after `/export` with `/status` in OpenCode (it must report
-`COMPLETE` with persisted export evidence), and verify the session read-only
-from the repository root with the same artifact:
+Verify completion after `/export`:
+
+1. In OpenCode, `/status` must report `COMPLETE` with persisted export evidence.
+2. From the repository root, list the workspace sessions with the same artifact:
 
 ```bash
-npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard inspect --session <session-id>
+npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard inspect
+```
+
+The list shows each FlowGuard session UUID in its `SESSION ID` column. Copy the
+UUID of the session you just completed from that column (the FlowGuard session
+ID, not the OpenCode host-session ID), assign it to `SESSION_ID`, and run the
+single-session compliance report:
+
+```bash
+SESSION_ID='paste-flowguard-session-id-from-the-list'
+npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard inspect --session "$SESSION_ID"
 ```
 
 The inspect report verifies the session audit chain and compliance evidence
@@ -168,11 +180,12 @@ policy-preservation or downgrade guard; omitting `--policy-mode` resets the
 policy to the CLI default `team`.
 
 ```bash
+POLICY_MODE="$(node -p 'JSON.parse(require("fs").readFileSync(".opencode/flowguard.json","utf8")).policy.defaultMode')"
 npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard install \
   --host opencode --install-scope repo \
   --core-tarball ./flowguard-core-2.0.0-tp.3.tgz \
   --checksums-file ./checksums.sha256 \
-  --policy-mode <existing-policy-mode> --force --no-restart-host
+  --policy-mode "$POLICY_MODE" --force --no-restart-host
 ```
 
 To remove the repository-scoped installation, use the same host and scope:

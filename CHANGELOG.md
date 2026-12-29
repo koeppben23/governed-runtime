@@ -68,9 +68,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   resolution source in doctor; align archive, commands, and security docs with
   the regulated completion chain (`/approve` → `EXPORT_READY`, `/export` →
   `EXPORT_MATERIALIZED` → `COMPLETE`); extend the published `v2.0.0-tp.3` guide
-  through the first verified export and point `develop` installs to a matching
-  commit build instead of GitHub Releases; replace the stale `/hydrate`
-  activation example in CLI help and policy docs with native `/start`; and add
+  through the first verified export with a concrete example task and
+  session-list/single-session verification, and point `develop` installs to a
+  matching commit build instead of GitHub Releases; replace the stale
+  `/hydrate` activation example in CLI help and policy docs with native
+  `/start`, keeping headless prompt examples explicitly non-activating; and add
   a top-level README path chooser for users and contributors.
 
 ### Added

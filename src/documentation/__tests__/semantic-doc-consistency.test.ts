@@ -161,7 +161,17 @@ describe('semantic documentation consistency', () => {
     expect(allCodeBlocks).toContain('/start');
     expect(allCodeBlocks).not.toContain('/hydrate');
     expect(normalizedGuide).toContain('/status');
-    expect(executableCommands).toContain('flowguard inspect --session <session-id>');
+    expect(normalizedGuide).toContain(
+      '/task Add a short README note explaining how to run the test suite',
+    );
+    expect(executableCommands).toContain(
+      'npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard inspect\n',
+    );
+    expect(executableCommands).toContain('flowguard inspect --session "$SESSION_ID"');
+    expect(executableCommands).not.toMatch(/--[a-z-]+\s+</);
+    expect(normalizedGuide).toContain('SESSION ID');
+    expect(normalizedGuide).toContain('not the OpenCode host-session ID');
+    expect(normalizedGuide).toContain("SESSION_ID='paste-flowguard-session-id-from-the-list'");
 
     const installation = read('docs/installation.md').replace(/\s+/g, ' ');
     expect(installation).toContain('built from the same `develop` commit');
@@ -184,7 +194,11 @@ describe('semantic documentation consistency', () => {
 
   it('uses native /start activation in CLI help and policy documentation', () => {
     const usage = getUsage();
-    expect(usage).toContain('flowguard run --host opencode -- "/start team-ci"');
+    expect(usage).toContain(
+      'flowguard run --host opencode -- "Inspect the project without activating FlowGuard"',
+    );
+    expect(usage).not.toMatch(/flowguard run[^\n]*\/start/);
+    expect(usage.split('\n').map((line) => line.trim())).toContain('/start team-ci');
     expect(usage).not.toContain('/hydrate');
     const policies = read('docs/policies.md');
     const setting = policies.slice(

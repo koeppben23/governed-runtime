@@ -346,9 +346,13 @@ Examples:
   npx --package ./flowguard-core-${v}.tgz flowguard doctor --host opencode --install-scope repo
   npx --package ./flowguard-core-${v}.tgz flowguard doctor --host opencode --install-scope repo --strict
   npx --package ./flowguard-core-${v}.tgz flowguard uninstall --host opencode --install-scope repo
-  npx --package ./flowguard-core-${v}.tgz flowguard run --host opencode -- "/start team-ci"
+  npx --package ./flowguard-core-${v}.tgz flowguard run --host opencode -- "Inspect the project without activating FlowGuard"
   npx --package ./flowguard-core-${v}.tgz flowguard run --host claude-code -- "Run /validate"
   npx --package ./flowguard-core-${v}.tgz flowguard run --host codex -- "Run /status"
   npx --package ./flowguard-core-${v}.tgz flowguard serve --host opencode --port 4096
+
+Headless prompt examples do not activate governance.
+Native OpenCode governance activation (inside an OpenCode session; not via flowguard run):
+  /start team-ci
 `;
 }

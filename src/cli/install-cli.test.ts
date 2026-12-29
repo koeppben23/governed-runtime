@@ -66,9 +66,17 @@ vi.mock('node:child_process', async (importOriginal) => {
 setupCliTestEnvironment();
 
 describe('cli/getUsage', () => {
-  it('shows native /start activation with an optional policy mode, not /hydrate', () => {
+  it('separates a non-activating headless prompt from native /start activation', () => {
     const usage = getUsage();
-    expect(usage).toContain('flowguard run --host opencode -- "/start team-ci"');
+    expect(usage).toContain(
+      'flowguard run --host opencode -- "Inspect the project without activating FlowGuard"',
+    );
+    expect(usage).not.toMatch(/flowguard run[^\n]*\/start/);
+    expect(usage).toContain('Headless prompt examples do not activate governance.');
+    expect(usage).toContain(
+      'Native OpenCode governance activation (inside an OpenCode session; not via flowguard run):',
+    );
+    expect(usage.split('\n').map((line) => line.trim())).toContain('/start team-ci');
     expect(usage).not.toContain('/hydrate');
   });
 });
