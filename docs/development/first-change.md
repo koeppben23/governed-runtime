@@ -11,7 +11,21 @@ Add `remainingCheckCount` to the `flowguard_run_check` response so callers can
 read how many active checks still need to pass without inspecting the
 `remainingChecks` array length themselves.
 
-## 2. Make the change in the owning file
+## 2. Create the topic branch
+
+Before making any edit, branch from current `develop` with the canonical prefix
+for this change type (`docs/`, `fix/`, `feat/`, `test/`, `refactor/`,
+`chore/`). For this additive feature:
+
+```sh
+git switch develop
+git pull --ff-only origin develop
+git switch -c feat/run-check-remaining-count
+```
+
+The rest of this walkthrough runs on that topic branch.
+
+## 3. Make the change in the owning file
 
 The response is assembled in
 [`src/integration/tools/validation/run-check-presentation.ts`](../../src/integration/tools/validation/run-check-presentation.ts)
@@ -39,7 +53,7 @@ The tool entry (`run-check-tool.ts`) calls `formatRunCheckResponse` and returns
 its value; the function serializes the response itself, so no adapter change is
 required.
 
-## 3. Know what you are and are not changing
+## 4. Know what you are and are not changing
 
 - **Changed:** the public, host-visible tool response — an additive field. Agents
   that ignore it keep working; agents that read it get the derived count.
@@ -51,7 +65,7 @@ required.
   If a field ever needs to outlive the response or bind decisions, it belongs in
   `src/state/` and needs the schema/replay treatment instead.
 
-## 4. Prove it with a deterministic test
+## 5. Prove it with a deterministic test
 
 The existing case in
 [`src/integration/tools/run-check-tool.test.ts`](../../src/integration/tools/run-check-tool.test.ts)
@@ -99,7 +113,7 @@ Also add `remainingCheckCount?: number;` to the test-local `RunCheckResult` type
 in the same file (and replace the conditional `remainingChecks` case with this
 deterministic one).
 
-## 5. Placement and architecture rules
+## 6. Placement and architecture rules
 
 - No new file is added, so **no placement entry** is required. The file is owned
   by `tools-validation` in
@@ -114,33 +128,44 @@ deterministic one).
   [file-change checklist](./architecture-map.md#add-move-or-delete-a-production-file)
   instead of this section.
 
-## 6. Run the checks
+## 7. Run the checks
 
 ```sh
+# Targeted regression test
 npx vitest run --project integration src/integration/tools/run-check-tool.test.ts
+# Full integration suite required by src/integration/AGENTS.md
+npx vitest run --project integration
 npm run check:format
 npm run check
 npm run lint:strict
 npm run test:architecture
+# Required when documentation or generated docs change; this walkthrough edits CHANGELOG.md
+npm run check:doc-drift
 ```
 
-## 7. Open the pull request
+## 8. Open the pull request
 
-The short path is complete when the change is reviewable:
+Synchronize any affected documentation in the same change, then complete the
+reviewable short path:
 
-1. Create the topic branch from `develop` with the canonical prefix for the
-   change type (`docs/`, `fix/`, `feat/`, `test/`, `refactor/`, `chore/`).
-2. Add a completed-change entry under `[Unreleased]` in `CHANGELOG.md` — this
+1. Add a completed-change entry under `[Unreleased]` in `CHANGELOG.md` — this
    is mandatory for every PR.
-3. Commit with a Conventional Commit subject, for example
-   `test(run-check): pin the remaining-check count`.
+2. Commit with a Conventional Commit subject, for example
+   `feat(run-check): expose remaining-check count`.
+3. After the commit and before opening the PR, verify the PR documentation
+   contract:
+
+   ```sh
+   npm run check:pr-documentation -- origin/develop HEAD
+   ```
+
 4. Open the PR against `develop`, fill out the template (Touched Surface, Risk
    Class, verification commands), and link the issue.
 5. Wait for CI. Branch naming, commit types, the merge strategy, and the
    required checks are owned by [CONTRIBUTING.md](../../CONTRIBUTING.md); this
    walkthrough does not replace that contract.
 
-## 8. What a reviewer looks for
+## 9. What a reviewer looks for
 
 - The field is genuinely additive and derived — no schema, state, audit, or
   digest authority changed.

@@ -6,12 +6,187 @@
  * @test-policy HAPPY, BAD, CORNER, EDGE
  */
 
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { vitestConfig } from '../../../vitest.config.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+
+interface VitestProjectLike {
+  readonly test?: {
+    readonly name?: string;
+    readonly include?: readonly string[];
+    readonly exclude?: readonly string[];
+  };
+}
+
+interface ResolvedVitestProject {
+  readonly name: string;
+  readonly include: readonly RegExp[];
+  readonly exclude: readonly RegExp[];
+}
+
+function globToRegExp(glob: string): RegExp {
+  const pattern = glob
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*\*\//g, '__DOUBLE_STAR_SLASH__')
+    .replace(/\*\*/g, '__DOUBLE_STAR__')
+    .replace(/\*/g, '[^/]*')
+    .replace(/__DOUBLE_STAR_SLASH__/g, '(?:.*/)?')
+    .replace(/__DOUBLE_STAR__/g, '.*');
+  return new RegExp(`^${pattern}$`);
+}
+
+function resolveVitestProjects(): ResolvedVitestProject[] {
+  const testConfig = vitestConfig.test as unknown as
+    { readonly projects?: readonly VitestProjectLike[] } | undefined;
+  return (testConfig?.projects ?? []).flatMap((project) => {
+    const name = project.test?.name;
+    if (!name) return [];
+    return [
+      {
+        name,
+        include: (project.test?.include ?? []).map(globToRegExp),
+        exclude: (project.test?.exclude ?? []).map(globToRegExp),
+      },
+    ];
+  });
+}
+
+const VITEST_PROJECTS = resolveVitestProjects();
+
+function extractVitestCommands(markdown: string): string[] {
+  const flattened = markdown.replace(/\\\r?\n\s*/g, ' ');
+  const commands: string[] = [];
+  for (const line of flattened.split('\n')) {
+    let from = 0;
+    while (true) {
+      const index = line.indexOf('npx vitest run', from);
+      if (index === -1) break;
+      let candidate = line.slice(index);
+      const nextBacktick = candidate.indexOf('`');
+      if (nextBacktick >= 0) candidate = candidate.slice(0, nextBacktick);
+      candidate = candidate.replace(/\s+#.*$/, '').trim();
+      commands.push(candidate);
+      from = index + 'npx vitest run'.length;
+    }
+  }
+  return commands;
+}
+
+function tokenizeCommand(command: string): string[] {
+  return [...command.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(
+    (match) => match[1] ?? match[2] ?? match[3] ?? '',
+  );
+}
+
+function collectTestFiles(directory: string, files: string[]): void {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.name === 'node_modules') continue;
+    const full = join(directory, entry.name);
+    if (entry.isDirectory()) collectTestFiles(full, files);
+    else if (entry.isFile() && entry.name.endsWith('.test.ts')) files.push(full);
+  }
+}
+
+function projectsForFile(file: string): string[] {
+  const normalized = relative(ROOT, file).replace(/\\/g, '/');
+  return VITEST_PROJECTS.filter(
+    (project) =>
+      project.include.some((pattern) => pattern.test(normalized)) &&
+      !project.exclude.some((pattern) => pattern.test(normalized)),
+  ).map((project) => project.name);
+}
+
+function validateVitestCommand(command: string): string[] {
+  const errors: string[] = [];
+  const tokens = tokenizeCommand(command);
+  if (tokens[0] !== 'npx' || tokens[1] !== 'vitest' || tokens[2] !== 'run') {
+    return [`unrecognized Vitest command: ${command}`];
+  }
+
+  const requestedProjects: string[] = [];
+  const targets: string[] = [];
+  const valueOptions = new Set([
+    '-t',
+    '--testNamePattern',
+    '--maxWorkers',
+    '--minWorkers',
+    '--config',
+    '--root',
+    '--dir',
+    '--testTimeout',
+  ]);
+  for (let index = 3; index < tokens.length; index += 1) {
+    const token = tokens[index] ?? '';
+    if (token === '--project') {
+      const value = tokens[index + 1];
+      if (!value) {
+        errors.push(`${command}: --project requires a value`);
+        break;
+      }
+      requestedProjects.push(value);
+      index += 1;
+    } else if (token.startsWith('--project=')) {
+      const value = token.slice('--project='.length);
+      if (value) requestedProjects.push(value);
+      else errors.push(`${command}: --project requires a value`);
+    } else if (token.startsWith('-')) {
+      if (valueOptions.has(token)) index += 1;
+    } else {
+      targets.push(token);
+    }
+  }
+
+  const projectNames = new Set(VITEST_PROJECTS.map((project) => project.name));
+  for (const project of requestedProjects) {
+    if (!projectNames.has(project)) {
+      errors.push(`${command}: unknown Vitest project '${project}'`);
+    }
+  }
+
+  for (const target of targets) {
+    if (/[<>*{}$]/.test(target)) continue;
+    const full = join(ROOT, target);
+    if (!existsSync(full)) {
+      errors.push(`${command}: missing test target '${target}'`);
+      continue;
+    }
+    const files: string[] = [];
+    if (statSync(full).isDirectory()) {
+      collectTestFiles(full, files);
+      if (files.length === 0) {
+        errors.push(`${command}: no test files found under '${target}'`);
+        continue;
+      }
+    } else {
+      files.push(full);
+    }
+    for (const file of files) {
+      const covering = projectsForFile(file);
+      const display = relative(ROOT, file).replace(/\\/g, '/');
+      if (covering.length === 0) {
+        errors.push(`${command}: test target '${display}' is not collected by any Vitest project`);
+        continue;
+      }
+      if (
+        requestedProjects.length > 0 &&
+        !covering.some((project) => requestedProjects.includes(project))
+      ) {
+        errors.push(
+          `${command}: test target '${display}' belongs to ${covering.join('/')} but command selects ${requestedProjects.join('/')}`,
+        );
+      }
+    }
+  }
+  return errors;
+}
+
+function validateDocumentedVitestCommands(markdown: string): string[] {
+  return extractVitestCommands(markdown).flatMap(validateVitestCommand);
+}
 
 function read(relativePath: string): string {
   return readFileSync(join(ROOT, relativePath), 'utf-8').replace(/\r\n/g, '\n');
@@ -103,6 +278,57 @@ describe('contributor experience documentation contract', () => {
     expect(errors).toEqual([]);
   });
 
+  it('validates documented Vitest test targets and their project assignments', () => {
+    let commandCount = 0;
+    const errors: string[] = [];
+    for (const file of contributorMarkdownFiles()) {
+      const commands = extractVitestCommands(read(file));
+      commandCount += commands.length;
+      for (const command of commands) {
+        errors.push(...validateVitestCommand(command).map((error) => `${file}: ${error}`));
+      }
+    }
+    expect(commandCount).toBeGreaterThan(10);
+    expect(errors).toEqual([]);
+  });
+
+  it('rejects missing Vitest targets, unknown projects, and mismatched project assignments', () => {
+    const markdown = (command: string): string => `\`\`\`sh\n${command}\n\`\`\`\n`;
+    expect(
+      validateDocumentedVitestCommands(
+        markdown('npx vitest run --project unit src/providers/nonexistent.test.ts'),
+      ),
+    ).toEqual([expect.stringContaining("missing test target 'src/providers/nonexistent.test.ts'")]);
+    expect(
+      validateDocumentedVitestCommands(
+        markdown('npx vitest run --project unit src/integration/tools/run-check-tool.test.ts'),
+      ),
+    ).toEqual([
+      expect.stringContaining(
+        "test target 'src/integration/tools/run-check-tool.test.ts' belongs to integration but command selects unit",
+      ),
+    ]);
+    expect(
+      validateDocumentedVitestCommands(
+        markdown('npx vitest run --project unknown src/config/profile-core.test.ts'),
+      ),
+    ).toEqual(
+      expect.arrayContaining([expect.stringContaining("unknown Vitest project 'unknown'")]),
+    );
+    expect(
+      validateDocumentedVitestCommands(
+        'Run `npx vitest run --project unit src/providers/registry-validation.test.ts`.',
+      ),
+    ).toEqual([]);
+    expect(
+      validateDocumentedVitestCommands(
+        markdown(
+          'FLOWGUARD_STATUS_BENCHMARK=1 npx vitest run --project integration \\\n  src/integration/tools-execute-status.test.ts -t "BENCHMARK: compact fast path"',
+        ),
+      ),
+    ).toEqual([]);
+  });
+
   it('keeps contributor TypeScript examples on explicit ESM import suffixes', () => {
     const errors: string[] = [];
     for (const file of contributorMarkdownFiles()) {
@@ -155,6 +381,14 @@ describe('contributor experience documentation contract', () => {
     expect(guide).toContain('`[Unreleased]`');
     expect(guide).toContain('extension-points.md');
     expect(guide).toContain('architecture-map.md#add-move-or-delete-a-production-file');
+    expect(guide).toContain('git switch -c feat/run-check-remaining-count');
+    expect(guide.indexOf('git switch -c')).toBeLessThan(guide.indexOf('## 3. Make the change'));
+    expect(guide).toContain('npx vitest run --project integration\n');
+    expect(guide).toContain('npm run check:doc-drift');
+    expect(guide).toContain('npm run check:pr-documentation -- origin/develop HEAD');
+    expect(guide.indexOf('npm run check:pr-documentation -- origin/develop HEAD')).toBeLessThan(
+      guide.indexOf('Open the PR against `develop`'),
+    );
   });
 
   it('keeps contributor process references resolvable and free of stale boilerplate', () => {
