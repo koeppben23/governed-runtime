@@ -6,13 +6,13 @@
  * @test-policy HAPPY, BAD, CORNER, EDGE
  */
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ARCHIVE_MANIFEST_SCHEMA_VERSION } from '../../archive/types.js';
-import { formatDoctor } from '../../cli/install-output.js';
-import { TERMINAL } from '../../machine/topology.js';
+import { formatDoctor, getUsage } from '../../cli/install-output.js';
+import { TERMINAL, TRANSITIONS } from '../../machine/topology.js';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
@@ -142,12 +142,58 @@ describe('semantic documentation consistency', () => {
     expect(executableCommands).toContain(
       'npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard uninstall',
     );
+    const allCodeBlocks = [...guide.matchAll(/```[^\n]*\n([\s\S]*?)```/g)]
+      .map((match) => match[1] ?? '')
+      .join('\n');
+    for (const unsupported of ['--dry-run', '--strict', '--allow-policy-downgrade']) {
+      expect(allCodeBlocks, `release guide code blocks must not use ${unsupported}`).not.toContain(
+        unsupported,
+      );
+    }
+    expect(normalizedGuide).toContain(
+      '### 4. Activate Governance and Complete the First Governed Workflow',
+    );
+    expect(normalizedGuide).toContain(
+      '`/start` → `/task` → `/plan` → `/approve` → `/implement` → `/approve` → `/export`',
+    );
+    expect(normalizedGuide).toContain('`/hydrate` only reloads an already authorized session');
+    expect(normalizedGuide).toContain('cannot activate');
+    expect(allCodeBlocks).toContain('/start');
+    expect(allCodeBlocks).not.toContain('/hydrate');
+    expect(normalizedGuide).toContain('/status');
+    expect(executableCommands).toContain('flowguard inspect --session <session-id>');
+
+    const installation = read('docs/installation.md').replace(/\s+/g, ' ');
+    expect(installation).toContain('built from the same `develop` commit');
+    expect(installation).toContain(
+      'Do not download the published `v2.0.0-tp.3` artifact from GitHub Releases for these develop instructions',
+    );
+    expect(installation).toContain(
+      'GitHub Releases hosts only published, version-bound release artifacts',
+    );
+    expect(installation).not.toContain(
+      'Download `flowguard-core-{version}.tgz` and `checksums.sha256` from the [Releases page]',
+    );
 
     for (const path of ['docs/installation.md', 'docs/quick-start.md', 'docs/index.md']) {
       expect(read(path), `${path} must link the version-bound release guide`).toContain(
         'release-v2.0.0-tp.3.md',
       );
     }
+  });
+
+  it('uses native /start activation in CLI help and policy documentation', () => {
+    const usage = getUsage();
+    expect(usage).toContain('flowguard run --host opencode -- "/start team-ci"');
+    expect(usage).not.toContain('/hydrate');
+    const policies = read('docs/policies.md');
+    const setting = policies.slice(
+      policies.indexOf('## Setting Policy Mode'),
+      policies.indexOf('## Review Challenge Policy'),
+    );
+    expect(setting).toContain('/start regulated');
+    expect(setting).not.toContain('/hydrate policyMode=');
+    expect(setting).toContain('`/hydrate` only reloads an already authorized');
   });
 
   it('removes stale release-version examples from current product docs', () => {
@@ -278,6 +324,35 @@ describe('semantic documentation consistency', () => {
     expect(read('docs/commands.md')).toContain('VALIDATION automatically executes');
   });
 
+  it('derives regulated completion semantics from topology and rejects approval-only completion docs', () => {
+    const approvalTarget = TRANSITIONS.get('EVIDENCE_REVIEW')?.get('APPROVE');
+    const exportTarget = TRANSITIONS.get('EXPORT_READY')?.get('EXPORT_MATERIALIZED');
+    expect(approvalTarget).toBe('EXPORT_READY');
+    expect(exportTarget).toBe('COMPLETE');
+    const sequence = `EVIDENCE_REVIEW → APPROVE → ${approvalTarget} → EXPORT_MATERIALIZED → ${exportTarget}`;
+    for (const path of ['docs/archive.md', 'docs/commands.md', 'docs/security-hardening.md']) {
+      const content = read(path);
+      expect(content, path).toContain(sequence);
+      expect(content, path).not.toMatch(
+        /EVIDENCE_REVIEW\s*(?:→|->)\s*APPROVE\s*(?:→|->)\s*COMPLETE/,
+      );
+    }
+    const markdownFiles: string[] = ['README.md'];
+    const collect = (directory: string): void => {
+      for (const entry of readdirSync(join(REPO_ROOT, directory), { withFileTypes: true })) {
+        const child = `${directory}/${entry.name}`;
+        if (entry.isDirectory()) collect(child);
+        else if (entry.name.endsWith('.md')) markdownFiles.push(child);
+      }
+    };
+    collect('docs');
+    for (const file of markdownFiles) {
+      expect(read(file), file).not.toMatch(
+        /EVIDENCE_REVIEW\s*(?:→|->)\s*APPROVE\s*(?:→|->)\s*COMPLETE/,
+      );
+    }
+  });
+
   it('keeps documented doctor output aligned with the formatter contract', () => {
     const sample = formatDoctor(
       [
@@ -300,6 +375,12 @@ describe('semantic documentation consistency', () => {
       );
       expect(content, path).not.toContain('Platform characteristics:');
       expect(content, path).toContain('Status: HEALTHY_WITH_WARNINGS');
+      expect(content, path).toContain(
+        'policy.configured — defaultMode=... configScope=... file=...',
+      );
+      expect(content, path).toContain(
+        'policy.resolved — requested=... effective=... resolutionSource=... gate=... configScope=... file=...',
+      );
     }
   });
 });

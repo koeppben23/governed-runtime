@@ -101,6 +101,64 @@ describe('install --dry-run', () => {
     expect(existsSync(path.join(tmpDir, '.install.lock'))).toBe(false);
   });
 
+  it.each([
+    ['malformed JSON', '{ not valid json }'],
+    ['JSON null', 'null'],
+    ['JSON string', '"text"'],
+    ['JSON number', '42'],
+    ['JSON array root', '[]'],
+    ['null dependencies shape', '{"dependencies":null}'],
+    ['invalid dependencies shape', '{"dependencies":[]}'],
+  ])(
+    'plans an explicit backup-backed package.json overwrite for %s without mutating',
+    async (_name, content) => {
+      const tarball = await createMockTarball();
+      const pkgDir = path.join(tmpDir, '.opencode');
+      const pkgPath = path.join(pkgDir, 'package.json');
+      await mkdir(pkgDir, { recursive: true });
+      await writeFile(pkgPath, content, 'utf-8');
+      const before = await treeFingerprint(tmpDir);
+      const result = await install(
+        repoArgs({
+          coreTarball: tarball,
+          dryRun: true,
+          policyMode: 'team',
+          policyModeExplicit: true,
+        }),
+      );
+      expect(result.errors).toEqual([]);
+      const pkgOp = result.ops.find((op) =>
+        op.path.endsWith(path.join('.opencode', 'package.json')),
+      );
+      expect(pkgOp?.action).toBe('planned');
+      expect(pkgOp?.reason).toContain('would overwrite malformed package.json');
+      expect(pkgOp?.reason).toContain('.flowguard-backup-');
+      expect(await treeFingerprint(tmpDir)).toEqual(before);
+    },
+  );
+
+  it('keeps the merge preview for a valid package.json object without mutating', async () => {
+    const tarball = await createMockTarball();
+    const pkgDir = path.join(tmpDir, '.opencode');
+    const pkgPath = path.join(pkgDir, 'package.json');
+    await mkdir(pkgDir, { recursive: true });
+    await writeFile(pkgPath, '{"name":"demo","dependencies":{}}', 'utf-8');
+    const before = await treeFingerprint(tmpDir);
+    const result = await install(
+      repoArgs({
+        coreTarball: tarball,
+        dryRun: true,
+        policyMode: 'team',
+        policyModeExplicit: true,
+      }),
+    );
+    expect(result.errors).toEqual([]);
+    const pkgOp = result.ops.find((op) => op.path.endsWith(path.join('.opencode', 'package.json')));
+    expect(pkgOp?.action).toBe('planned');
+    expect(pkgOp?.reason).toBe('dry-run: would merge package.json');
+    expect(await treeFingerprint(tmpDir)).toEqual(before);
+  });
+
   it('reports a rejected downgrade without changing existing configuration', async () => {
     const tarball = await createMockTarball();
     const config = {

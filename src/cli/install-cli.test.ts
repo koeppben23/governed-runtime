@@ -24,6 +24,7 @@ import {
   isDirectCliExecution,
   main,
 } from './install.js';
+import { getUsage } from './install-output.js';
 import { PACKAGE_VERSION, type CliResult, type DoctorCheck } from './install-types.js';
 import { createMockTarball, setupCliTestEnvironment } from './install-test-helpers.test.js';
 
@@ -63,6 +64,14 @@ vi.mock('node:child_process', async (importOriginal) => {
 });
 
 setupCliTestEnvironment();
+
+describe('cli/getUsage', () => {
+  it('shows native /start activation with an optional policy mode, not /hydrate', () => {
+    const usage = getUsage();
+    expect(usage).toContain('flowguard run --host opencode -- "/start team-ci"');
+    expect(usage).not.toContain('/hydrate');
+  });
+});
 
 describe('cli/formatResult', () => {
   describe('HAPPY', () => {

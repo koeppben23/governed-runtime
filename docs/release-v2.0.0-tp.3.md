@@ -115,6 +115,50 @@ OpenCode V2 watches plugin/config changes; use `/reload` to force rediscovery.
 Installed Desktop/product and accessibility acceptance remains tracked in
 #1196 and is not claimed by this guide.
 
+### 4. Activate Governance and Complete the First Governed Workflow
+
+Installation does not activate governance. After the host has loaded the
+installed plugin, open the repository root in OpenCode and activate governance
+explicitly in the root session:
+
+```text
+/start
+```
+
+`/start` is the native activation command; an optional single argument selects a
+policy mode supported by this artifact (for example `/start regulated`).
+`/hydrate` only reloads an already authorized session and cannot activate
+governance; do not use `/hydrate` as an activation substitute.
+
+The first governed ticket workflow runs in this order:
+
+`/start` → `/task` → `/plan` → `/approve` → `/implement` → `/approve` → `/export`.
+
+1. `/start` — activate governance for this root session.
+2. `/task <description>` — record the governed task.
+3. `/plan` — generate the plan and run its independent review loop.
+4. `/approve` — approve the plan at `PLAN_REVIEW`.
+5. `/implement` — implement the approved plan; FlowGuard runs validation and the
+   independent implementation review.
+6. `/approve` — approve the evidence gate at `EVIDENCE_REVIEW`; this advances
+   only to `EXPORT_READY` and does not complete the workflow.
+7. `/export` — materialize and persist the verifiable completion export. The
+   workflow reaches `COMPLETE` only after `EXPORT_MATERIALIZED` evidence is
+   persisted; in regulated mode the mandatory regulated archive is created and
+   verified as part of that completion chain.
+
+Verify completion after `/export` with `/status` in OpenCode (it must report
+`COMPLETE` with persisted export evidence), and verify the session read-only
+from the repository root with the same artifact:
+
+```bash
+npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard inspect --session <session-id>
+```
+
+The inspect report verifies the session audit chain and compliance evidence
+read-only. A successful `/approve` at `EVIDENCE_REVIEW` alone is not workflow
+completion.
+
 ## Reinstall and Uninstall
 
 Before a `--force` reinstall, read `policy.defaultMode` from

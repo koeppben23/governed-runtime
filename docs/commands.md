@@ -633,8 +633,13 @@ and the source enum `ArchiveFindingCodeSchema` in `src/archive/types.ts`
 `audit_chain_invalid`, `timestamp_unanchored`, `tsa_verification_failed`, plus
 per-artifact binding codes).
 
-**Regulated mode:** In regulated mode, clean completion (`EVIDENCE_REVIEW → APPROVE → COMPLETE`) triggers
-synchronous archive creation + verification. The `regulatedArchiveStatus` field on session state tracks the lifecycle
+**Regulated mode:** In regulated mode, clean completion
+(`EVIDENCE_REVIEW → APPROVE → EXPORT_READY → EXPORT_MATERIALIZED → COMPLETE`)
+requires `/export` to materialize and persist the completion export evidence and
+then binds synchronous archive creation + verification to the completed session.
+Approval at `EVIDENCE_REVIEW` stops at `EXPORT_READY`; it does not trigger
+completion or the regulated archive lifecycle. The `regulatedArchiveStatus`
+field on session state tracks the lifecycle
 (`pending` → `created` → `verified` or `failed`). Checksum sidecar failure is fatal in regulated mode. Manual redacted sharing exports use `not_verifiable`, never `failed`, when raw evidence was intentionally excluded.
 
 **Note:** This is an operational export action. The original session is preserved.

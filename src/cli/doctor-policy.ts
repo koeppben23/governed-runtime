@@ -109,16 +109,24 @@ async function resolveSessionPolicyCheck(scope: InstallScope): Promise<DoctorChe
   }
 }
 
-function configuredPolicyCheck(config: FlowGuardConfig, cfgPath: string): DoctorCheck {
+function configuredPolicyCheck(
+  config: FlowGuardConfig,
+  cfgPath: string,
+  scope: InstallScope,
+): DoctorCheck {
   return {
     file: 'policy.configured',
     status: 'info',
     check: 'policy-configured',
-    detail: `defaultMode=${config.policy.defaultMode ?? 'unset (runtime fallback: team)'} source=${cfgPath}`,
+    detail: `defaultMode=${config.policy.defaultMode ?? 'unset (runtime fallback: team)'} configScope=${scope} file=${cfgPath}`,
   };
 }
 
-async function resolvedPolicyCheck(config: FlowGuardConfig): Promise<DoctorCheck> {
+async function resolvedPolicyCheck(
+  config: FlowGuardConfig,
+  cfgPath: string,
+  scope: InstallScope,
+): Promise<DoctorCheck> {
   try {
     const centralPolicyPath = process.env['FLOWGUARD_POLICY_PATH'];
     const resolved = await resolvePolicyForHydrate(
@@ -143,7 +151,8 @@ async function resolvedPolicyCheck(config: FlowGuardConfig): Promise<DoctorCheck
       check: 'policy-resolved',
       detail:
         `requested=${resolved.requestedMode} effective=${resolved.effectiveMode} ` +
-        `source=${resolved.effectiveSource} gate=${resolved.effectiveGateBehavior}` +
+        `resolutionSource=${resolved.effectiveSource} gate=${resolved.effectiveGateBehavior} ` +
+        `configScope=${scope} file=${cfgPath}` +
         (suffix ? ` ${suffix}` : ''),
     };
   } catch (error) {
@@ -166,8 +175,8 @@ export async function buildDoctorPolicyResolutionChecks(
   scope: InstallScope,
 ): Promise<DoctorCheck[]> {
   return [
-    configuredPolicyCheck(config, cfgPath),
-    await resolvedPolicyCheck(config),
+    configuredPolicyCheck(config, cfgPath, scope),
+    await resolvedPolicyCheck(config, cfgPath, scope),
     await resolveSessionPolicyCheck(scope),
   ];
 }

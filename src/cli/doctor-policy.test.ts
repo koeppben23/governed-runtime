@@ -26,8 +26,12 @@ describe('doctor policy resolution checks', () => {
     const checks = await buildDoctorPolicyResolutionChecks(config, '/tmp/flowguard.json', 'repo');
     const byCheck = new Map(checks.map((check) => [check.check, check]));
     expect(byCheck.get('policy-configured')?.detail).toContain('defaultMode=regulated');
+    expect(byCheck.get('policy-configured')?.detail).toContain('configScope=repo');
+    expect(byCheck.get('policy-configured')?.detail).toContain('file=/tmp/flowguard.json');
     expect(byCheck.get('policy-resolved')?.detail).toContain('effective=regulated');
-    expect(byCheck.get('policy-resolved')?.detail).toContain('source=repo');
+    expect(byCheck.get('policy-resolved')?.detail).toContain('resolutionSource=repo');
+    expect(byCheck.get('policy-resolved')?.detail).toContain('configScope=repo');
+    expect(byCheck.get('policy-resolved')?.detail).toContain('file=/tmp/flowguard.json');
     expect(byCheck.get('policy-session')?.detail).toContain('NOT_VERIFIED');
 
     const output = formatDoctor(checks, 'opencode');
@@ -36,6 +40,62 @@ describe('doctor policy resolution checks', () => {
     expect(output).toContain('policy.resolved');
     expect(output).toContain('policy.session');
     expect(output).toContain('3 policy resolution note(s)');
+  });
+
+  it('separates the global config file source from the canonical resolution source', async () => {
+    const config = FlowGuardConfigSchema.parse({
+      schemaVersion: 'v1',
+      policy: { defaultMode: 'regulated' },
+    });
+    const globalFile = '/tmp/home/.config/opencode/flowguard.json';
+    const checks = await buildDoctorPolicyResolutionChecks(config, globalFile, 'global');
+    const configured = checks.find((check) => check.check === 'policy-configured')?.detail ?? '';
+    const resolved = checks.find((check) => check.check === 'policy-resolved')?.detail ?? '';
+    expect(configured).toContain('defaultMode=regulated');
+    expect(configured).toContain('configScope=global');
+    expect(configured).toContain(`file=${globalFile}`);
+    expect(resolved).toContain('requested=regulated');
+    expect(resolved).toContain('effective=regulated');
+    expect(resolved).toContain('resolutionSource=repo');
+    expect(resolved).toContain('configScope=global');
+    expect(resolved).toContain(`file=${globalFile}`);
+    expect(resolved).not.toContain('.opencode/flowguard.json');
+    expect(resolved).not.toMatch(/(^|\s)source=/);
+  });
+
+  it('reports a central uplift with file source and resolution source distinct', async () => {
+    const directory = await fs.mkdtemp(path.join(tmpDir, 'central-policy-'));
+    const centralPath = path.join(directory, 'central-policy.json');
+    await fs.writeFile(
+      centralPath,
+      JSON.stringify({ schemaVersion: 'v1', minimumMode: 'regulated' }),
+      'utf-8',
+    );
+    const previous = process.env.FLOWGUARD_POLICY_PATH;
+    process.env.FLOWGUARD_POLICY_PATH = centralPath;
+    try {
+      const config = FlowGuardConfigSchema.parse({
+        schemaVersion: 'v1',
+        policy: { defaultMode: 'team' },
+      });
+      const cfgPath = '/repo/.opencode/flowguard.json';
+      const checks = await buildDoctorPolicyResolutionChecks(config, cfgPath, 'repo');
+      const configured = checks.find((check) => check.check === 'policy-configured')?.detail ?? '';
+      const resolved = checks.find((check) => check.check === 'policy-resolved')?.detail ?? '';
+      expect(configured).toContain('defaultMode=team');
+      expect(configured).toContain('configScope=repo');
+      expect(configured).toContain(`file=${cfgPath}`);
+      expect(resolved).toContain('requested=team');
+      expect(resolved).toContain('effective=regulated');
+      expect(resolved).toContain('resolutionSource=central');
+      expect(resolved).toContain('configScope=repo');
+      expect(resolved).toContain(`file=${cfgPath}`);
+      expect(resolved).toContain('centralMinimum=regulated');
+    } finally {
+      if (previous === undefined) delete process.env.FLOWGUARD_POLICY_PATH;
+      else process.env.FLOWGUARD_POLICY_PATH = previous;
+      await fs.rm(directory, { recursive: true, force: true });
+    }
   });
 
   it('reports a central-minimum resolution error as an error check', async () => {

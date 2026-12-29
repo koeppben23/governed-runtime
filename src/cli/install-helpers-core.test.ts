@@ -30,6 +30,7 @@ import {
   detectInstalledArtifacts,
 } from './install-helpers.js';
 import { MANDATES_FILENAME, PLUGIN_RELATIVE_PATH } from './templates.js';
+import { runWithAdapterLoggerAsync, type AdapterLogger } from '../logging/adapter-logger.js';
 import { rollbackArtifacts } from './install-helpers-rollback.js';
 import { PACKAGE_VERSION } from './install-types.js';
 import {
@@ -105,25 +106,85 @@ describe('install-helpers', () => {
 
       const content = JSON.parse(await fs.readFile(pkgPath, 'utf-8'));
       expect(content.name).toBe('test');
-      expect(content.dependencies['@flowguard/core']).toBeDefined();
+      expect(content.dependencies['@flowguard/core']).toBe(
+        'file:./vendor/flowguard-core-1.0.0.tgz',
+      );
+      expect(content.dependencies['zod']).toBe('^4.0.0');
       expect(content.dependencies['@opencode-ai/plugin']).toBe('^9.9.9');
       expect(content.dependencies['customer-dependency']).toBe('^1.0.0');
+      expect(await fs.readFile(pkgPath, 'utf-8')).toMatch(/\n$/);
+    });
+
+    it('creates the dependencies map when a valid package has none', async () => {
+      const pkgPath = path.join(tmpDir, 'package.json');
+      await fs.writeFile(pkgPath, JSON.stringify({ name: 'no-deps' }));
+      const result = await mergePackageJson(pkgPath, '1.0.0');
+      expect(result.action).toBe('merged');
+      const content = JSON.parse(await fs.readFile(pkgPath, 'utf-8'));
+      expect(content.name).toBe('no-deps');
+      expect(content.dependencies['@flowguard/core']).toBe(
+        'file:./vendor/flowguard-core-1.0.0.tgz',
+      );
+      expect(content.dependencies['zod']).toBe('^4.0.0');
+    });
+
+    it('preserves an existing zod dependency version', async () => {
+      const pkgPath = path.join(tmpDir, 'package.json');
+      await fs.writeFile(
+        pkgPath,
+        JSON.stringify({ name: 'has-zod', dependencies: { zod: '^3.22.0' } }),
+      );
+      const result = await mergePackageJson(pkgPath, '1.0.0');
+      expect(result.action).toBe('merged');
+      const content = JSON.parse(await fs.readFile(pkgPath, 'utf-8'));
+      expect(content.dependencies['zod']).toBe('^3.22.0');
     });
 
     it('backs up malformed JSON before replacing it', async () => {
       const pkgPath = path.join(tmpDir, 'package.json');
       const malformed = '{ not valid json }';
       await fs.writeFile(pkgPath, malformed);
+      const logger: AdapterLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
-      const result = await mergePackageJson(pkgPath, '1.0.0');
+      const result = await runWithAdapterLoggerAsync(logger, () =>
+        mergePackageJson(pkgPath, '1.0.0'),
+      );
       expect(result.action).toBe('written');
       expect(result.reason).toContain('.flowguard-backup-');
 
       const backupPath = await findBackupFor(pkgPath);
       expect(backupPath).not.toBeNull();
+      expect(logger.warn).toHaveBeenCalledWith(
+        'cli',
+        'Package.json malformed or invalid, creating backup and overwriting',
+        { filePath: pkgPath, backupPath },
+      );
       await expect(fs.readFile(backupPath!, 'utf-8')).resolves.toBe(malformed);
       expect(await fs.readFile(pkgPath, 'utf-8')).toContain('@flowguard/core');
     });
+
+    it.each([
+      ['JSON null', 'null'],
+      ['JSON string', '"text"'],
+      ['JSON number', '42'],
+      ['JSON array root', '[]'],
+      ['null dependencies shape', '{"dependencies":null}'],
+      ['invalid dependencies shape', '{"dependencies":[]}'],
+    ])(
+      'backs up and replaces package.json with an invalid package shape: %s',
+      async (_name, content) => {
+        const pkgPath = path.join(tmpDir, 'package.json');
+        await fs.writeFile(pkgPath, content);
+
+        const result = await mergePackageJson(pkgPath, '1.0.0');
+        expect(result.action).toBe('written');
+        expect(result.reason).toContain('malformed');
+        expect(result.reason).toContain('.flowguard-backup-');
+        const backupPath = await findBackupFor(pkgPath);
+        await expect(fs.readFile(backupPath!, 'utf-8')).resolves.toBe(content);
+        expect(await fs.readFile(pkgPath, 'utf-8')).toContain('@flowguard/core');
+      },
+    );
 
     it('blocks malformed package replacement when backup creation fails', async () => {
       const pkgPath = path.join(tmpDir, 'package.json');

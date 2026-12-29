@@ -9,6 +9,17 @@ which checks passed, or who approved the change. FlowGuard makes those steps
 explicit through deterministic workflows, policy-bound decisions, and evidence
 gates in supported host environments.
 
+## Choose your path
+
+- **Use FlowGuard:** start with the
+  [v2.0.0-tp.3 version-bound guide](./docs/release-v2.0.0-tp.3.md) for the
+  published artifact, or [Installation](./docs/installation.md) and
+  [Quick Start](./docs/quick-start.md) for a matching `develop` build.
+- **Contribute to FlowGuard:** start with the
+  [Development Guide](./docs/development/index.md), then
+  [Your First Change](./docs/development/first-change.md) and
+  [CONTRIBUTING.md](./CONTRIBUTING.md).
+
 ## Green checks are not enough
 
 In a Java reference demonstration with a controlled positive and negative run,
