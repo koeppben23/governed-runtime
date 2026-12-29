@@ -5,7 +5,8 @@ be updated in the same change. Process rules live in
 [CONTRIBUTING.md](../../CONTRIBUTING.md); the test layers are described in
 [Testing Strategy](../testing-strategy.md); each layer adds local rules in its
 nested `AGENTS.md`. For a worked example, see
-[Your First Change](./first-change.md).
+[Your First Change](./first-change.md); for the public/internals extension
+boundary, see [Contributor Extension Points](./extension-points.md).
 
 ## Layer entry points
 

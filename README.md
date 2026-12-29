@@ -434,6 +434,8 @@ New to the codebase? Start with the
 [Developer Architecture Map](./docs/development/architecture-map.md), which maps
 change types to owning modules and checks, and to
 [Your First Change](./docs/development/first-change.md), an additive walkthrough.
+Public versus internal extension boundaries and contribution paths are in
+[Contributor Extension Points](./docs/development/extension-points.md).
 Setup, debugging, and command selection are owned there and by
 [docs/testing-strategy.md](./docs/testing-strategy.md); `package.json` is the
 executable script authority.

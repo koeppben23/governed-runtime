@@ -37,6 +37,7 @@ regardless of this short path; see [AGENTS.md](../../AGENTS.md#verification).
 | Document                                                              | Owns                                                                         |
 | --------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | [Developer Architecture Map](./architecture-map.md)                   | Change-type checklists, exact authorities, placement/zone/mutation procedure |
+| [Contributor Extension Points](./extension-points.md)                 | Public versus internal extension boundaries and contribution paths           |
 | [Development and Debugging](./debugging.md)                           | Local setup, debugging, dogfood installation, isolated playgrounds           |
 | [Validation Progress Transport](./validation-progress-transport.md)   | Candidate-host probe evidence, lifecycle counterexample and feature gate     |
 | [Following a State-Changing Operation](./state-changing-operation.md) | Persisted workflow tracing and evidence                                      |

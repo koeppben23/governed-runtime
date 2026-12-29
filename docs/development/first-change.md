@@ -130,11 +130,13 @@ The short path is complete when the change is reviewable:
 
 1. Create the topic branch from `develop` with the canonical prefix for the
    change type (`docs/`, `fix/`, `feat/`, `test/`, `refactor/`, `chore/`).
-2. Commit with a Conventional Commit subject, for example
+2. Add a completed-change entry under `[Unreleased]` in `CHANGELOG.md` — this
+   is mandatory for every PR.
+3. Commit with a Conventional Commit subject, for example
    `test(run-check): pin the remaining-check count`.
-3. Open the PR against `develop`, fill out the template (Touched Surface, Risk
+4. Open the PR against `develop`, fill out the template (Touched Surface, Risk
    Class, verification commands), and link the issue.
-4. Wait for CI. Branch naming, commit types, the merge strategy, and the
+5. Wait for CI. Branch naming, commit types, the merge strategy, and the
    required checks are owned by [CONTRIBUTING.md](../../CONTRIBUTING.md); this
    walkthrough does not replace that contract.
 
@@ -149,4 +151,6 @@ The short path is complete when the change is reviewable:
   response-field-only change.
 
 See the [Developer Architecture Map](./architecture-map.md) for where larger
-changes belong, and [CONTRIBUTING.md](../../CONTRIBUTING.md) for the PR contract.
+changes belong, [Contributor Extension Points](./extension-points.md) when the
+change reaches a tool, provider, host adapter, reason code, or template, and
+[CONTRIBUTING.md](../../CONTRIBUTING.md) for the PR contract.

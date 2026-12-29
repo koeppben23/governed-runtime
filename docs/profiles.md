@@ -146,7 +146,8 @@ Extends Baseline with Angular-specific LLM guidance:
 Custom profiles are an in-process programmatic extension point for consumers
 that embed or call the `@flowguard/core` API. They contribute profile
 selection metadata and LLM `instructions`; they do not register executable
-check executors.
+check executors. For the contributor map of public and internal extension
+points, see [Contributor Extension Points](./development/extension-points.md).
 
 ### Defining a Profile
 

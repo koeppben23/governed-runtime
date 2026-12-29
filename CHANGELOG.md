@@ -38,6 +38,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Harden contributor experience: add a contributor extension-point map that
+  separates the public in-process profile/API surface from internal source
+  contribution paths for built-in profiles, assertion providers, tools and slash
+  commands, host adapters, reason codes, templates, and workflow authorities;
+  correct contributor documentation drift (ESM import suffixes, stale
+  reason-code module counts, unresolved code-of-conduct reference, missing
+  changelog step in the first-change walkthrough, and release issue placeholder);
+  and add contributor-documentation guardrails for cited paths, package exports,
+  documented npm/node commands, first-change symbols, and linked entry points.
 - Harden documentation and release integrity: separate published release and
   `develop` documentation channels, align release status across README and the
   product one-pager, remove stale version examples, consolidate the native
