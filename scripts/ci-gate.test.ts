@@ -79,6 +79,7 @@ const dependencies = [
   'doc-drift',
   'runtime-compat',
   'onboarding-smoke',
+  'cross-version-rollback',
   'smoke',
   'public-api-examples',
 ];
@@ -422,13 +423,22 @@ describe('required ci-gate documentation enforcement', () => {
     expect(onboarding.steps.some((step) => step.run?.includes('uname -m'))).toBe(true);
     expect(dependencies).toContain('runtime-compat');
     expect(dependencies).toContain('onboarding-smoke');
+    expect(dependencies).toContain('cross-version-rollback');
     expect(dependencies).toContain('smoke');
+    const rollback = requiredJob('cross-version-rollback');
+    expect(rollback.steps.some((step) => step.run?.includes('npm run build'))).toBe(true);
+    expect(rollback.steps.some((step) => step.run?.includes('npm pack'))).toBe(true);
+    expect(
+      rollback.steps.some((step) => step.run?.includes('npm run cross-version:rollback')),
+    ).toBe(true);
+    expect(rollback.steps.every((step) => step['continue-on-error'] !== true)).toBe(true);
     const doc = readFileSync(
       fileURLToPath(new URL('../docs/testing-strategy.md', import.meta.url)),
       'utf8',
     );
     expect(doc).toContain('runtime-compat');
     expect(doc).toContain('onboarding-smoke');
+    expect(doc).toContain('cross-version-rollback');
   });
 
   it('compiles documented public API examples against the packed artifact in ci-gate', () => {

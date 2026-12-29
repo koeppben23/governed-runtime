@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { doctor } from './doctor-command.js';
 import { formatDoctor, doctorExitCode } from './install.js';
 import { repoArgs, globalArgs, setupCliTestEnvironment } from './install-test-helpers.test.js';
-import type { DoctorCheck } from './install-types.js';
+import { PACKAGE_VERSION, type DoctorCheck } from './install-types.js';
 
 const VALID_STATUSES = [
   'ok',
@@ -99,9 +99,8 @@ describe('formatDoctor', () => {
     expect(result).toContain('Status: HEALTHY_WITH_WARNINGS');
     expect(result).toContain('shipped-executable warning');
     expect(result).toContain(
-      'npx --package <flowguard-core-tarball> flowguard install --host opencode --install-scope <repo|global> --core-tarball <flowguard-core-tarball> --force',
+      'npx --package <flowguard-core-tarball> flowguard install --host opencode --install-scope <repo|global> --core-tarball <flowguard-core-tarball>` (real install; add --force explicitly only if you intend to replace an existing installation)',
     );
-    expect(result).toContain('real install/repair');
     expect(result).toContain('trust/context warning');
   });
 
@@ -115,22 +114,28 @@ describe('formatDoctor', () => {
     );
     expect(result).toContain('Status: NOT_VERIFIED');
     expect(result).toContain(
-      'npx --package <flowguard-core-tarball> flowguard install --host opencode --install-scope <repo|global> --core-tarball <flowguard-core-tarball> --force',
+      'npx --package <flowguard-core-tarball> flowguard install --host opencode --install-scope <repo|global> --core-tarball <flowguard-core-tarball>',
     );
-    expect(result).toContain('real install/repair');
+    expect(result).not.toMatch(/flowguard install[^\n→(.]*--force/);
+    expect(result).toContain(
+      'add --force explicitly only if you intend to replace an existing installation',
+    );
   });
 
   it.each(['opencode', 'claude-code', 'codex'] as const)(
-    'names the selected %s host in real install/repair and doctor recovery commands',
+    'names the selected %s host in install and doctor recovery commands without auto-force',
     (host) => {
-      const result = formatDoctor([{ file: 'x', status: 'missing' }], host);
+      const result = formatDoctor([{ file: 'x', status: 'missing' }], host, { scope: 'repo' });
       expect(result).toContain(
-        `npx --package <flowguard-core-tarball> flowguard install --host ${host} --install-scope <repo|global> --core-tarball <flowguard-core-tarball> --force`,
+        `npx --package ./flowguard-core-${PACKAGE_VERSION()}.tgz flowguard install --host ${host} --install-scope repo --core-tarball ./flowguard-core-${PACKAGE_VERSION()}.tgz`,
       );
       expect(result).toContain(
-        `npx --package <flowguard-core-tarball> flowguard doctor --host ${host} --install-scope <repo|global>`,
+        `npx --package ./flowguard-core-${PACKAGE_VERSION()}.tgz flowguard doctor --host ${host} --install-scope repo`,
       );
-      expect(result).toContain('real install/repair');
+      expect(result).not.toMatch(/flowguard install[^\n→(.]*--force/);
+      expect(result).toContain(
+        'add --force explicitly only if you intend to replace an existing installation',
+      );
     },
   );
 

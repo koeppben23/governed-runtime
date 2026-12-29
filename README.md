@@ -304,11 +304,28 @@ those Wave 1/2B guarantees with this artifact; pass the existing policy mode
 explicitly (and back up `flowguard.json`) if reinstalling with `--force`.
 
 ```bash
-sha256sum -c checksums.sha256
+sha256sum -c checksums.sha256 &&
 npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard install \
   --host opencode --install-scope repo \
   --core-tarball ./flowguard-core-2.0.0-tp.3.tgz \
   --checksums-file ./checksums.sha256 --no-restart-host
+```
+
+On Windows PowerShell, the same fail-closed sequence is:
+
+```powershell
+$expected = (Get-Content .\checksums.sha256 |
+  Where-Object { $_ -match 'flowguard-core-2\.0\.0-tp\.3\.tgz' } |
+  Select-Object -First 1).Split()[0].ToLowerInvariant()
+$actual = (Get-FileHash .\flowguard-core-2.0.0-tp.3.tgz -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actual -eq $expected) {
+  npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard install `
+    --host opencode --install-scope repo `
+    --core-tarball ./flowguard-core-2.0.0-tp.3.tgz `
+    --checksums-file ./checksums.sha256 --no-restart-host
+} else {
+  throw 'Checksum verification failed'
+}
 ```
 
 Use the same `--host` and `--install-scope` for verification:
@@ -445,8 +462,8 @@ executable script authority.
 The required `ci-gate` check aggregates the merge-blocking jobs: `unit` (unit,
 scripts, and assertion-conformance tests), `scripts-windows`, `critical-windows`,
 `coverage`, `integration-perf`, `provider-conformance`, `regulated-e2e`,
-`doc-drift`, `runtime-compat`, `onboarding-smoke`, `smoke`, and
-`public-api-examples`. Branch protection additionally requires `typecheck`,
+`doc-drift`, `runtime-compat`, `onboarding-smoke`, `cross-version-rollback`,
+`smoke`, and `public-api-examples`. Branch protection additionally requires `typecheck`,
 `lint`, `format`, `architecture`,
 `build`, `build-clean`, `actionlint`, `secrets-scan`,
 `security-policy`, `independent-review-e2e`, the cross-platform `install-verify`

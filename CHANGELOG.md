@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Harden cross-version rollback: back up the full configuration, pass the
+  existing policy mode explicitly to older installers, compare configured and
+  effective policy (including the central minimum) before and after, restore
+  the backup on any mismatch, and add a required `cross-version-rollback` CI
+  gate with a pinned independent SHA-256 for the immutable `v2.0.0-tp.3`
+  artifact plus positive and negative rollback proofs.
+- Make all copyable checksum-plus-install documentation blocks fail closed on
+  Bash and PowerShell, and add executable negative tests proving a failed
+  checksum never reaches package execution on either shell.
+- Derive recovery commands from the actual invocation context with correct
+  shell quoting; preserve explicit flags, never auto-add `--force`,
+  `--allow-policy-downgrade`, or `--allow-unverified-tarball`, and never
+  silently convert preview commands into mutating recovery commands.
 - Remove check-then-read filesystem races from the installer zero-side-effect
   and mandatory-scope test snapshots by traversing with `readdir` Dirent types
   instead of `existsSync`/`stat`; this resolves CodeQL alerts #144 and #145.

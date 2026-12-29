@@ -17,12 +17,9 @@ import { detectInstalledArtifacts, formatTargetPath, resolveTarget } from './ins
 import { classifyInstallOutcome } from './install-outcome.js';
 import { applyHostLifecycle, runOpenCodeHostLifecycle } from './opencode-host-lifecycle.js';
 import { doctorExitCode, formatDoctor, formatResult } from './install-output.js';
+import { buildDoctorCommand, recoveryContextFromArgs } from './install-recovery-command.js';
 import { uninstall } from './uninstall-command.js';
-import {
-  CLI_INVOCATION_PREFIX,
-  resolvePackageRoot,
-  SHIPPED_EXECUTABLE_CHECK,
-} from './install-types.js';
+import { resolvePackageRoot, SHIPPED_EXECUTABLE_CHECK } from './install-types.js';
 import type {
   CliAction,
   CliArgs,
@@ -95,7 +92,7 @@ async function executeInstallAction(args: CliArgs, cliLog: FlowGuardLogger): Pro
       cliLog.info('cli', 'host lifecycle completed', { status: lifecycle.status });
     }
   }
-  console.log(formatResult(result, { host: platform, scope: args.installScope }));
+  console.log(formatResult(result, recoveryContextFromArgs(args)));
   const outcome = classifyInstallOutcome(result);
   console.log(`  Outcome: ${outcome}`);
   if (outcome === 'failed') {
@@ -122,7 +119,7 @@ async function executeUninstallAction(args: CliArgs, cliLog: FlowGuardLogger): P
   const result = await uninstall(args);
   console.log(`Uninstalling FlowGuard for ${hostName} from ${displayTarget}...`);
   console.log('');
-  console.log(formatResult(result, { host: platform, scope: args.installScope }));
+  console.log(formatResult(result, recoveryContextFromArgs(args)));
   cliLog.info('cli', 'uninstall completed', { filesRemoved: result.ops.length });
   return result.errors.length > 0 ? 1 : 0;
 }
@@ -152,15 +149,14 @@ async function executeDoctorAction(args: CliArgs, cliLog: FlowGuardLogger): Prom
         `[status] Doctor checked the ${args.installScope} installation because no scope was specified.`,
       );
       console.error(`[status] FlowGuard artifacts were also found at ${altDisplay}.`);
-      console.error(
-        `[next] To inspect them, run: ${CLI_INVOCATION_PREFIX} doctor --host ${platform} --install-scope ${altScope}`,
-      );
+      const altCommand = buildDoctorCommand({ host: platform, scope: altScope });
+      if (altCommand !== null) console.error(`[next] To inspect them, run: ${altCommand}`);
       console.error('');
     }
   }
 
   const strict = args.strict === true;
-  console.log(formatDoctor(checks, platform, { strict }));
+  console.log(formatDoctor(checks, platform, { strict, scope: args.installScope }));
   const exitCode = doctorExitCode(checks, strict);
   const hasFailure = exitCode !== 0;
   logShippedExecutableFailures(checks, cliLog);

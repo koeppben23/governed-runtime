@@ -61,24 +61,41 @@ for the upgrade.
 # 0. Pre-upgrade preflight (read-only, workspace-scoped). Exits 1 when this
 #    workspace is not upgrade-ready; historical archives are warnings only.
 npx --package ./flowguard-core-{current}.tgz flowguard inspect --upgrade-check
+```
 
-# 1. Download new release artifact and checksums.sha256 into the working
-#    directory from your approved release source (e.g., GitHub Releases).
+Download the new release artifact and `checksums.sha256` into the working
+directory from your approved release source. Then verify the checksum and
+execute/verify the new artifact fail-closed in one chain:
 
-# 2. Verify checksum manually; the installer re-checks the same evidence.
-sha256sum -c ./checksums.sha256
-
-# 3. Reinstall with the new artifact (same --host and --install-scope as the
-#    original installation; opencode/global shown here).
+```bash
+sha256sum -c ./checksums.sha256 &&
 npx --package ./flowguard-core-{new}.tgz flowguard install \
   --host opencode --install-scope global \
   --core-tarball ./flowguard-core-{new}.tgz \
-  --checksums-file ./checksums.sha256 --force
-
-# 4. Verify installation/configuration (strict fails on installation warnings;
-#    operational runtime/trust remains NOT_VERIFIED).
+  --checksums-file ./checksums.sha256 --force &&
 npx --package ./flowguard-core-{new}.tgz flowguard doctor \
   --host opencode --install-scope global --strict
+```
+
+On Windows PowerShell:
+
+```powershell
+$expected = (Get-Content .\checksums.sha256 |
+  Where-Object { $_ -match 'flowguard-core-\{new\}\.tgz' } |
+  Select-Object -First 1).Split()[0].ToLowerInvariant()
+$actual = (Get-FileHash .\flowguard-core-{new}.tgz -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actual -eq $expected) {
+  npx --package ./flowguard-core-{new}.tgz flowguard install `
+    --host opencode --install-scope global `
+    --core-tarball ./flowguard-core-{new}.tgz `
+    --checksums-file ./checksums.sha256 --force
+  if ($LASTEXITCODE -eq 0) {
+    npx --package ./flowguard-core-{new}.tgz flowguard doctor `
+      --host opencode --install-scope global --strict
+  }
+} else {
+  throw 'Checksum verification failed'
+}
 ```
 
 `npx --package ./flowguard-core-{current}.tgz flowguard inspect --upgrade-check`
@@ -281,53 +298,167 @@ validation; there is no in-place migration or re-sealing of older archives. See
 Run rollback from the target repository root for repository scope (or any
 directory for global scope), using the same `--host` and `--install-scope` as
 the original installation. Keep the previous tarball and its matching checksum
-file in that directory or pass absolute paths.
+file in that directory or pass absolute paths. The example paths below use
+repository-scoped OpenCode (`.opencode/flowguard.json`); for global scope use
+`~/.config/opencode/flowguard.json` and the same host/scope consistently.
+
+Rollback must preserve the **effective** protection level, not only the
+configured `policy.defaultMode`. Before changing files, back up the complete
+configuration and record the effective policy (including any central minimum
+from `FLOWGUARD_POLICY_PATH`). The older artifact must accept the complete
+configuration without dropping or rewriting fields; configurations using
+fields the target artifact does not support are not rollback-compatible and
+must stop before mutation. The automated cross-version gate verifies this
+procedure for the published `v2.0.0-tp.3` artifact.
+
+#### 1. Back up configuration and record effective policy
 
 ```bash
-# 1. Ensure the previous artifact and matching checksum file are available
-ls -la ./flowguard-core-{old}.tgz ./checksums.sha256
+CONFIG=.opencode/flowguard.json
+BACKUP="${CONFIG}.pre-rollback-backup"
+cp "$CONFIG" "$BACKUP" &&
+sha256sum "$BACKUP" > "$BACKUP.sha256" &&
+ROLLBACK_POLICY_MODE="$(node -e "const c=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));const m=c?.policy?.defaultMode;if(!m)process.exit(1);process.stdout.write(m)" "$CONFIG")" &&
+test -n "$ROLLBACK_POLICY_MODE"
+```
 
-# 2. If not available, obtain both from backup or approved release source
+```powershell
+$CONFIG = '.opencode\flowguard.json'
+$BACKUP = "$CONFIG.pre-rollback-backup"
+Copy-Item $CONFIG $BACKUP -ErrorAction Stop
+(Get-FileHash $BACKUP -Algorithm SHA256).Hash | Set-Content "$BACKUP.sha256"
+$ROLLBACK_POLICY_MODE = (Get-Content $CONFIG -Raw | ConvertFrom-Json).policy.defaultMode
+if (-not $ROLLBACK_POLICY_MODE) { throw 'policy.defaultMode missing' }
+```
 
-# 3. Verify the previous tarball checksum manually BEFORE the first npx
-#    execution of the rollback artifact. checksums.sha256 must be the matching
-#    old-release checksum file in this directory; on macOS use
-#    shasum -a 256 -c ./checksums.sha256 and on Windows compare Get-FileHash.
-sha256sum -c ./checksums.sha256
+Record the canonical effective policy before rollback with the current artifact
+(the same `--host` and `--install-scope` as the installation):
 
-# 4. Rollback installation (opencode/global shown; use your original host/scope)
+```bash
+npx --package ./flowguard-core-{current}.tgz flowguard doctor \
+  --host opencode --install-scope global > rollback-before-doctor.txt &&
+grep 'policy\.resolved' rollback-before-doctor.txt > rollback-before-policy.txt &&
+test -s rollback-before-policy.txt
+```
+
+If `FLOWGUARD_POLICY_PATH` is set, also record its digest and keep the variable
+unchanged for every post-rollback check:
+
+```bash
+if [ -n "${FLOWGUARD_POLICY_PATH:-}" ]; then
+  sha256sum "$FLOWGUARD_POLICY_PATH" > rollback-central-policy.sha256
+fi
+```
+
+#### 2. Verify the previous artifact and roll back fail-closed
+
+`checksums.sha256` must be the matching old-release checksum file. Verify it
+before the first `npx` execution of the rollback artifact. Pass the configured
+policy explicitly: published installers before Wave 2B overwrite
+`policy.defaultMode` with the CLI default (`team`) unless `--policy-mode` is
+provided. Older artifacts reject `--allow-policy-downgrade`, so do not pass it.
+
+```bash
+sha256sum -c ./checksums.sha256 &&
 npx --package ./flowguard-core-{old}.tgz flowguard install \
   --host opencode --install-scope global \
   --core-tarball ./flowguard-core-{old}.tgz \
-  --checksums-file ./checksums.sha256 --force
+  --checksums-file ./checksums.sha256 \
+  --policy-mode "$ROLLBACK_POLICY_MODE" --force
+```
 
-# 5. Verify installation/configuration with the rolled-back artifact's own CLI.
+On Windows PowerShell:
+
+```powershell
+$expected = (Get-Content .\checksums.sha256 |
+  Where-Object { $_ -match 'flowguard-core-\{old\}\.tgz' } |
+  Select-Object -First 1).Split()[0].ToLowerInvariant()
+$actual = (Get-FileHash .\flowguard-core-{old}.tgz -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actual -eq $expected) {
+  npx --package ./flowguard-core-{old}.tgz flowguard install `
+    --host opencode --install-scope global `
+    --core-tarball ./flowguard-core-{old}.tgz `
+    --checksums-file ./checksums.sha256 `
+    --policy-mode $ROLLBACK_POLICY_MODE --force
+} else {
+  throw 'Checksum verification failed'
+}
+```
+
+#### 3. Verify effective policy, full configuration, and old-artifact health
+
+The current-artifact doctor is used **only** as the canonical policy resolver
+for the `policy.resolved` line; after the rollback its installation section is
+expected to report version differences because the older files are installed.
+A missing or different `policy.resolved` line fails the rollback.
+
+```bash
+sha256sum -c ./checksums.sha256 &&
+node -e "const fs=require('fs'),assert=require('assert');assert.deepStrictEqual(JSON.parse(fs.readFileSync(process.argv[2],'utf8')),JSON.parse(fs.readFileSync(process.argv[1],'utf8')))" "$BACKUP" "$CONFIG" &&
+{ npx --package ./flowguard-core-{current}.tgz flowguard doctor \
+  --host opencode --install-scope global > rollback-after-doctor.txt || true; } &&
+grep 'policy\.resolved' rollback-after-doctor.txt > rollback-after-policy.txt &&
+test -s rollback-after-policy.txt &&
+diff -u rollback-before-policy.txt rollback-after-policy.txt &&
 npx --package ./flowguard-core-{old}.tgz flowguard doctor \
   --host opencode --install-scope global
 ```
 
-The manual checksum check is required before the first `npx` execution because
-`npx` starts package code while resolving the local tarball; the installer's own
-`--checksums-file` check is a second boundary, not the first.
+If a central policy file was recorded, verify it was not changed:
+
+```bash
+if [ -f rollback-central-policy.sha256 ]; then sha256sum -c rollback-central-policy.sha256; fi
+```
 
 Use `--strict` only with rollback artifacts that support it (Wave 2B or later).
 Artifacts from before Wave 2B reject unknown options, so older supported
 artifacts must be verified with plain `doctor`. Plain `doctor` still exits
 non-zero on missing, modified, or error checks.
 
+#### 4. Failure recovery from the backup
+
+If any verification step fails—including a changed or unresolvable effective
+policy, a changed configuration (for example a dropped field), a missing
+central policy, or a failing old-artifact doctor—the rollback must not be
+reported as successful. Restore the configuration bytes from the backup, verify
+the backup digest, and reinstall the previous artifact before continuing:
+
+```bash
+cp "$BACKUP" "$CONFIG" &&
+sha256sum -c "$BACKUP.sha256" &&
+npx --package ./flowguard-core-{current}.tgz flowguard install \
+  --host opencode --install-scope global \
+  --core-tarball ./flowguard-core-{current}.tgz \
+  --checksums-file ./checksums.sha256 --force &&
+npx --package ./flowguard-core-{current}.tgz flowguard doctor \
+  --host opencode --install-scope global
+```
+
+Then compare the restored `policy.resolved` line with
+`rollback-before-policy.txt` before treating the previous state as restored.
+
 ### Rollback Verification
 
 ```bash
-# Verify the previous tarball checksum before executing its CLI.
-sha256sum -c ./checksums.sha256
-
-# Verify installation/configuration with the rolled-back artifact's own CLI.
-# Plain doctor works for every supported artifact version.
+sha256sum -c ./checksums.sha256 &&
 npx --package ./flowguard-core-{old}.tgz flowguard doctor \
-  --host opencode --install-scope global
-
-# Or read the shipped VERSION file directly for OpenCode global scope
+  --host opencode --install-scope global &&
 cat ~/.config/opencode/node_modules/@flowguard/core/VERSION
+```
+
+On Windows PowerShell:
+
+```powershell
+$expected = (Get-Content .\checksums.sha256 |
+  Where-Object { $_ -match 'flowguard-core-\{old\}\.tgz' } |
+  Select-Object -First 1).Split()[0].ToLowerInvariant()
+$actual = (Get-FileHash .\flowguard-core-{old}.tgz -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actual -eq $expected) {
+  npx --package ./flowguard-core-{old}.tgz flowguard doctor `
+    --host opencode --install-scope global
+} else {
+  throw 'Checksum verification failed'
+}
 ```
 
 ---
