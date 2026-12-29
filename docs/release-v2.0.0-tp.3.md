@@ -157,14 +157,15 @@ Verify completion after `/export`:
 npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard inspect
 ```
 
-The list shows each FlowGuard session UUID in its `SESSION ID` column. Copy the
-UUID of the session you just completed from that column (the FlowGuard session
-ID, not the OpenCode host-session ID), assign it to `SESSION_ID`, and run the
-single-session compliance report:
+Copy the session identifier from the `SESSION ID` column for the session you
+just completed, assign it to `SESSION_ID`, and run the single-session compliance
+report. For native OpenCode sessions, this is the persisted OpenCode
+host-session ID, not the internal FlowGuard session UUID.
 
 ```bash
-SESSION_ID='paste-flowguard-session-id-from-the-list'
-npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard inspect --session "$SESSION_ID"
+SESSION_ID='paste-session-id-from-the-list'
+npx --package ./flowguard-core-2.0.0-tp.3.tgz \
+  flowguard inspect --session "$SESSION_ID"
 ```
 
 The inspect report verifies the session audit chain and compliance evidence

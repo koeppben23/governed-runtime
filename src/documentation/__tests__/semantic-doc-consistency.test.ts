@@ -170,8 +170,11 @@ describe('semantic documentation consistency', () => {
     expect(executableCommands).toContain('flowguard inspect --session "$SESSION_ID"');
     expect(executableCommands).not.toMatch(/--[a-z-]+\s+</);
     expect(normalizedGuide).toContain('SESSION ID');
-    expect(normalizedGuide).toContain('not the OpenCode host-session ID');
-    expect(normalizedGuide).toContain("SESSION_ID='paste-flowguard-session-id-from-the-list'");
+    expect(normalizedGuide).toContain(
+      'For native OpenCode sessions, this is the persisted OpenCode host-session ID, not the internal FlowGuard session UUID.',
+    );
+    expect(normalizedGuide).not.toContain('not the OpenCode host-session ID');
+    expect(normalizedGuide).toContain("SESSION_ID='paste-session-id-from-the-list'");
 
     const installation = read('docs/installation.md').replace(/\s+/g, ' ');
     expect(installation).toContain('built from the same `develop` commit');
