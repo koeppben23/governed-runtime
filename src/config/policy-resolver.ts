@@ -20,7 +20,11 @@ import type {
 } from './policy-types.js';
 import { PolicyConfigurationError } from './policy-errors.js';
 import { detectCiContext } from './policy-ci.js';
-import { loadCentralPolicyEvidence, modeStrength } from './policy-central.js';
+import {
+  centralMinimumViolations,
+  classifyPolicyProtectionChange,
+  loadCentralPolicyEvidence,
+} from './policy-central.js';
 import { getPolicyPreset, TEAM_POLICY } from './policy-presets.js';
 import { normalizePolicyMode } from './policy-presets.js';
 import type { FlowGuardConfig } from './flowguard-config.js';
@@ -169,6 +173,20 @@ function hydrateFromRequested(ctx: RequestedPolicyContext): HydratePolicyResolut
   };
 }
 
+function assertMeetsCentralMinimum(
+  policy: FlowGuardPolicy,
+  minimumMode: CentralPolicyEvidence['minimumMode'],
+  code: 'EXPLICIT_WEAKER_THAN_CENTRAL' | 'POLICY_BELOW_CENTRAL_MINIMUM',
+  label: string,
+): void {
+  const violations = centralMinimumViolations(policy, minimumMode);
+  if (violations.length === 0) return;
+  throw new PolicyConfigurationError(
+    code,
+    `${label} '${policy.mode}' is weaker than central minimum '${minimumMode}' (${violations.join(', ')})`,
+  );
+}
+
 async function resolveCentralPolicyForHydrate(
   opts: HydratePolicyOptions & { centralPolicyPath: string },
   ctx: RequestedPolicyContext,
@@ -178,47 +196,63 @@ async function resolveCentralPolicyForHydrate(
     opts.digestFn,
     opts.readFileFn,
   );
-  const requestedStrength = modeStrength(ctx.requestedResolution.effectiveMode);
-  const centralStrength = modeStrength(centralEvidence.minimumMode);
+  const minimumMode = centralEvidence.minimumMode;
 
-  if (ctx.requestedSource === 'explicit' && requestedStrength < centralStrength) {
-    throw new PolicyConfigurationError(
+  if (ctx.requestedSource === 'explicit') {
+    assertMeetsCentralMinimum(
+      ctx.policyWithOverrides,
+      minimumMode,
       'EXPLICIT_WEAKER_THAN_CENTRAL',
-      `Explicit policy mode '${ctx.requestedResolution.effectiveMode}' is weaker than centrally required minimum '${centralEvidence.minimumMode}'`,
+      'Explicit policy mode',
     );
-  }
-
-  if (requestedStrength >= centralStrength) {
+    const stronger =
+      classifyPolicyProtectionChange(getPolicyPreset(minimumMode), ctx.policyWithOverrides) ===
+      'stronger';
     return {
       ...hydrateFromRequested(ctx),
-      ...(ctx.requestedSource === 'explicit' && requestedStrength > centralStrength
-        ? { resolutionReason: 'explicit_stronger_than_central' as const }
-        : {}),
+      ...(stronger ? { resolutionReason: 'explicit_stronger_than_central' as const } : {}),
       centralEvidence,
     };
   }
 
-  return resolveCentralUplift(opts, ctx, requestedStrength, centralStrength, centralEvidence);
+  if (ctx.requestedSource === 'repo') {
+    // A persisted local policy selection is not an implicit default: it must
+    // itself satisfy every central protection requirement after overrides.
+    assertMeetsCentralMinimum(
+      ctx.policyWithOverrides,
+      minimumMode,
+      'POLICY_BELOW_CENTRAL_MINIMUM',
+      'Configured policy mode',
+    );
+    return { ...hydrateFromRequested(ctx), centralEvidence };
+  }
+
+  if (centralMinimumViolations(ctx.policyWithOverrides, minimumMode).length === 0) {
+    return { ...hydrateFromRequested(ctx), centralEvidence };
+  }
+
+  return resolveCentralUplift(opts, ctx, centralEvidence);
 }
 
 function resolveCentralUplift(
   opts: HydratePolicyOptions,
   ctx: RequestedPolicyContext,
-  requestedStrength: number,
-  centralStrength: number,
   centralEvidence: CentralPolicyEvidence,
 ): HydratePolicyResolution {
   const centralResolution = resolvePolicyWithContext(centralEvidence.minimumMode, opts.ciContext);
+  const centralPolicyWithOverrides = applyConfigOverrides(centralResolution.policy, opts);
   getAdapterLogger().warn('policy', 'Policy uplifted to central minimum', {
     requestedMode: ctx.requestedMode,
     requestedSource: ctx.requestedSource,
-    requestedStrength: requestedStrength,
     centralMinimum: centralEvidence.minimumMode,
-    centralStrength,
-    resolutionReason:
-      ctx.requestedSource === 'repo' ? 'repo_weaker_than_central' : 'default_weaker_than_central',
+    resolutionReason: 'default_weaker_than_central',
   });
-  const centralPolicyWithOverrides = applyConfigOverrides(centralResolution.policy, opts);
+  assertMeetsCentralMinimum(
+    centralPolicyWithOverrides,
+    centralEvidence.minimumMode,
+    'POLICY_BELOW_CENTRAL_MINIMUM',
+    'Central uplift with configured overrides',
+  );
   return {
     requestedMode: ctx.requestedMode,
     requestedSource: ctx.requestedSource,
@@ -229,8 +263,7 @@ function resolveCentralUplift(
       ? { degradedReason: centralResolution.degradedReason }
       : {}),
     policy: centralPolicyWithOverrides,
-    resolutionReason:
-      ctx.requestedSource === 'repo' ? 'repo_weaker_than_central' : 'default_weaker_than_central',
+    resolutionReason: 'default_weaker_than_central',
     centralEvidence,
   };
 }

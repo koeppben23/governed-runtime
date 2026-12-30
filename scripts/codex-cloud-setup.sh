@@ -17,8 +17,12 @@
 #   FLOWGUARD_VERSION    Release tag to install (e.g. "1.2.0-rc.3"). Required
 #                        unless FLOWGUARD_TARBALL is set. No "latest" channel
 #                        is supported, since releases are versioned tarballs.
-#   FLOWGUARD_TARBALL    Optional path or URL to a pre-staged tarball. Skips
-#                        the GitHub Release download path entirely.
+#   FLOWGUARD_TARBALL    Optional path or URL to a pre-staged tarball. Requires
+#                        matching checksum evidence before any package code runs.
+#   FLOWGUARD_CHECKSUMS  Optional path or URL to checksums.sha256. Required for
+#                        an explicit tarball URL when no adjacent manifest is
+#                        supplied; local tarballs default to a sibling
+#                        checksums.sha256.
 #   FLOWGUARD_REPO       GitHub repo (default: koeppben23/governed-runtime)
 #   FLOWGUARD_DIR        Installation directory for the package
 #                        (default: /usr/local/lib/flowguard)
@@ -29,14 +33,17 @@
 #                        and the host config is mounted from outside.
 #
 # Requirements:
-#   - Node.js >= 22.19.x (pre-installed in Codex cloud containers)
-#   - curl
+#   - Node.js ^22.19.0 or ^24.0.0 (pre-installed in Codex cloud containers)
+#   - curl when downloading release or pre-staged URL artifacts
 #   - Write access to FLOWGUARD_DIR and FLOWGUARD_BIN
 #
-# Verification status: NOT_VERIFIED in a live Codex Cloud sandbox. The script
-# follows the documented install contract (see docs/distribution-model.md and
-# docs/multi-platform-deployment.md) but has not been end-to-end exercised in
-# Codex Cloud since the rewrite. Report issues against:
+# Every install path verifies the exact tarball against a strict SHA-256
+# manifest before npm or FlowGuard executes package code. The same verified
+# tarball is passed unchanged to `flowguard install --core-tarball`.
+#
+# Verification status: the local allow/deny contract and full setup flow are
+# covered by repository tests. A live Codex Cloud sandbox run remains
+# NOT_VERIFIED until executed and recorded there. Report issues against:
 #   https://github.com/koeppben23/governed-runtime/issues
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -46,10 +53,15 @@ set -euo pipefail
 
 FLOWGUARD_VERSION="${FLOWGUARD_VERSION:-}"
 FLOWGUARD_TARBALL="${FLOWGUARD_TARBALL:-}"
+FLOWGUARD_CHECKSUMS="${FLOWGUARD_CHECKSUMS:-}"
 FLOWGUARD_REPO="${FLOWGUARD_REPO:-koeppben23/governed-runtime}"
 FLOWGUARD_DIR="${FLOWGUARD_DIR:-/usr/local/lib/flowguard}"
 FLOWGUARD_BIN="${FLOWGUARD_BIN:-/usr/local/bin}"
 FLOWGUARD_SKIP_INSTALL_HOST="${FLOWGUARD_SKIP_INSTALL_HOST:-0}"
+
+RESOLVED_TARBALL=""
+RESOLVED_CHECKSUMS=""
+TEMP_ARTIFACT_DIR=""
 
 # Binaries shipped by @flowguard/core (see package.json "bin" field).
 FLOWGUARD_BIN_NAMES=(
@@ -69,79 +81,174 @@ warn() { echo "[FlowGuard Setup] WARN: $*" >&2; }
 error() { echo "[FlowGuard Setup] ERROR: $*" >&2; exit 1; }
 
 check_prereqs() {
-  command -v node >/dev/null 2>&1 || error "Node.js not found. Codex cloud requires Node.js >= 22.19."
-  command -v curl >/dev/null 2>&1 || error "curl not found. Required to download the release tarball."
+  command -v node >/dev/null 2>&1 || error "Node.js not found. Codex cloud requires Node.js ^22.19.0 or ^24.0.0."
+  command -v npm >/dev/null 2>&1 || error "npm not found. Required to install the verified FlowGuard tarball."
 
-  local node_version
+  local node_version node_major node_minor
   node_version=$(node --version | sed 's/^v//')
-  local node_major node_minor
+  case "$node_version" in
+    [0-9]*.[0-9]*.[0-9]*) ;;
+    *) error "Unrecognized Node.js version: ${node_version}" ;;
+  esac
   node_major=$(echo "$node_version" | cut -d. -f1)
   node_minor=$(echo "$node_version" | cut -d. -f2)
-  if [ "$node_major" -lt 22 ] || { [ "$node_major" -eq 22 ] && [ "$node_minor" -lt 19 ]; }; then
-    error "Node.js >= 22.19 required (found: v${node_version})"
-  fi
+  case "$node_major" in
+    22)
+      [ "$node_minor" -ge 19 ] \
+        || error "Node.js ^22.19.0 or ^24.0.0 required (found: v${node_version})"
+      ;;
+    24) ;;
+    *) error "Node.js ^22.19.0 or ^24.0.0 required (found: v${node_version})" ;;
+  esac
   info "Node.js $(node --version) detected"
 
   if [ -z "$FLOWGUARD_VERSION" ] && [ -z "$FLOWGUARD_TARBALL" ]; then
     error "FLOWGUARD_VERSION (e.g. 1.2.0-rc.3) or FLOWGUARD_TARBALL must be set."
   fi
+  if [ -n "$FLOWGUARD_TARBALL" ]; then
+    case "$FLOWGUARD_TARBALL" in
+      http://*|https://*)
+        command -v curl >/dev/null 2>&1 || error "curl not found. Required to download the artifact."
+        ;;
+    esac
+    case "$FLOWGUARD_CHECKSUMS" in
+      http://*|https://*)
+        command -v curl >/dev/null 2>&1 || error "curl not found. Required to download the checksum manifest."
+        ;;
+    esac
+  else
+    command -v curl >/dev/null 2>&1 || error "curl not found. Required to download the release tarball."
+  fi
 }
 
-# ─── Tarball Resolution ───────────────────────────────────────────────────────
+# ─── Tarball Resolution and Integrity ──────────────────────────────────────────
 
-# Resolves a local file path to a usable tarball, downloading if necessary.
-# Writes the resolved path to stdout. Caller is responsible for cleanup.
-resolve_tarball() {
-  local tmp_tarball="/tmp/flowguard-core-install.tgz"
+verify_checksum() {
+  local tarball="$1"
+  local checksums="$2"
+  node - "$tarball" "$checksums" <<'NODE' || error "Artifact integrity verification failed; refusing installation."
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const [tarball, checksums] = process.argv.slice(2);
+const targetName = tarball.replace(/\\/g, '/').split('/').pop();
+let lines;
+try {
+  lines = fs.readFileSync(checksums, 'utf8').split(/\r?\n/);
+} catch (error) {
+  console.error(`[FlowGuard Setup] No readable checksum manifest at ${checksums}`);
+  process.exit(1);
+}
+let expected;
+for (const raw of lines) {
+  const line = raw.trim();
+  if (line.length === 0) continue;
+  const match = /^([0-9a-fA-F]{64})\s+\*?\s*(.+)$/.exec(line);
+  if (!match) {
+    console.error('[FlowGuard Setup] Malformed checksum manifest line; refusing installation.');
+    process.exit(1);
+  }
+  const hash = match[1].toLowerCase();
+  const file = match[2].replace(/\\/g, '/').split('/').pop();
+  if (file !== targetName) continue;
+  if (expected !== undefined) {
+    console.error(`[FlowGuard Setup] Duplicate checksum entries for ${targetName}; refusing installation.`);
+    process.exit(1);
+  }
+  expected = hash;
+}
+if (expected === undefined) {
+  console.error(`[FlowGuard Setup] No checksum entry for ${targetName}; refusing installation.`);
+  process.exit(1);
+}
+const actual = crypto.createHash('sha256').update(fs.readFileSync(tarball)).digest('hex');
+if (actual !== expected) {
+  console.error(`[FlowGuard Setup] SHA-256 mismatch for ${targetName}: expected ${expected}, got ${actual}`);
+  process.exit(1);
+}
+console.log(`[FlowGuard Setup] Checksum verified (${actual.slice(0, 12)}...)`);
+NODE
+}
+
+resolve_artifacts() {
+  local asset checksums_source
 
   if [ -n "$FLOWGUARD_TARBALL" ]; then
     case "$FLOWGUARD_TARBALL" in
       http://*|https://*)
-        info "Downloading pre-staged tarball from ${FLOWGUARD_TARBALL}..." >&2
-        curl -sSfL "$FLOWGUARD_TARBALL" -o "$tmp_tarball" \
+        TEMP_ARTIFACT_DIR=$(mktemp -d "${TMPDIR:-/tmp}/flowguard-setup.XXXXXX")
+        asset="${FLOWGUARD_TARBALL##*/}"
+        asset="${asset%%\?*}"
+        [ -n "$asset" ] || error "Cannot determine artifact filename from FLOWGUARD_TARBALL"
+        info "Downloading pre-staged tarball from ${FLOWGUARD_TARBALL}..."
+        curl -sSfL "$FLOWGUARD_TARBALL" -o "${TEMP_ARTIFACT_DIR}/${asset}" \
           || error "Failed to download ${FLOWGUARD_TARBALL}"
-        echo "$tmp_tarball"
-        return
+        RESOLVED_TARBALL="${TEMP_ARTIFACT_DIR}/${asset}"
+        if [ -n "$FLOWGUARD_CHECKSUMS" ]; then
+          case "$FLOWGUARD_CHECKSUMS" in
+            http://*|https://*)
+              RESOLVED_CHECKSUMS="${TEMP_ARTIFACT_DIR}/checksums.sha256"
+              curl -sSfL "$FLOWGUARD_CHECKSUMS" -o "$RESOLVED_CHECKSUMS" \
+                || error "Failed to download checksum manifest ${FLOWGUARD_CHECKSUMS}"
+              ;;
+            *)
+              [ -f "$FLOWGUARD_CHECKSUMS" ] || error "FLOWGUARD_CHECKSUMS='${FLOWGUARD_CHECKSUMS}' does not exist"
+              RESOLVED_CHECKSUMS=$(node -p 'require("node:path").resolve(process.argv[1])' "$FLOWGUARD_CHECKSUMS")
+              ;;
+          esac
+        else
+          RESOLVED_CHECKSUMS="${TEMP_ARTIFACT_DIR}/checksums.sha256"
+          checksums_source="${FLOWGUARD_TARBALL%/*}/checksums.sha256"
+          curl -sSfL "$checksums_source" -o "$RESOLVED_CHECKSUMS" \
+            || error "checksums.sha256 is required for ${FLOWGUARD_TARBALL} (or set FLOWGUARD_CHECKSUMS)"
+        fi
         ;;
       *)
         [ -f "$FLOWGUARD_TARBALL" ] \
           || error "FLOWGUARD_TARBALL='${FLOWGUARD_TARBALL}' does not exist"
-        echo "$FLOWGUARD_TARBALL"
-        return
+        RESOLVED_TARBALL=$(node -p 'require("node:path").resolve(process.argv[1])' "$FLOWGUARD_TARBALL")
+        if [ -n "$FLOWGUARD_CHECKSUMS" ]; then
+          case "$FLOWGUARD_CHECKSUMS" in
+            http://*|https://*)
+              TEMP_ARTIFACT_DIR=$(mktemp -d "${TMPDIR:-/tmp}/flowguard-setup.XXXXXX")
+              RESOLVED_CHECKSUMS="${TEMP_ARTIFACT_DIR}/checksums.sha256"
+              command -v curl >/dev/null 2>&1 || error "curl not found. Required to download FLOWGUARD_CHECKSUMS."
+              curl -sSfL "$FLOWGUARD_CHECKSUMS" -o "$RESOLVED_CHECKSUMS" \
+                || error "Failed to download checksum manifest ${FLOWGUARD_CHECKSUMS}"
+              ;;
+            *)
+              [ -f "$FLOWGUARD_CHECKSUMS" ] || error "FLOWGUARD_CHECKSUMS='${FLOWGUARD_CHECKSUMS}' does not exist"
+              RESOLVED_CHECKSUMS=$(node -p 'require("node:path").resolve(process.argv[1])' "$FLOWGUARD_CHECKSUMS")
+              ;;
+          esac
+        else
+          RESOLVED_CHECKSUMS="$(dirname "$RESOLVED_TARBALL")/checksums.sha256"
+          [ -f "$RESOLVED_CHECKSUMS" ] \
+            || error "Missing checksum manifest next to ${RESOLVED_TARBALL}; provide FLOWGUARD_CHECKSUMS"
+        fi
         ;;
     esac
-  fi
-
-  local asset="flowguard-core-${FLOWGUARD_VERSION}.tgz"
-  local tarball_url="https://github.com/${FLOWGUARD_REPO}/releases/download/v${FLOWGUARD_VERSION}/${asset}"
-  local checksums_url="https://github.com/${FLOWGUARD_REPO}/releases/download/v${FLOWGUARD_VERSION}/checksums.sha256"
-
-  info "Downloading ${asset} from ${tarball_url}..." >&2
-  curl -sSfL "$tarball_url" -o "$tmp_tarball" \
-    || error "Failed to download release asset ${asset}. Check FLOWGUARD_VERSION and FLOWGUARD_REPO."
-
-  # Best-effort checksum verification. If the checksums file is unavailable
-  # we still install, but warn loudly: the operator should investigate.
-  local tmp_checksums="/tmp/flowguard-checksums.sha256"
-  if curl -sSfL "$checksums_url" -o "$tmp_checksums" 2>/dev/null; then
-    if grep -q " ${asset}\$" "$tmp_checksums"; then
-      local expected actual
-      expected=$(grep " ${asset}\$" "$tmp_checksums" | awk '{print $1}')
-      actual=$(sha256sum "$tmp_tarball" | awk '{print $1}')
-      if [ "$expected" != "$actual" ]; then
-        rm -f "$tmp_tarball" "$tmp_checksums"
-        error "Checksum mismatch for ${asset}: expected ${expected}, got ${actual}."
-      fi
-      info "Checksum verified (${actual:0:12}...)" >&2
-    else
-      warn "Checksum entry for ${asset} not found in checksums.sha256 — skipping verification."
-    fi
-    rm -f "$tmp_checksums"
   else
-    warn "Could not fetch checksums.sha256 — installing without integrity verification."
+    TEMP_ARTIFACT_DIR=$(mktemp -d "${TMPDIR:-/tmp}/flowguard-setup.XXXXXX")
+    asset="flowguard-core-${FLOWGUARD_VERSION}.tgz"
+    local base_url="https://github.com/${FLOWGUARD_REPO}/releases/download/v${FLOWGUARD_VERSION}"
+    info "Downloading ${asset} from ${base_url}/${asset}..."
+    curl -sSfL "${base_url}/${asset}" -o "${TEMP_ARTIFACT_DIR}/${asset}" \
+      || error "Failed to download release asset ${asset}. Check FLOWGUARD_VERSION and FLOWGUARD_REPO."
+    RESOLVED_TARBALL="${TEMP_ARTIFACT_DIR}/${asset}"
+    RESOLVED_CHECKSUMS="${TEMP_ARTIFACT_DIR}/checksums.sha256"
+    curl -sSfL "${base_url}/checksums.sha256" -o "$RESOLVED_CHECKSUMS" \
+      || error "Failed to download checksums.sha256; no artifact was executed."
   fi
 
-  echo "$tmp_tarball"
+  verify_checksum "$RESOLVED_TARBALL" "$RESOLVED_CHECKSUMS"
+}
+
+cleanup() {
+  if [ -n "$TEMP_ARTIFACT_DIR" ] && [ -d "$TEMP_ARTIFACT_DIR" ]; then
+    rm -rf "$TEMP_ARTIFACT_DIR"
+  fi
 }
 
 # ─── Installation ─────────────────────────────────────────────────────────────
@@ -150,13 +257,9 @@ install_flowguard() {
   info "Installing FlowGuard core into ${FLOWGUARD_DIR}..."
   mkdir -p "${FLOWGUARD_DIR}"
 
-  local tarball
-  tarball=$(resolve_tarball)
-
-  # Install the tarball as a local node_modules dependency. This populates
-  # ${FLOWGUARD_DIR}/node_modules/@flowguard/core and the bin shims under
-  # ${FLOWGUARD_DIR}/node_modules/.bin.
-  ( cd "${FLOWGUARD_DIR}" && npm install --silent --no-save --omit=dev "$tarball" )
+  # Install the verified tarball as a local node_modules dependency. This
+  # populates ${FLOWGUARD_DIR}/node_modules/@flowguard/core and the bin shims.
+  ( cd "${FLOWGUARD_DIR}" && npm install --silent --no-save --omit=dev "$RESOLVED_TARBALL" )
 
   info "FlowGuard core installed into ${FLOWGUARD_DIR}/node_modules/@flowguard/core"
 }
@@ -198,26 +301,14 @@ run_flowguard_install() {
   local flowguard_bin="${FLOWGUARD_BIN}/flowguard"
   [ -x "$flowguard_bin" ] || error "flowguard CLI not executable at ${flowguard_bin}"
 
-  # The release tarball is consumed by 'flowguard install --core-tarball'
-  # to provision the host (Codex) config. We point it at the installed
-  # package payload, which the installer copies into the workspace vendor dir.
-  local pkg_dir="${FLOWGUARD_DIR}/node_modules/@flowguard/core"
-  local installed_tarball="${pkg_dir}/vendor/flowguard-core-installed.tgz"
-
-  # If a tarball is already vendored (e.g. by the resolve step), reuse it;
-  # otherwise re-pack the installed package so `--core-tarball` is satisfied.
-  if [ ! -f "$installed_tarball" ]; then
-    mkdir -p "$(dirname "$installed_tarball")"
-    ( cd "$pkg_dir" && npm pack --silent --pack-destination "$(dirname "$installed_tarball")" >/dev/null )
-    local packed
-    packed=$(ls -1t "$(dirname "$installed_tarball")"/flowguard-core-*.tgz | head -n1)
-    cp -f "$packed" "$installed_tarball"
-  fi
-
+  # Pass the exact verified versioned tarball and manifest to the real
+  # installer. No repackaging is allowed: verification must bind to the bytes
+  # that the installer copies and records.
   "$flowguard_bin" install \
     --host codex \
     --install-scope global \
-    --core-tarball "$installed_tarball" \
+    --core-tarball "$RESOLVED_TARBALL" \
+    --checksums-file "$RESOLVED_CHECKSUMS" \
     --force \
     || error "'flowguard install' failed. See output above for the fail-closed reason."
 }
@@ -279,9 +370,9 @@ verify_installation() {
   [ "$missing" -eq 0 ] || error "Installation incomplete: ${missing} expected binaries missing."
 
   if [ "${FLOWGUARD_SKIP_INSTALL_HOST}" != "1" ]; then
-    info "Running 'flowguard doctor --install-scope global'..."
-    "${FLOWGUARD_BIN}/flowguard" doctor --install-scope global \
-      || warn "'flowguard doctor' reported issues. Review output above."
+    info "Running 'flowguard doctor --host codex --install-scope global'..."
+    "${FLOWGUARD_BIN}/flowguard" doctor --host codex --install-scope global \
+      || error "'flowguard doctor' reported installation/configuration failures."
   fi
 
   info "Installation verified."
@@ -290,6 +381,8 @@ verify_installation() {
 # ─── Main ─────────────────────────────────────────────────────────────────────
 
 main() {
+  trap cleanup EXIT
+
   info "=== FlowGuard Codex Cloud Setup ==="
   info "Version: ${FLOWGUARD_VERSION:-<from FLOWGUARD_TARBALL>}"
   info "Repo:    ${FLOWGUARD_REPO}"
@@ -298,6 +391,7 @@ main() {
   info ""
 
   check_prereqs
+  resolve_artifacts
   install_flowguard
   create_symlinks
   run_flowguard_install

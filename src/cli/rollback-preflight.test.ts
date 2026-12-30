@@ -45,10 +45,10 @@ function createTargetArtifact(options: { weakerPolicy?: boolean } = {}): {
       '    }',
       '    const policy = raw.policy && typeof raw.policy === "object" ? raw.policy : {};',
       '    const modes = ["solo", "team", "team-ci", "regulated"];',
-      '    if (!modes.includes(policy.defaultMode)) {',
+      '    if (policy.defaultMode !== undefined && !modes.includes(policy.defaultMode)) {',
       '      return { success: false, error: { message: "invalid defaultMode" } };',
       '    }',
-      '    const data = { schemaVersion: "v1", policy: { defaultMode: policy.defaultMode } };',
+      '    const data = { schemaVersion: "v1", policy: policy.defaultMode === undefined ? {} : { defaultMode: policy.defaultMode } };',
       '    if (typeof policy.enforceRiskClassification === "boolean") {',
       '      data.policy.enforceRiskClassification = policy.enforceRiskClassification;',
       '    }',
@@ -64,9 +64,9 @@ function createTargetArtifact(options: { weakerPolicy?: boolean } = {}): {
       'import fs from "node:fs";',
       'const strength = { solo: 1, team: 2, "team-ci": 2, regulated: 3 };',
       'export async function resolveNewPolicyResolution(config) {',
-      '  const requested = config.policy.defaultMode;',
+      '  const requested = config.policy.defaultMode ?? "team";',
       '  let effective = requested;',
-      '  let source = "repo";',
+      '  let source = config.policy.defaultMode ? "repo" : "default";',
       '  let resolutionReason;',
       '  let centralEvidence;',
       '  const centralPath = process.env.FLOWGUARD_POLICY_PATH;',
@@ -196,7 +196,7 @@ describe('rollback preflight', () => {
 
   it('resolves effective policy with the target runtime central uplift', async () => {
     const artifact = createTargetArtifact();
-    const repo = createRepo({ schemaVersion: 'v1', policy: { defaultMode: 'team' } });
+    const repo = createRepo({ schemaVersion: 'v1' });
     const central = join(artifact.root, 'central-policy.json');
     writeFileSync(central, JSON.stringify({ schemaVersion: 'v1', minimumMode: 'regulated' }));
     const restore = withTestEnv({ FLOWGUARD_POLICY_PATH: central });

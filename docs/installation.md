@@ -14,7 +14,7 @@ boundary.
 
 ## Prerequisites
 
-- Node.js 22.19+ (or Node.js 24.x)
+- Node.js `^22.19.0 || ^24.0.0` (22.19+ within 22.x, or 24.x; Node 20, 23, 25 and 26 are not supported)
 - npm 10.x or 11.x
 - OpenCode V2 (native API package baseline and native CLI smoke candidate are
   pinned in `.sdk-baselines/opencode/`; see
@@ -64,6 +64,7 @@ starts, so the installer's own check protects artifact writes but is not the
 first boundary:
 
 ```bash
+test "$(awk '$2 == "flowguard-core-{version}.tgz"' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
 sha256sum -c checksums.sha256
 ```
 
@@ -331,6 +332,7 @@ code:
 
 ```bash
 cd vendor
+test "$(awk '$2 == "flowguard-core-{version}.tgz"' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
 sha256sum -c checksums.sha256
 cd ..
 ```

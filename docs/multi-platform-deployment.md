@@ -37,6 +37,10 @@ FlowGuard through `npx --package <tarball>`; installation does not add
 `flowguard` to PATH. Verify the checksum before the first `npx` execution.
 
 ```bash
+# Required before any package code executes
+test "$(awk '$2 == "flowguard-core-{version}.tgz"' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
+sha256sum -c checksums.sha256 &&
+
 # Install FlowGuard into the global OpenCode user-config
 npx --package ./flowguard-core-{version}.tgz flowguard install \
   --host opencode \
@@ -377,20 +381,25 @@ via the environment setup script.
 FLOWGUARD_VERSION=2.0.0-tp.3 bash scripts/codex-cloud-setup.sh
 ```
 
-The script downloads `flowguard-core-${FLOWGUARD_VERSION}.tgz` (and
-`checksums.sha256`) from GitHub Releases, installs it into
+The script downloads `flowguard-core-${FLOWGUARD_VERSION}.tgz` and
+`checksums.sha256` from GitHub Releases, strictly verifies the exact tarball
+before executing any package code, installs that verified artifact into
 `FLOWGUARD_DIR`, symlinks the `flowguard*` and `flowguard-hook-*` binaries
-into `FLOWGUARD_BIN`, and runs
-`npx --package <flowguard-core-tarball> flowguard install --host codex --install-scope global --core-tarball <flowguard-core-tarball>`
-to wire host config. Pass `FLOWGUARD_TARBALL=/path/to/local.tgz` to skip the
-download for fully air-gapped images.
+into `FLOWGUARD_BIN`, and passes the same versioned tarball and checksum
+manifest unchanged to the installer's host-wiring step (host `codex`, scope
+`global`, with explicit `--core-tarball` and `--checksums-file` arguments).
+Pass `FLOWGUARD_TARBALL=/path/to/local.tgz` for a pre-staged image; a sibling
+`checksums.sha256` (or `FLOWGUARD_CHECKSUMS`) is then mandatory. Missing,
+malformed, duplicate or mismatched evidence stops setup before `npm install` or
+the FlowGuard CLI runs.
 
 ### Environment Variables
 
 | Variable                      | Default                       | Description                                                                                                                                                                                        |
 | ----------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `FLOWGUARD_VERSION`           | (required if no tarball)      | Release version to install (e.g. `2.0.0-tp.3`)                                                                                                                                                     |
-| `FLOWGUARD_TARBALL`           | (unset)                       | Local path or URL to a pre-staged tarball; overrides `FLOWGUARD_VERSION`                                                                                                                           |
+| `FLOWGUARD_TARBALL`           | (unset)                       | Local path or URL to a pre-staged tarball; overrides `FLOWGUARD_VERSION` and requires matching checksum evidence before execution                                                                  |
+| `FLOWGUARD_CHECKSUMS`         | (unset)                       | Path or URL to the checksum manifest. Local tarballs default to a sibling `checksums.sha256`; URL/pre-staged tarballs require this or an adjacent manifest URL                                     |
 | `FLOWGUARD_REPO`              | `koeppben23/governed-runtime` | GitHub repo to download from                                                                                                                                                                       |
 | `FLOWGUARD_DIR`               | `/usr/local/lib/flowguard`    | Installation directory                                                                                                                                                                             |
 | `FLOWGUARD_BIN`               | `/usr/local/bin`              | Binary symlink location                                                                                                                                                                            |
@@ -398,8 +407,10 @@ download for fully air-gapped images.
 
 ### Requirements
 
-- Node.js >= 22.19 (pre-installed in Codex containers)
-- `curl` (pre-installed in Codex containers)
+- Node.js `^22.19.0 || ^24.0.0` (22.19+ within 22.x, or 24.x); Node 20, 23, 25 and 26 are rejected
+- `curl` for release/URL downloads (pre-installed in Codex containers)
+- `npm` for local installation
+- Mandatory SHA-256 manifest for every install path
 - Write access to `FLOWGUARD_DIR` and `FLOWGUARD_BIN`
 - Network access to GitHub Releases during setup, unless `FLOWGUARD_TARBALL` is
   set to a pre-staged path

@@ -32,6 +32,10 @@ guarantees must not be assumed for this artifact:
 - No mandatory `--install-scope` enforcement; the artifact defaults to `global`
   when the option is omitted. Always pass `repo` or `global` explicitly so the
   install, `doctor`, and uninstall target the same place.
+- No effective-protection central minimum enforcement. This artifact compares
+  central policy modes with the historical numeric rank; it does not reject
+  `team-ci` in CI against a central `team` floor and does not re-check frozen
+  policies by effective dimensions.
 - No policy-preserving `--force` reinstall and no `--allow-policy-downgrade`
   guard. On `v2.0.0-tp.3`, a `--force` reinstall writes
   `policy.defaultMode = <--policy-mode value>` into the existing
@@ -75,6 +79,7 @@ checksum manually **before the first `npx` execution**:
 
 ```bash
 cd /path/to/your-repository
+test "$(awk '$2 == "flowguard-core-2.0.0-tp.3.tgz"' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
 sha256sum -c checksums.sha256
 ```
 

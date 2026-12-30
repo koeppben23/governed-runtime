@@ -29,7 +29,9 @@ FlowGuard uses a pre-built proprietary distribution model. Upgrades involve down
 A `--force` reinstall preserves the existing `flowguard.json` policy mode unless
 `--policy-mode` is supplied explicitly. Lowering to a weaker or incomparable
 protection level requires both `--policy-mode` and `--allow-policy-downgrade`;
-a downgrade below a configured central minimum is always rejected.
+a downgrade below a configured central minimum is always rejected. Central
+minimum enforcement uses effective protection dimensions, including configured
+overrides, and applies to preserved as well as changed policy configurations.
 
 ### Standard Upgrade
 

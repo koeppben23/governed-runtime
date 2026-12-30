@@ -166,11 +166,35 @@ FlowGuard supports an explicit central policy source via `FLOWGUARD_POLICY_PATH`
 Resolution contract:
 
 - Requested mode = `explicit || repo default || built-in default`
-- Central minimum = `minimumMode` from central policy file
-- Repo/default weaker than central minimum -> effective mode raised to central with visible reason
-- Explicit weaker than central minimum -> blocked (`EXPLICIT_WEAKER_THAN_CENTRAL`)
-- Explicit stronger than central minimum -> allowed, source remains `explicit`
-- Existing session policy weaker than central minimum -> blocked (`EXISTING_POLICY_WEAKER_THAN_CENTRAL`)
+- Central minimum = `minimumMode` from central policy file (`solo`, `team`, or
+  `regulated`; `team-ci` is rejected because a CI-conditional mode cannot define
+  a floor)
+- The minimum is enforced against effective protection dimensions (human gates,
+  self-approval, actor assurance, identity-provider mode, validation-evidence
+  and discovery-health settings, audit/timestamp integrity, and reduced-ceremony
+  permission), not against mode names or a numeric rank.
+- Explicit configured mode weaker than the effective central requirements ->
+  blocked (`EXPLICIT_WEAKER_THAN_CENTRAL`).
+- Persisted repo config weaker than the effective central requirements ->
+  blocked (`POLICY_BELOW_CENTRAL_MINIMUM`).
+- An implicit built-in default may be raised to the central minimum only when
+  the resolved policy after all config overrides still satisfies every central
+  requirement; visible resolution reason is recorded.
+- Config overrides cannot weaken an explicit or centrally raised policy below
+  the central requirements (`POLICY_BELOW_CENTRAL_MINIMUM`).
+- Explicit stronger protection -> allowed, source remains `explicit`.
+- Existing session snapshots stay immutable; their frozen policy is re-checked
+  against the central requirements and blocked if insufficient
+  (`EXISTING_POLICY_WEAKER_THAN_CENTRAL`).
+
+Examples for unchanged presets:
+
+| Central minimum | `solo`                | `team`  | `team-ci` in CI | `team-ci` without CI (effective `team`) | `regulated` |
+| --------------- | --------------------- | ------- | --------------- | --------------------------------------- | ----------- |
+| `solo`          | meet                  | meet    | meet            | meet                                    | meet        |
+| `team`          | reject                | meet    | reject          | meet                                    | meet        |
+| `regulated`     | reject                | reject  | reject          | reject                                  | meet        |
+| `team-ci`       | invalid central floor | invalid | invalid         | invalid                                 | invalid     |
 
 ## Policy Comparison
 

@@ -163,8 +163,9 @@ See [docs/experimental-acp.md](./experimental-acp.md) for research findings.
 # Download from your approved release source
 #    (e.g., GitHub Releases, internal artifact store)
 
-# Verify checksum manually, or keep checksums.sha256 next to the tarball so
-# the FlowGuard installer verifies it by default.
+# Required before the first npx execution. Bind the listed entry to the exact
+# tarball that will be executed; the installer re-checks it before mutation.
+test "$(awk '$2 == "flowguard-core-{version}.tgz"' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
 sha256sum -c checksums.sha256
 ```
 
@@ -186,6 +187,16 @@ npx --package ./flowguard-core-{version}.tgz flowguard install \
 By default the installer verifies the tarball against `checksums.sha256` in the
 same directory as the tarball. Use `--checksums-file <path>` for a non-adjacent
 checksum file. Missing or mismatched checksum evidence blocks installation.
+
+**Trust basis:** `checksums.sha256` is an integrity manifest published alongside
+the exact release artifact. Obtain both from the same approved release source
+(such as the matching GitHub Release, internal artifact store, or an approved
+mirror) and verify the source itself against the release record, tag, and
+provenance attestation when available. A manifest from an untrusted mirror only
+proves consistency with that mirror; it does not independently establish
+authenticity. FlowGuard binds verification to the exact filename and SHA-256
+entry before package execution, but does not replace release-signature or
+distribution-channel trust.
 
 The installer:
 

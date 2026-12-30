@@ -13,9 +13,9 @@
 
 import {
   buildHydratePolicyOptionsFromConfig,
+  centralMinimumViolations,
   classifyPolicyProtectionChange,
   loadCentralPolicyEvidence,
-  modeStrength,
   resolvePolicyForHydrate,
 } from '../config/policy.js';
 import type { FlowGuardPolicy, PolicyProtectionClassification } from '../config/policy.js';
@@ -52,16 +52,17 @@ export interface PlanInstallPolicyInput {
   readonly previousEffectiveConfig: FlowGuardConfig | null;
 }
 
-async function assertCentralMinimum(nextMode: PolicyMode): Promise<void> {
+async function assertCentralMinimum(policy: FlowGuardPolicy): Promise<void> {
   const centralPolicyPath = process.env['FLOWGUARD_POLICY_PATH'];
   if (centralPolicyPath === undefined) return;
   try {
     const centralEvidence = await loadCentralPolicyEvidence(centralPolicyPath, hashText);
-    if (modeStrength(nextMode) < modeStrength(centralEvidence.minimumMode)) {
+    const violations = centralMinimumViolations(policy, centralEvidence.minimumMode);
+    if (violations.length > 0) {
       throw new InstallError(
         'POLICY_BELOW_CENTRAL_MINIMUM',
-        `Policy mode '${nextMode}' is weaker than the central minimum '${centralEvidence.minimumMode}'. ` +
-          'The installer will not lower the policy below the centrally enforced minimum.',
+        `Configured policy mode '${policy.mode}' is weaker than the central minimum '${centralEvidence.minimumMode}' ` +
+          `(${violations.join(', ')}). The installer will not lower effective protection below the centrally enforced minimum.`,
       );
     }
   } catch (error) {
@@ -184,10 +185,6 @@ export async function planInstallPolicy(
   const previousConfig = input.previousEffectiveConfig;
   const nextMode = desiredMode(args, existing, previousConfig);
   const previousMode = previousConfig !== null ? configuredMode(previousConfig) : nextMode;
-  if (args.policyModeExplicit === true || existing === null) {
-    await assertCentralMinimum(nextMode);
-  }
-
   const modeChanged = previousMode !== nextMode;
   const { configAction, nextConfig } = buildConfigPlan(
     existing,
@@ -201,6 +198,7 @@ export async function planInstallPolicy(
     configAction,
   );
   const nextPolicy = await resolveConfiguredPolicy(futureConfig);
+  await assertCentralMinimum(nextPolicy);
   const previousPolicy =
     previousConfig !== null ? await resolveConfiguredPolicy(previousConfig) : nextPolicy;
   const classification = classifyPolicyProtectionChange(previousPolicy, nextPolicy);

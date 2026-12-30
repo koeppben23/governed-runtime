@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Enforce central policy minimums by effective protection dimensions instead
+  of policy-mode names or numeric rank: reject `team-ci` in CI against a central
+  `team` floor, reject configured repo policies and config overrides that
+  weaken a central minimum, re-check immutable session snapshots, and apply the
+  same effective-policy check to every installer path (including preserved
+  configurations) while allowing only implicit defaults to uplift safely.
+- Reject empty and whitespace-only FlowGuard configuration files through the
+  real doctor CLI on every host and scope instead of skipping validation for a
+  non-null empty read.
+- Require strict SHA-256 manifest verification before any package code executes
+  in the Codex Cloud setup, reject missing/malformed/duplicate/mismatched
+  checksum evidence, remove repackaging, and pass the exact verified versioned
+  tarball plus manifest to the real FlowGuard installer; enforce the package
+  Node contract `^22.19.0 || ^24.0.0` in bootstrap paths and tighten the active
+  installation guides to bind verification to the exact tarball.
 - Harden cross-version rollback: add the read-only
   `inspect --rollback-preflight` command that binds the target tarball to its
   manifest entry, checks configuration compatibility against the target

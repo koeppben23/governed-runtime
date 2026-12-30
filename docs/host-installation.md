@@ -13,8 +13,11 @@ tarball and `checksums.sha256` in that directory or pass absolute paths.
 
 Before the first `npx` execution for any host, download the matching
 `flowguard-core-{version}.tgz` and `checksums.sha256` and verify them manually
-(`sha256sum -c checksums.sha256`, macOS `shasum -a 256 -c checksums.sha256`, or
-Windows `Get-FileHash ... -Algorithm SHA256`). Keep both files beside each
+before the first `npx` execution. Reject a manifest unless it has exactly one
+SHA-256 entry for that exact tarball, then run
+`sha256sum -c checksums.sha256` (macOS `shasum -a 256 -c checksums.sha256`), or
+on Windows compare `Get-FileHash ... -Algorithm SHA256` with that single entry.
+Keep both files beside each
 other or pass `--checksums-file <path>`; a missing or mismatched checksum blocks
 the install before writes. Use the same `--host` and `--install-scope` for
 `install`, `doctor`, and `uninstall`, and use `doctor --strict` in CI to fail on
