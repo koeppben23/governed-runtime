@@ -64,7 +64,7 @@ starts, so the installer's own check protects artifact writes but is not the
 first boundary:
 
 ```bash
-test "$(awk '$2 == "flowguard-core-{version}.tgz"' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
+test "$(awk '$2 == "flowguard-core-{version}.tgz" {print $1}' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
 sha256sum -c checksums.sha256
 ```
 
@@ -331,10 +331,9 @@ verification from that directory before installing or executing any package
 code:
 
 ```bash
-cd vendor
-test "$(awk '$2 == "flowguard-core-{version}.tgz"' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
-sha256sum -c checksums.sha256
-cd ..
+(cd vendor &&
+test "$(awk '$2 == "flowguard-core-{version}.tgz" {print $1}' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
+sha256sum -c checksums.sha256)
 ```
 
 On macOS use `shasum -a 256 -c checksums.sha256`; on Windows compare

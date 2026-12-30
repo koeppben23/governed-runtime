@@ -220,6 +220,76 @@ describe('cross-version rollback smoke helpers', () => {
     );
   });
 
+  it('allows only the planned implicit-default mode materialization during central uplift', () => {
+    const beforeConfig = JSON.stringify({
+      schemaVersion: 'v1',
+      policy: { enforceRiskClassification: true },
+    });
+    const afterConfig = JSON.stringify({
+      schemaVersion: 'v1',
+      policy: { defaultMode: 'regulated', enforceRiskClassification: true },
+    });
+    const beforePolicy = {
+      requested: 'team',
+      effective: 'regulated',
+      source: 'central',
+      gate: 'human_gated',
+      degradedReason: null,
+      resolutionReason: 'default_weaker_than_central',
+      centralMinimum: 'regulated',
+    };
+    const afterPolicy = {
+      requested: 'regulated',
+      effective: 'regulated',
+      source: 'repo',
+      gate: 'human_gated',
+      degradedReason: null,
+      resolutionReason: null,
+      centralMinimum: 'regulated',
+    };
+    const base = {
+      configBeforeRaw: beforeConfig,
+      configAfterRaw: afterConfig,
+      currentPolicy: beforePolicy,
+      targetPolicyBefore: beforePolicy,
+      targetPolicyAfter: afterPolicy,
+      protectionClassificationBefore: 'equal',
+      centralPolicyBefore: 'central-a',
+      centralPolicyAfter: 'central-a',
+      targetDoctorStatus: 0,
+    };
+    expect(evaluateRollbackEvidence(base).ok).toBe(false);
+    expect(
+      evaluateRollbackEvidence({
+        ...base,
+        allowImplicitDefaultModeMaterialization: true,
+      }),
+    ).toEqual({ ok: true, failures: [] });
+    const wrongMode = evaluateRollbackEvidence({
+      ...base,
+      configAfterRaw: JSON.stringify({
+        schemaVersion: 'v1',
+        policy: { defaultMode: 'team', enforceRiskClassification: true },
+      }),
+      targetPolicyAfter: { ...afterPolicy, requested: 'team', effective: 'team' },
+      allowImplicitDefaultModeMaterialization: true,
+    });
+    expect(wrongMode.ok).toBe(false);
+    expect(wrongMode.failures).toEqual(
+      expect.arrayContaining([expect.stringContaining('persisted configuration changed')]),
+    );
+    const unrelatedChange = evaluateRollbackEvidence({
+      ...base,
+      configAfterRaw: JSON.stringify({
+        schemaVersion: 'v1',
+        policy: { defaultMode: 'regulated', enforceRiskClassification: false },
+      }),
+      allowImplicitDefaultModeMaterialization: true,
+    });
+    expect(unrelatedChange.ok).toBe(false);
+    expect(unrelatedChange.failures).toContain('persisted configuration changed during rollback');
+  });
+
   it('accepts matching configuration and structured target policy evidence', () => {
     const result = evaluateRollbackEvidence({
       configBeforeRaw: validConfig,

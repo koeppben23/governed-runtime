@@ -78,7 +78,8 @@ const README_TARBALL = 'flowguard-core-2.0.0-tp.3.tgz';
 const NEW_TARBALL = 'flowguard-core-{new}.tgz';
 const OLD_TARBALL = 'flowguard-core-{old}.tgz';
 const CURRENT_TARBALL = 'flowguard-core-{current}.tgz';
-const TARBALLS = [README_TARBALL, NEW_TARBALL, OLD_TARBALL, CURRENT_TARBALL];
+const VERSION_TARBALL = 'flowguard-core-{version}.tgz';
+const TARBALLS = [README_TARBALL, NEW_TARBALL, OLD_TARBALL, CURRENT_TARBALL, VERSION_TARBALL];
 
 function sha256(content: Buffer | string): string {
   return createHash('sha256').update(content).digest('hex');
@@ -90,8 +91,10 @@ const fs = require('fs');
 const crypto = require('crypto');
 const args = process.argv.slice(2);
 const hashOf = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-if (args[0] === '-c') {
-  const manifest = fs.readFileSync(args[1], 'utf8').split(/\\r?\\n/).filter((line) => line.trim().length > 0);
+const isCheck = args[0] === '-c' || (args[0] === '-a' && args[1] === '256' && args[2] === '-c');
+if (isCheck) {
+  const manifestPath = args[args.length - 1];
+  const manifest = fs.readFileSync(manifestPath, 'utf8').split(/\\r?\\n/).filter((line) => line.trim().length > 0);
   let failed = false;
   for (const line of manifest) {
     const match = /^([0-9a-fA-F]{64})\\s+\\*?(.+)$/.exec(line.trim());
@@ -275,6 +278,86 @@ function manifestLine(directory: string, tarball: string, hash?: string): string
   return `${hash ?? sha256(readFileSync(join(directory, tarball)))}  ${tarball}\n`;
 }
 
+const strictBashBlocks = markdownFiles
+  .flatMap(extractBlocks)
+  .filter(
+    (block) =>
+      ['bash', 'sh'].includes(block.language) &&
+      /awk '\$2 == "[^"]+" \{print \$1\}' checksums\.sha256/.test(block.body),
+  );
+
+function guardedTarballName(body: string): string {
+  const match = /awk '\$2 == "([^"]+)" \{print \$1\}' checksums\.sha256/.exec(body);
+  if (!match?.[1]) throw new Error(`no guarded tarball name in block: ${body.slice(0, 120)}`);
+  return match[1];
+}
+
+function writeStrictManifest(directory: string, block: DocBlock, content: string | null): void {
+  const manifests = [join(directory, 'checksums.sha256')];
+  if (block.body.includes('cd vendor')) {
+    mkdirSync(join(directory, 'vendor'), { recursive: true });
+    for (const tarball of TARBALLS) {
+      writeFileSync(join(directory, 'vendor', tarball), `fixture ${tarball}\n`);
+    }
+    manifests.push(join(directory, 'vendor', 'checksums.sha256'));
+  }
+  for (const manifest of manifests) {
+    if (content === null) rmSync(manifest, { force: true });
+    else writeFileSync(manifest, content);
+  }
+}
+
+function runStrictVerificationBlock(
+  block: DocBlock,
+  options: {
+    content?: string | null;
+    macos?: boolean;
+    setup?: (directory: string, target: string) => void;
+  } = {},
+): { status: number | null; marker: string; output: string } {
+  const directory = mkdtempSync(join(tmpdir(), 'flowguard-strict-verify-'));
+  const marker = join(directory, 'npx-called');
+  try {
+    writeFixture(directory, marker);
+    const target = guardedTarballName(block.body);
+    if (!existsSync(join(directory, target))) {
+      writeFileSync(join(directory, target), `fixture ${target}\n`);
+    }
+    const validManifest = manifestLine(directory, target);
+    writeStrictManifest(
+      directory,
+      block,
+      options.content === undefined ? validManifest : options.content,
+    );
+    if (options.setup) options.setup(directory, target);
+    if (options.macos) {
+      // Reapply the same content to the vendor manifest after setup replacement.
+      if (block.body.includes('cd vendor')) {
+        const manifest = readFileSync(join(directory, 'checksums.sha256'), 'utf-8');
+        writeFileSync(join(directory, 'vendor', 'checksums.sha256'), manifest);
+      }
+    }
+    let body = block.body.replaceAll('/path/to/your-repository', directory);
+    if (options.macos)
+      body = body.replaceAll('sha256sum -c checksums.sha256', 'shasum -a 256 -c checksums.sha256');
+    const result = spawnSync('bash', ['-c', body], {
+      cwd: directory,
+      encoding: 'utf-8',
+      env: {
+        ...envWithStubPath(join(directory, 'stub-bin')),
+        STUB_NPX_MARKER: marker,
+      },
+    });
+    return {
+      status: result.status,
+      marker: existsSync(marker) ? readFileSync(marker, 'utf-8') : '',
+      output: `${result.stdout ?? ''}\n${result.stderr ?? ''}`,
+    };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 const readmeBash = bashBlocks.find(
   (block) => block.file === 'README.md' && block.body.includes('flowguard-core-2.0.0-tp.3.tgz'),
 );
@@ -341,6 +424,53 @@ describe('install documentation checksum gates', () => {
       expect(result.marker).toBe('');
     },
   );
+
+  it.each(
+    strictBashBlocks.map(
+      (block) => [`${block.file}:${guardedTarballName(block.body)}`, block] as const,
+    ),
+  )(
+    'accepts a valid manifest and rejects invalid/missing/duplicate evidence: %s',
+    (label, block) => {
+      const target = guardedTarballName(block.body);
+      const valid = runStrictVerificationBlock(block);
+      expect(valid.status, `${label} valid: ${valid.output}`).toBe(0);
+      if (/npx\s+--package/.test(block.body)) {
+        expect(valid.marker, `${label} valid package execution`).toContain('flowguard install');
+      }
+
+      const invalidCases: Array<[string, string | null]> = [
+        ['missing manifest', null],
+        ['empty manifest', ''],
+        ['other-file-only', `${sha256('other')}  another-file.tgz\n`],
+        ['missing target entry', `${sha256('other')}  another.tgz\n`],
+        ['hash mismatch', `${'0'.repeat(64)}  ${target}\n`],
+        ['duplicate target entry', `${'f'.repeat(64)}  ${target}\n${'f'.repeat(64)}  ${target}\n`],
+        ['malformed line', `bad-line\n${'f'.repeat(64)}  ${target}\n`],
+      ];
+      for (const [name, content] of invalidCases) {
+        const result = runStrictVerificationBlock(block, { content });
+        expect(result.status, `${label} ${name}: ${result.output}`).not.toBe(0);
+        expect(result.marker, `${label} ${name} package execution`).toBe('');
+      }
+    },
+  );
+
+  it('validates the documented strict checksum commands with the macOS shasum form', () => {
+    expect(strictBashBlocks.length).toBeGreaterThan(0);
+    for (const block of strictBashBlocks) {
+      const label = `${block.file}:${guardedTarballName(block.body)}`;
+      const positive = runStrictVerificationBlock(block, { macos: true });
+      expect(positive.status, `${label} macOS valid: ${positive.output}`).toBe(0);
+      const target = guardedTarballName(block.body);
+      const invalid = runStrictVerificationBlock(block, {
+        macos: true,
+        content: `${'0'.repeat(64)}  ${target}\n`,
+      });
+      expect(invalid.status, `${label} macOS mismatch`).not.toBe(0);
+      expect(invalid.marker, `${label} macOS mismatch package execution`).toBe('');
+    }
+  });
 
   it('accepts only a manifest entry bound to the tarball it executes (Bash)', () => {
     expect(readmeBash).toBeDefined();

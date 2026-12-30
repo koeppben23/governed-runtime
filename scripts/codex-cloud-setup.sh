@@ -17,12 +17,14 @@
 #   FLOWGUARD_VERSION    Release tag to install (e.g. "1.2.0-rc.3"). Required
 #                        unless FLOWGUARD_TARBALL is set. No "latest" channel
 #                        is supported, since releases are versioned tarballs.
-#   FLOWGUARD_TARBALL    Optional path or URL to a pre-staged tarball. Requires
-#                        matching checksum evidence before any package code runs.
-#   FLOWGUARD_CHECKSUMS  Optional path or URL to checksums.sha256. Required for
-#                        an explicit tarball URL when no adjacent manifest is
-#                        supplied; local tarballs default to a sibling
-#                        checksums.sha256.
+#   FLOWGUARD_TARBALL    Optional local path or HTTPS URL to a pre-staged
+#                        tarball named `flowguard-core-<version>.tgz`. Requires
+#                        matching checksum evidence and package version before
+#                        any package code runs.
+#   FLOWGUARD_CHECKSUMS  Optional local path or HTTPS URL to checksums.sha256.
+#                        Required for an explicit tarball URL when no adjacent
+#                        manifest is supplied; local tarballs default to a
+#                        sibling checksums.sha256.
 #   FLOWGUARD_REPO       GitHub repo (default: koeppben23/governed-runtime)
 #   FLOWGUARD_DIR        Installation directory for the package
 #                        (default: /usr/local/lib/flowguard)
@@ -86,10 +88,9 @@ check_prereqs() {
 
   local node_version node_major node_minor
   node_version=$(node --version | sed 's/^v//')
-  case "$node_version" in
-    [0-9]*.[0-9]*.[0-9]*) ;;
-    *) error "Unrecognized Node.js version: ${node_version}" ;;
-  esac
+  if ! [[ "$node_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    error "Node.js ^22.19.0 or ^24.0.0 required (stable SemVer only, no prerelease or build suffix; found: v${node_version})"
+  fi
   node_major=$(echo "$node_version" | cut -d. -f1)
   node_minor=$(echo "$node_version" | cut -d. -f2)
   case "$node_major" in
@@ -105,14 +106,16 @@ check_prereqs() {
   if [ -z "$FLOWGUARD_VERSION" ] && [ -z "$FLOWGUARD_TARBALL" ]; then
     error "FLOWGUARD_VERSION (e.g. 1.2.0-rc.3) or FLOWGUARD_TARBALL must be set."
   fi
+  validate_source_reference "FLOWGUARD_TARBALL" "$FLOWGUARD_TARBALL"
+  validate_source_reference "FLOWGUARD_CHECKSUMS" "$FLOWGUARD_CHECKSUMS"
   if [ -n "$FLOWGUARD_TARBALL" ]; then
     case "$FLOWGUARD_TARBALL" in
-      http://*|https://*)
+      https://*)
         command -v curl >/dev/null 2>&1 || error "curl not found. Required to download the artifact."
         ;;
     esac
     case "$FLOWGUARD_CHECKSUMS" in
-      http://*|https://*)
+      https://*)
         command -v curl >/dev/null 2>&1 || error "curl not found. Required to download the checksum manifest."
         ;;
     esac
@@ -121,18 +124,38 @@ check_prereqs() {
   fi
 }
 
+validate_source_reference() {
+  local label="$1"
+  local value="$2"
+  case "$value" in
+    ''|https://*) return 0 ;;
+    http://*) error "${label} must use HTTPS; insecure HTTP URLs are rejected." ;;
+    *://*) error "${label} supports only HTTPS URLs or local paths (found: ${value})" ;;
+  esac
+}
+
 # ─── Tarball Resolution and Integrity ──────────────────────────────────────────
 
 verify_checksum() {
   local tarball="$1"
   local checksums="$2"
-  node - "$tarball" "$checksums" <<'NODE' || error "Artifact integrity verification failed; refusing installation."
+  node - "$tarball" "$checksums" "${FLOWGUARD_VERSION:-}" <<'NODE' || error "Artifact integrity verification failed; refusing installation."
 const fs = require('node:fs');
-const path = require('node:path');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 
-const [tarball, checksums] = process.argv.slice(2);
+const [tarball, checksums, expectedVersion] = process.argv.slice(2);
 const targetName = tarball.replace(/\\/g, '/').split('/').pop();
+const nameMatch = /^flowguard-core-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\.tgz$/.exec(targetName);
+if (!nameMatch) {
+  console.error(`[FlowGuard Setup] Invalid FlowGuard artifact filename "${targetName}"; expected flowguard-core-<version>.tgz`);
+  process.exit(1);
+}
+const filenameVersion = nameMatch[1];
+if (expectedVersion && expectedVersion !== filenameVersion) {
+  console.error(`[FlowGuard Setup] FLOWGUARD_VERSION "${expectedVersion}" does not match artifact filename version "${filenameVersion}"`);
+  process.exit(1);
+}
 let lines;
 try {
   lines = fs.readFileSync(checksums, 'utf8').split(/\r?\n/);
@@ -162,9 +185,53 @@ if (expected === undefined) {
   console.error(`[FlowGuard Setup] No checksum entry for ${targetName}; refusing installation.`);
   process.exit(1);
 }
-const actual = crypto.createHash('sha256').update(fs.readFileSync(tarball)).digest('hex');
+const bytes = fs.readFileSync(tarball);
+const actual = crypto.createHash('sha256').update(bytes).digest('hex');
 if (actual !== expected) {
   console.error(`[FlowGuard Setup] SHA-256 mismatch for ${targetName}: expected ${expected}, got ${actual}`);
+  process.exit(1);
+}
+let archive;
+try {
+  archive = zlib.gunzipSync(bytes);
+} catch {
+  console.error(`[FlowGuard Setup] Artifact ${targetName} is not a readable gzip tar package; refusing installation.`);
+  process.exit(1);
+}
+let packageVersion;
+for (let offset = 0; offset + 512 <= archive.length; ) {
+  const name = archive.subarray(offset, offset + 100).toString('utf8').replace(/\0.*$/, '');
+  if (!name) {
+    offset += 512;
+    continue;
+  }
+  const sizeText = archive.subarray(offset + 124, offset + 136).toString('ascii').replace(/\0.*$/, '').trim();
+  const size = Number.parseInt(sizeText || '0', 8);
+  if (!Number.isFinite(size) || size < 0) {
+    console.error(`[FlowGuard Setup] Malformed tar header in ${targetName}; refusing installation.`);
+    process.exit(1);
+  }
+  if (name === 'package/package.json' || name === './package/package.json') {
+    try {
+      packageVersion = JSON.parse(archive.subarray(offset + 512, offset + 512 + size).toString('utf8')).version;
+    } catch {
+      console.error(`[FlowGuard Setup] Unreadable package metadata in ${targetName}; refusing installation.`);
+      process.exit(1);
+    }
+    break;
+  }
+  offset += 512 + Math.ceil(size / 512) * 512;
+}
+if (typeof packageVersion !== 'string' || packageVersion.length === 0) {
+  console.error(`[FlowGuard Setup] Artifact ${targetName} does not contain a readable package version; refusing installation.`);
+  process.exit(1);
+}
+if (packageVersion !== filenameVersion) {
+  console.error(`[FlowGuard Setup] Artifact package version "${packageVersion}" does not match filename version "${filenameVersion}"; refusing installation.`);
+  process.exit(1);
+}
+if (expectedVersion && packageVersion !== expectedVersion) {
+  console.error(`[FlowGuard Setup] Artifact package version "${packageVersion}" does not match FLOWGUARD_VERSION "${expectedVersion}"; refusing installation.`);
   process.exit(1);
 }
 console.log(`[FlowGuard Setup] Checksum verified (${actual.slice(0, 12)}...)`);
@@ -176,7 +243,7 @@ resolve_artifacts() {
 
   if [ -n "$FLOWGUARD_TARBALL" ]; then
     case "$FLOWGUARD_TARBALL" in
-      http://*|https://*)
+      https://*)
         TEMP_ARTIFACT_DIR=$(mktemp -d "${TMPDIR:-/tmp}/flowguard-setup.XXXXXX")
         asset="${FLOWGUARD_TARBALL##*/}"
         asset="${asset%%\?*}"
@@ -187,7 +254,7 @@ resolve_artifacts() {
         RESOLVED_TARBALL="${TEMP_ARTIFACT_DIR}/${asset}"
         if [ -n "$FLOWGUARD_CHECKSUMS" ]; then
           case "$FLOWGUARD_CHECKSUMS" in
-            http://*|https://*)
+            https://*)
               RESOLVED_CHECKSUMS="${TEMP_ARTIFACT_DIR}/checksums.sha256"
               curl -sSfL "$FLOWGUARD_CHECKSUMS" -o "$RESOLVED_CHECKSUMS" \
                 || error "Failed to download checksum manifest ${FLOWGUARD_CHECKSUMS}"
@@ -210,7 +277,7 @@ resolve_artifacts() {
         RESOLVED_TARBALL=$(node -p 'require("node:path").resolve(process.argv[1])' "$FLOWGUARD_TARBALL")
         if [ -n "$FLOWGUARD_CHECKSUMS" ]; then
           case "$FLOWGUARD_CHECKSUMS" in
-            http://*|https://*)
+            https://*)
               TEMP_ARTIFACT_DIR=$(mktemp -d "${TMPDIR:-/tmp}/flowguard-setup.XXXXXX")
               RESOLVED_CHECKSUMS="${TEMP_ARTIFACT_DIR}/checksums.sha256"
               command -v curl >/dev/null 2>&1 || error "curl not found. Required to download FLOWGUARD_CHECKSUMS."

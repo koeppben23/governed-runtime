@@ -44,7 +44,7 @@ Download the checksums file:
 Verify the release tarball checksum before transferring to the air-gapped machine:
 
 ```bash
-test "$(awk '$2 == "flowguard-core-{version}.tgz"' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
+test "$(awk '$2 == "flowguard-core-{version}.tgz" {print $1}' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
 sha256sum -c checksums.sha256
 ```
 
@@ -72,7 +72,7 @@ Transfer the following files to the target machine using your approved transfer 
 On the air-gapped machine, verify the checksum again to confirm the transfer was clean:
 
 ```bash
-test "$(awk '$2 == "flowguard-core-{version}.tgz"' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
+test "$(awk '$2 == "flowguard-core-{version}.tgz" {print $1}' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
 sha256sum -c checksums.sha256
 ```
 

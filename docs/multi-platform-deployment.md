@@ -38,7 +38,7 @@ FlowGuard through `npx --package <tarball>`; installation does not add
 
 ```bash
 # Required before any package code executes
-test "$(awk '$2 == "flowguard-core-{version}.tgz"' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
+test "$(awk '$2 == "flowguard-core-{version}.tgz" {print $1}' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
 sha256sum -c checksums.sha256 &&
 
 # Install FlowGuard into the global OpenCode user-config
@@ -388,22 +388,26 @@ before executing any package code, installs that verified artifact into
 into `FLOWGUARD_BIN`, and passes the same versioned tarball and checksum
 manifest unchanged to the installer's host-wiring step (host `codex`, scope
 `global`, with explicit `--core-tarball` and `--checksums-file` arguments).
-Pass `FLOWGUARD_TARBALL=/path/to/local.tgz` for a pre-staged image; a sibling
-`checksums.sha256` (or `FLOWGUARD_CHECKSUMS`) is then mandatory. Missing,
-malformed, duplicate or mismatched evidence stops setup before `npm install` or
-the FlowGuard CLI runs.
+Pass `FLOWGUARD_TARBALL=/path/to/flowguard-core-{version}.tgz` for a pre-staged image; a sibling
+`checksums.sha256` (or `FLOWGUARD_CHECKSUMS`) is then mandatory. The tarball
+filename must be `flowguard-core-<version>.tgz`, its embedded package version
+must match that filename, and a set `FLOWGUARD_VERSION` must agree as well.
+Remote tarball and checksum references must use HTTPS from the approved release
+or internal artifact channel; insecure HTTP is rejected before download.
+Missing, malformed, duplicate, version-mismatched or checksum-mismatched
+evidence stops setup before `npm install` or the FlowGuard CLI runs.
 
 ### Environment Variables
 
-| Variable                      | Default                       | Description                                                                                                                                                                                        |
-| ----------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FLOWGUARD_VERSION`           | (required if no tarball)      | Release version to install (e.g. `2.0.0-tp.3`)                                                                                                                                                     |
-| `FLOWGUARD_TARBALL`           | (unset)                       | Local path or URL to a pre-staged tarball; overrides `FLOWGUARD_VERSION` and requires matching checksum evidence before execution                                                                  |
-| `FLOWGUARD_CHECKSUMS`         | (unset)                       | Path or URL to the checksum manifest. Local tarballs default to a sibling `checksums.sha256`; URL/pre-staged tarballs require this or an adjacent manifest URL                                     |
-| `FLOWGUARD_REPO`              | `koeppben23/governed-runtime` | GitHub repo to download from                                                                                                                                                                       |
-| `FLOWGUARD_DIR`               | `/usr/local/lib/flowguard`    | Installation directory                                                                                                                                                                             |
-| `FLOWGUARD_BIN`               | `/usr/local/bin`              | Binary symlink location                                                                                                                                                                            |
-| `FLOWGUARD_SKIP_INSTALL_HOST` | `0`                           | If `1`, skip `npx --package <flowguard-core-tarball> flowguard install --host codex --install-scope global --core-tarball <flowguard-core-tarball>` (use when host config is mounted from outside) |
+| Variable                      | Default                       | Description                                                                                                                                                                                                                |
+| ----------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FLOWGUARD_VERSION`           | (required if no tarball)      | Release version to install (e.g. `2.0.0-tp.3`)                                                                                                                                                                             |
+| `FLOWGUARD_TARBALL`           | (unset)                       | Local path or HTTPS URL to a pre-staged tarball named `flowguard-core-<version>.tgz`; if `FLOWGUARD_VERSION` is also set the versions must match; requires matching checksum evidence and package version before execution |
+| `FLOWGUARD_CHECKSUMS`         | (unset)                       | Local path or HTTPS URL to the checksum manifest. Local tarballs default to a sibling `checksums.sha256`; URL/pre-staged tarballs require this or an adjacent HTTPS manifest URL                                           |
+| `FLOWGUARD_REPO`              | `koeppben23/governed-runtime` | GitHub repo to download from                                                                                                                                                                                               |
+| `FLOWGUARD_DIR`               | `/usr/local/lib/flowguard`    | Installation directory                                                                                                                                                                                                     |
+| `FLOWGUARD_BIN`               | `/usr/local/bin`              | Binary symlink location                                                                                                                                                                                                    |
+| `FLOWGUARD_SKIP_INSTALL_HOST` | `0`                           | If `1`, skip `npx --package <flowguard-core-tarball> flowguard install --host codex --install-scope global --core-tarball <flowguard-core-tarball>` (use when host config is mounted from outside)                         |
 
 ### Requirements
 

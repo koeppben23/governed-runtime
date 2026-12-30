@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -47,14 +48,18 @@ function sha256(content: Buffer | string): string {
   return createHash('sha256').update(content).digest('hex');
 }
 
-function createFixtureTarball(directory: string): string {
-  const packageDirectory = join(directory, 'fixture-package');
+function createFixtureTarball(
+  directory: string,
+  options: { version?: string; fileName?: string } = {},
+): string {
+  const packageVersion = options.version ?? VERSION;
+  const packageDirectory = join(directory, `fixture-package-${packageVersion}`);
   mkdirSync(packageDirectory, { recursive: true });
   writeFileSync(
     join(packageDirectory, 'package.json'),
     JSON.stringify({
       name: '@flowguard/core',
-      version: VERSION,
+      version: packageVersion,
       bin: Object.fromEntries(BIN_NAMES.map((name) => [name, './flowguard.cjs'])),
     }),
   );
@@ -74,15 +79,38 @@ process.exit(0);
     encoding: 'utf8',
   });
   expect(packed.status, packed.stderr).toBe(0);
-  const tarball = join(directory, TARBALL_NAME);
-  expect(existsSync(tarball), `npm pack output: ${packed.stdout}`).toBe(true);
-  return tarball;
+  const packedTarball = join(directory, `flowguard-core-${packageVersion}.tgz`);
+  expect(existsSync(packedTarball), `npm pack output: ${packed.stdout}`).toBe(true);
+  if (
+    options.fileName !== undefined &&
+    options.fileName !== `flowguard-core-${packageVersion}.tgz`
+  ) {
+    const target = join(directory, options.fileName);
+    copyFileSync(packedTarball, target);
+    return target;
+  }
+  return packedTarball;
 }
 
-function writeManifest(directory: string, tarball: string, content?: string): string {
+function writeManifest(
+  directory: string,
+  tarball: string,
+  content?: string,
+  fileName = TARBALL_NAME,
+): string {
   const manifest = join(directory, 'checksums.sha256');
-  writeFileSync(manifest, content ?? `${sha256(readFileSync(tarball))}  ${TARBALL_NAME}\n`);
+  writeFileSync(manifest, content ?? `${sha256(readFileSync(tarball))}  ${fileName}\n`);
   return manifest;
+}
+
+function writeTrackingNpm(directory: string): { binDir: string; marker: string } {
+  const binDir = join(directory, 'tracking-bin');
+  mkdirSync(binDir, { recursive: true });
+  const marker = join(directory, 'npm-invoked');
+  const npm = join(binDir, 'npm');
+  writeFileSync(npm, `#!/bin/sh\necho "$@" >> "${marker}"\nexit 99\n`);
+  chmodSync(npm, 0o755);
+  return { binDir, marker };
 }
 
 function runSetup(env: Record<string, string>, pathPrefix?: string) {
@@ -154,6 +182,9 @@ describe.skipIf(process.platform === 'win32')('codex-cloud-setup.sh', () => {
     ['24.99.0', true],
     ['20.19.0', false],
     ['22.18.9', false],
+    ['22.19.0-rc.1', false],
+    ['24.0.0-rc.1', false],
+    ['24.0.0+build.1', false],
     ['23.0.0', false],
     ['25.0.0', false],
     ['26.0.0', false],
@@ -245,6 +276,104 @@ describe.skipIf(process.platform === 'win32')('codex-cloud-setup.sh', () => {
     expect(result.status).not.toBe(0);
     expect(existsSync(log)).toBe(false);
     expect(result.stderr).toMatch(/integrity|checksum|Checksum|manifest|SHA-256/i);
+  });
+
+  it('rejects an invalid unversioned artifact name before invoking npm', () => {
+    const directory = makeTempDir('fg-codex-invalid-name-');
+    const tarball = createFixtureTarball(directory, { fileName: 'local.tgz' });
+    const manifest = writeManifest(directory, tarball, undefined, 'local.tgz');
+    const npm = writeTrackingNpm(directory);
+    const result = runSetup(
+      {
+        FLOWGUARD_TARBALL: tarball,
+        FLOWGUARD_CHECKSUMS: manifest,
+        FLOWGUARD_DIR: join(directory, 'lib'),
+        FLOWGUARD_BIN: join(directory, 'bin'),
+      },
+      npm.binDir,
+    );
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/Invalid FlowGuard artifact filename "local\.tgz"/);
+    expect(existsSync(npm.marker)).toBe(false);
+  });
+
+  it('rejects a filename/FLOWGUARD_VERSION mismatch before invoking npm', () => {
+    const directory = makeTempDir('fg-codex-version-mismatch-');
+    const tarball = createFixtureTarball(directory);
+    const manifest = writeManifest(directory, tarball);
+    const npm = writeTrackingNpm(directory);
+    const result = runSetup(
+      {
+        FLOWGUARD_TARBALL: tarball,
+        FLOWGUARD_CHECKSUMS: manifest,
+        FLOWGUARD_VERSION: '9.9.9',
+        FLOWGUARD_DIR: join(directory, 'lib'),
+        FLOWGUARD_BIN: join(directory, 'bin'),
+      },
+      npm.binDir,
+    );
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(
+      /FLOWGUARD_VERSION "9\.9\.9" does not match artifact filename version/,
+    );
+    expect(existsSync(npm.marker)).toBe(false);
+  });
+
+  it('rejects an embedded package version mismatch before invoking npm', () => {
+    const directory = makeTempDir('fg-codex-package-mismatch-');
+    const packed = createFixtureTarball(directory, { version: '9.9.9' });
+    const tarball = join(directory, TARBALL_NAME);
+    copyFileSync(packed, tarball);
+    const manifest = writeManifest(directory, tarball);
+    const npm = writeTrackingNpm(directory);
+    const result = runSetup(
+      {
+        FLOWGUARD_TARBALL: tarball,
+        FLOWGUARD_CHECKSUMS: manifest,
+        FLOWGUARD_DIR: join(directory, 'lib'),
+        FLOWGUARD_BIN: join(directory, 'bin'),
+      },
+      npm.binDir,
+    );
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(
+      /Artifact package version "9\.9\.9" does not match filename version/,
+    );
+    expect(existsSync(npm.marker)).toBe(false);
+  });
+
+  it('rejects insecure HTTP remote sources before downloading or invoking npm', () => {
+    const directory = makeTempDir('fg-codex-http-');
+    const npm = writeTrackingNpm(directory);
+    const result = runSetup(
+      {
+        FLOWGUARD_TARBALL: `http://example.invalid/${TARBALL_NAME}`,
+        FLOWGUARD_DIR: join(directory, 'lib'),
+        FLOWGUARD_BIN: join(directory, 'bin'),
+      },
+      npm.binDir,
+    );
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/must use HTTPS; insecure HTTP URLs are rejected/);
+    expect(existsSync(npm.marker)).toBe(false);
+  });
+
+  it('rejects an insecure HTTP checksum source before invoking npm', () => {
+    const directory = makeTempDir('fg-codex-http-checksums-');
+    const tarball = createFixtureTarball(directory);
+    const npm = writeTrackingNpm(directory);
+    const result = runSetup(
+      {
+        FLOWGUARD_TARBALL: tarball,
+        FLOWGUARD_CHECKSUMS: 'http://example.invalid/checksums.sha256',
+        FLOWGUARD_DIR: join(directory, 'lib'),
+        FLOWGUARD_BIN: join(directory, 'bin'),
+      },
+      npm.binDir,
+    );
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/FLOWGUARD_CHECKSUMS must use HTTPS/);
+    expect(existsSync(npm.marker)).toBe(false);
   });
 
   it('defaults a local tarball to the sibling checksums.sha256 manifest', () => {

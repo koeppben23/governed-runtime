@@ -79,7 +79,7 @@ checksum manually **before the first `npx` execution**:
 
 ```bash
 cd /path/to/your-repository
-test "$(awk '$2 == "flowguard-core-2.0.0-tp.3.tgz"' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
+test "$(awk '$2 == "flowguard-core-2.0.0-tp.3.tgz" {print $1}' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
 sha256sum -c checksums.sha256
 ```
 

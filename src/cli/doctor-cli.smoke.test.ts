@@ -133,10 +133,19 @@ describe('cli/main doctor exit code (build-dependent, #423)', () => {
                   : path.join(tmpDir, 'plugins', 'flowguard');
           const configPath = path.join(target, 'flowguard.json');
           await fs.rm(configPath, { force: true });
-          expect(
-            await main(['doctor', '--host', host, '--install-scope', scope]),
-            `${host}/${scope} missing config`,
-          ).toBe(1);
+          for (const strict of [false, true]) {
+            expect(
+              await main([
+                'doctor',
+                '--host',
+                host,
+                '--install-scope',
+                scope,
+                ...(strict ? ['--strict'] : []),
+              ]),
+              `${host}/${scope} missing config strict=${String(strict)}`,
+            ).toBe(1);
+          }
 
           for (const [label, content] of [
             ['empty', ''],
@@ -151,10 +160,19 @@ describe('cli/main doctor exit code (build-dependent, #423)', () => {
             ],
           ] as const) {
             await fs.writeFile(configPath, content, 'utf-8');
-            expect(
-              await main(['doctor', '--host', host, '--install-scope', scope]),
-              `${host}/${scope} ${label}`,
-            ).toBe(1);
+            for (const strict of [false, true]) {
+              expect(
+                await main([
+                  'doctor',
+                  '--host',
+                  host,
+                  '--install-scope',
+                  scope,
+                  ...(strict ? ['--strict'] : []),
+                ]),
+                `${host}/${scope} ${label} strict=${String(strict)}`,
+              ).toBe(1);
+            }
           }
         } finally {
           restore();
