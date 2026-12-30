@@ -325,7 +325,9 @@ to `--install-scope global` and `~/.config/opencode/flowguard.json`. Never mix
 scopes or config paths. Keep the current and target artifacts each with its own
 matching manifest, for example `checksums-current.sha256` and
 `checksums-target.sha256`; both are verified independently before their
-respective package code runs.
+respective package code runs with the strict exact-entry rule (only well-formed
+SHA-256 lines, no malformed or duplicate target entries, and the target hash
+must match the artifact).
 
 Rollback must preserve the **effective** protection level, not only the
 configured `policy.defaultMode`. Before changing files, back up the complete
@@ -340,6 +342,18 @@ rollback in the same fail-closed chain. If `FLOWGUARD_POLICY_PATH` is set,
 record its digest before the rollback preflight and mutation, and keep the
 variable unchanged for every preflight and post-rollback check; both chains
 below capture that digest before the target installer runs.
+
+If `policy.defaultMode` is configured, that exact mode is passed to the target
+installer and the configuration must remain unchanged. If the configuration
+omits `policy.defaultMode` and relies on an implicit default that the central
+minimum safely uplifts, the rollback derives the preflight's effective
+`policy.target` mode and passes it explicitly to the target installer. That
+single controlled postcondition is allowed: an absent `policy.defaultMode` may
+be materialized only to the preflight effective target mode, every other
+configuration field must remain identical to the backup, and the effective
+policy, gate, and central-minimum fields must remain equal after rollback.
+Configured weaker policies are not auto-uplifted and remain rejected by
+preflight.
 
 #### 1. Preflight, backup, and rollback in one fail-closed chain
 
@@ -367,7 +381,7 @@ assert_bound_manifest "$CURRENT_TARBALL" "$CURRENT_CHECKSUMS" &&
 npx --package "$CURRENT_TARBALL" flowguard inspect --rollback-preflight \
   --host opencode --install-scope repo \
   --target-tarball "$TARGET_TARBALL" --checksums-file "$TARGET_CHECKSUMS" > rollback-preflight-before.txt &&
-ROLLBACK_POLICY_MODE="$(node -e 'const fs=require("fs");const c=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));const m=c?.policy?.defaultMode;if(!m)process.exit(1);process.stdout.write(m);' "$CONFIG")" &&
+ROLLBACK_POLICY_MODE="$(node -e 'const fs=require("fs");const c=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));const m=c?.policy?.defaultMode;if(typeof m==="string"&&m.length>0){process.stdout.write(m);process.exit(0);}const line=fs.readFileSync(process.argv[2],"utf8").split(/\r?\n/).find(l=>l.startsWith("policy.target \u2014 "));const match=line&&/\beffective=([^\s]+)/.exec(line);if(!match)process.exit(1);process.stdout.write(match[1]);' "$CONFIG" rollback-preflight-before.txt)" &&
 test -n "$ROLLBACK_POLICY_MODE" &&
 assert_bound_manifest "$TARGET_TARBALL" "$TARGET_CHECKSUMS" &&
 npx --package "$TARGET_TARBALL" flowguard install \
@@ -428,7 +442,15 @@ $preflightBefore = & npx --package $CURRENT_TARBALL flowguard inspect --rollback
 if ($LASTEXITCODE -ne 0) { throw 'Rollback preflight failed; rollback not attempted' }
 $preflightBefore | Set-Content rollback-preflight-before.txt
 $ROLLBACK_POLICY_MODE = (Get-Content $CONFIG -Raw | ConvertFrom-Json).policy.defaultMode
-if (-not $ROLLBACK_POLICY_MODE) { throw 'policy.defaultMode missing' }
+if (-not $ROLLBACK_POLICY_MODE) {
+  $targetPolicyLine = Get-Content rollback-preflight-before.txt | Where-Object { $_ -match '^policy\.target \u2014 ' } | Select-Object -First 1
+  $modeMatch = if ($targetPolicyLine) { [regex]::Match($targetPolicyLine, '\beffective=([^\s]+)') } else { $null }
+  if ($modeMatch -and $modeMatch.Success) {
+    $ROLLBACK_POLICY_MODE = $modeMatch.Groups[1].Value
+  } else {
+    throw 'policy.defaultMode missing and effective target policy unavailable'
+  }
+}
 if (-not (Assert-BoundManifest $TARGET_TARBALL $TARGET_CHECKSUMS)) {
   throw 'Target artifact manifest verification failed'
 }
@@ -443,11 +465,13 @@ if ($LASTEXITCODE -ne 0) { throw 'Rollback install failed' }
 #### 2. Verify target-runtime policy, full configuration, and old-artifact health
 
 Keep the host stopped while verifying. The backup itself must be intact, the
-persisted configuration must equal the backup, any recorded central policy file
-must retain its pre-rollback digest, the target artifact's current runtime must
-resolve the same policy baseline after rollback as before, and the old
-artifact's own `doctor` must succeed. Verify each artifact's manifest entry
-again immediately before its CLI runs.
+persisted configuration must equal the backup except for the single controlled
+implicit-default materialization described above, any recorded central policy
+file must retain its pre-rollback digest, the target artifact's current runtime
+must resolve the same effective policy, gate, and central-minimum baseline after
+rollback as before (requested/source provenance may change only for that
+materialization), and the old artifact's own `doctor` must succeed. Verify each
+artifact's manifest entry again immediately before its CLI runs.
 
 ```bash
 CONFIG=.opencode/flowguard.json
@@ -462,7 +486,9 @@ assert_bound_manifest() {
   test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
 } &&
 sha256sum -c "$BACKUP.sha256" &&
-node -e 'const fs=require("fs"),assert=require("assert");assert.deepStrictEqual(JSON.parse(fs.readFileSync(process.argv[2],"utf8")),JSON.parse(fs.readFileSync(process.argv[1],"utf8")));' "$BACKUP" "$CONFIG" &&
+ROLLBACK_EFFECTIVE_MODE="$(node -e 'const fs=require("fs");const line=fs.readFileSync(process.argv[1],"utf8").split(/\r?\n/).find(l=>l.startsWith("policy.target \u2014 "));const match=line&&/\beffective=([^\s]+)/.exec(line);if(!match)process.exit(1);process.stdout.write(match[1]);' rollback-preflight-before.txt)" &&
+test -n "$ROLLBACK_EFFECTIVE_MODE" &&
+node -e 'const fs=require("fs"),assert=require("assert");const before=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));const after=JSON.parse(fs.readFileSync(process.argv[2],"utf8"));const expected=process.argv[3];if(before?.policy?.defaultMode===undefined&&after?.policy?.defaultMode===expected){const normalized=JSON.parse(JSON.stringify(after));delete normalized.policy.defaultMode;assert.deepStrictEqual(normalized,before);}else{assert.deepStrictEqual(after,before);}' "$BACKUP" "$CONFIG" "$ROLLBACK_EFFECTIVE_MODE" &&
 if [ -f rollback-central-policy.sha256 ]; then
   sha256sum -c rollback-central-policy.sha256
 fi &&
@@ -470,11 +496,7 @@ assert_bound_manifest "$CURRENT_TARBALL" "$CURRENT_CHECKSUMS" &&
 npx --package "$CURRENT_TARBALL" flowguard inspect --rollback-preflight \
   --host opencode --install-scope repo \
   --target-tarball "$TARGET_TARBALL" --checksums-file "$TARGET_CHECKSUMS" > rollback-preflight-after.txt &&
-grep -E '^(policy\.(current|target) —|policyComparison:)' rollback-preflight-before.txt > rollback-before-policy.txt &&
-grep -E '^(policy\.(current|target) —|policyComparison:)' rollback-preflight-after.txt > rollback-after-policy.txt &&
-test -s rollback-before-policy.txt &&
-test -s rollback-after-policy.txt &&
-diff -u rollback-before-policy.txt rollback-after-policy.txt &&
+node -e 'const fs=require("fs"),assert=require("assert");const read=(p)=>{const lines=fs.readFileSync(p,"utf8").split(/\r?\n/);const parse=(name)=>{const prefix=name+" \u2014 ";const line=lines.find(l=>l.startsWith(prefix));if(!line)throw new Error("missing "+name);const fields={};for(const token of line.slice(prefix.length).trim().split(/\s+/)){const i=token.indexOf("=");if(i>0)fields[token.slice(0,i)]=token.slice(i+1);}if(!fields.effective||!fields.gate)throw new Error("incomplete "+name);return {effective:fields.effective,gate:fields.gate,centralMinimum:fields.centralMinimum??null};};const comparison=lines.find(l=>l.startsWith("policyComparison:"));if(!comparison||!/^policyComparison:\s*(equal|stronger)\s*$/.test(comparison))throw new Error("unsafe or missing policyComparison");return {current:parse("policy.current"),target:parse("policy.target"),comparison:comparison.trim()};};assert.deepStrictEqual(read(process.argv[2]),read(process.argv[1]));' rollback-preflight-before.txt rollback-preflight-after.txt &&
 assert_bound_manifest "$TARGET_TARBALL" "$TARGET_CHECKSUMS" &&
 npx --package "$TARGET_TARBALL" flowguard doctor \
   --host opencode --install-scope repo
@@ -510,8 +532,25 @@ $backupHash = (Get-FileHash $BACKUP -Algorithm SHA256).Hash.ToLowerInvariant()
 if ((Get-Content "$BACKUP.sha256" -Raw).Trim().ToLowerInvariant() -ne $backupHash) {
   throw 'Backup checksum mismatch'
 }
-if ((Get-Content $CONFIG -Raw | ConvertFrom-Json | ConvertTo-Json -Compress -Depth 50) -ne (Get-Content $BACKUP -Raw | ConvertFrom-Json | ConvertTo-Json -Compress -Depth 50)) {
-  throw 'Persisted configuration differs from backup'
+$beforeConfig = Get-Content $BACKUP -Raw | ConvertFrom-Json
+$afterConfig = Get-Content $CONFIG -Raw | ConvertFrom-Json
+$beforePolicyLine = Get-Content rollback-preflight-before.txt | Where-Object { $_ -match '^policy\.target \u2014 ' } | Select-Object -First 1
+$effectiveMatch = if ($beforePolicyLine) { [regex]::Match($beforePolicyLine, '\beffective=([^\s]+)') } else { $null }
+if (-not $effectiveMatch -or -not $effectiveMatch.Success) { throw 'Effective target policy mode missing from preflight baseline' }
+$ROLLBACK_EFFECTIVE_MODE = $effectiveMatch.Groups[1].Value
+if (-not $beforeConfig.policy) { $beforeConfig | Add-Member -NotePropertyName policy -NotePropertyValue ([pscustomobject]@{}) }
+$beforeMode = $beforeConfig.policy.defaultMode
+$afterMode = $afterConfig.policy.defaultMode
+if (-not $beforeMode -and $afterMode) {
+  if ($afterMode -ne $ROLLBACK_EFFECTIVE_MODE) {
+    throw 'Persisted configuration did not materialize the effective target mode'
+  }
+  $afterConfig.policy.PSObject.Properties.Remove('defaultMode')
+  $beforeConfig.policy | Add-Member -NotePropertyName defaultMode -NotePropertyValue $ROLLBACK_EFFECTIVE_MODE -Force
+  $afterConfig.policy | Add-Member -NotePropertyName defaultMode -NotePropertyValue $ROLLBACK_EFFECTIVE_MODE -Force
+}
+if (($afterConfig | ConvertTo-Json -Compress -Depth 50) -ne ($beforeConfig | ConvertTo-Json -Compress -Depth 50)) {
+  throw 'Persisted configuration changed beyond allowed effective-mode materialization'
 }
 if (Test-Path rollback-central-policy.sha256) {
   if (-not $env:FLOWGUARD_POLICY_PATH) { throw 'Central policy path missing during verification' }
@@ -530,12 +569,32 @@ $preflightAfter = & npx --package $CURRENT_TARBALL flowguard inspect --rollback-
   --target-tarball $TARGET_TARBALL --checksums-file $TARGET_CHECKSUMS
 if ($LASTEXITCODE -ne 0) { throw 'Post-rollback policy verification failed' }
 $preflightAfter | Set-Content rollback-preflight-after.txt
-$beforePolicy = @(Get-Content rollback-preflight-before.txt | Where-Object { $_ -match '^policy\.(current|target) —|^policyComparison:' })
-$afterPolicy = @(Get-Content rollback-preflight-after.txt | Where-Object { $_ -match '^policy\.(current|target) —|^policyComparison:' })
-if ($beforePolicy.Count -eq 0 -or $afterPolicy.Count -eq 0) {
-  throw 'Policy comparison baseline missing'
+function Get-PolicyBaseline([string]$Path) {
+  $lines = @(Get-Content $Path)
+  $result = @()
+  foreach ($name in @('policy.current', 'policy.target')) {
+    $prefix = $name + ' ' + [char]0x2014 + ' '
+    $line = $lines | Where-Object { $_.StartsWith($prefix) } | Select-Object -First 1
+    if (-not $line) { throw "Missing $name in $Path" }
+    $fields = @{}
+    foreach ($token in ($line.Substring($prefix.Length).Trim() -split '\s+')) {
+      $parts = $token -split '=', 2
+      if ($parts.Count -eq 2) { $fields[$parts[0]] = $parts[1] }
+    }
+    if (-not $fields.ContainsKey('effective') -or -not $fields.ContainsKey('gate')) {
+      throw "Incomplete $name in $Path"
+    }
+    $central = if ($fields.ContainsKey('centralMinimum')) { $fields['centralMinimum'] } else { 'null' }
+    $result += "$name|effective=$($fields['effective'])|gate=$($fields['gate'])|centralMinimum=$central"
+  }
+  $comparison = @($lines | Where-Object { $_ -match '^policyComparison:' })
+  if ($comparison.Count -ne 1 -or $comparison[0] -notmatch '^policyComparison:\s*(equal|stronger)\s*$') {
+    throw 'Policy comparison baseline missing or not safe'
+  }
+  $result += $comparison[0]
+  return $result
 }
-if (Compare-Object $beforePolicy $afterPolicy) {
+if (Compare-Object (Get-PolicyBaseline rollback-preflight-before.txt) (Get-PolicyBaseline rollback-preflight-after.txt)) {
   throw 'Policy baseline changed during rollback'
 }
 if (-not (Assert-BoundManifest $TARGET_TARBALL $TARGET_CHECKSUMS)) {

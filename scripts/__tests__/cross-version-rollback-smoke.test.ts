@@ -52,6 +52,11 @@ describe('cross-version rollback documentation contract', () => {
     expect(section).toContain('--policy-mode "$ROLLBACK_POLICY_MODE"');
     expect(section).toContain('--no-restart-host');
     expect(section).toContain('EXPECTED_SHA256');
+    expect(section).toContain('ROLLBACK_EFFECTIVE_MODE');
+    expect(section).toContain('Get-PolicyBaseline');
+    expect(section).toContain('materialized only to the preflight effective target mode');
+    expect(section).toContain('effective target mode');
+    expect(section).toContain('if (-not $beforeMode -and $afterMode)');
     expect(section).toContain('FLOWGUARD_POLICY_PATH');
     expect(section).toContain('rollback-central-policy.sha256');
     expect(section).toContain('sha256sum -c "$BACKUP.sha256"');
@@ -59,9 +64,12 @@ describe('cross-version rollback documentation contract', () => {
     expect(section.indexOf('sha256sum -c "$BACKUP.sha256"')).toBeLessThan(
       section.indexOf('cp "$BACKUP" "$RESTORE_TMP"'),
     );
-    expect(section).toContain('policy\\.(current|target)');
+    expect(section).toContain('policy.current');
+    expect(section).toContain('policy.target');
     expect(section).toContain('policyComparison:');
-    expect(section).toContain('Compare-Object $beforePolicy $afterPolicy');
+    expect(section).toContain(
+      'Compare-Object (Get-PolicyBaseline rollback-preflight-before.txt) (Get-PolicyBaseline rollback-preflight-after.txt)',
+    );
     expect(section).toContain('stop active host work');
     const bashFlow = codeBlocks.find(
       (block) =>
@@ -124,7 +132,7 @@ describe('cross-version rollback documentation contract', () => {
       expect(powershellCentralCapture).toBeLessThan(powershellFlow.indexOf('flowguard install'));
     }
     const powershellVerifyFlow = codeBlocks.find((block) =>
-      block.includes('Compare-Object $beforePolicy $afterPolicy'),
+      block.includes('Get-PolicyBaseline rollback-preflight-before.txt'),
     );
     expect(powershellVerifyFlow).toBeDefined();
     if (powershellVerifyFlow !== undefined) {

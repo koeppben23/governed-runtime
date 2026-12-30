@@ -124,7 +124,9 @@ function writeNpxStub(stubDir: string, marker: string): void {
     `fs.appendFileSync(${JSON.stringify(marker)}, args.join(' ') + '\\n');`,
     "if (args.includes('--rollback-preflight')) {",
     "  if (process.env.STUB_FAIL_PREFLIGHT === '1') process.exit(7);",
-    "  process.stdout.write('policyComparison: equal\\n');",
+    "  const current = process.env.STUB_CURRENT_POLICY_LINE || 'policy.current — requested=regulated effective=regulated source=repo gate=human_gated';",
+    "  const target = process.env.STUB_TARGET_POLICY_LINE || 'policy.target — requested=regulated effective=regulated source=repo gate=human_gated';",
+    "  process.stdout.write(current + '\\n' + target + '\\npolicyComparison: equal\\n');",
     '}',
     "if (process.env.STUB_MUTATE_CENTRAL_POLICY === '1' && args.includes('install')) {",
     '  const target = process.env.FLOWGUARD_POLICY_PATH;',
@@ -136,7 +138,7 @@ function writeNpxStub(stubDir: string, marker: string): void {
   chmodSync(posix, 0o755);
   writeFileSync(
     join(stubDir, 'npx.cmd'),
-    `@echo off\r\necho %*>>"${marker}"\r\necho %* | findstr /C:"--rollback-preflight" >nul\r\nif not errorlevel 1 if "%STUB_FAIL_PREFLIGHT%"=="1" exit /b 7\r\nexit /b 0\r\n`,
+    `@echo off\r\nchcp 65001 >nul\r\necho %*>>"${marker}"\r\necho %* | findstr /C:"--rollback-preflight" >nul\r\nif not errorlevel 1 (\r\n  if "%STUB_FAIL_PREFLIGHT%"=="1" exit /b 7\r\n  if defined STUB_CURRENT_POLICY_LINE (echo %STUB_CURRENT_POLICY_LINE%) else (echo policy.current — requested=regulated effective=regulated source=repo gate=human_gated)\r\n  if defined STUB_TARGET_POLICY_LINE (echo %STUB_TARGET_POLICY_LINE%) else (echo policy.target — requested=regulated effective=regulated source=repo gate=human_gated)\r\n  echo policyComparison: equal\r\n)\r\nexit /b 0\r\n`,
     'utf-8',
   );
 }
@@ -189,7 +191,7 @@ function writeFixture(directory: string, marker: string): void {
 function runBashBlock(
   block: DocBlock,
   setup?: (directory: string, marker: string) => void,
-  options: { failPreflight?: boolean } = {},
+  options: { failPreflight?: boolean; env?: Record<string, string> } = {},
 ): { status: number | null; marker: string; output: string } {
   const directory = mkdtempSync(join(tmpdir(), 'flowguard-doc-bash-'));
   const marker = join(directory, 'npx-called');
@@ -202,6 +204,7 @@ function runBashBlock(
       env: {
         ...envWithStubPath(join(directory, 'stub-bin')),
         STUB_NPX_MARKER: marker,
+        ...(options.env ?? {}),
         ...(options.failPreflight === true ? { STUB_FAIL_PREFLIGHT: '1' } : {}),
       },
     });
@@ -283,11 +286,13 @@ const strictBashBlocks = markdownFiles
   .filter(
     (block) =>
       ['bash', 'sh'].includes(block.language) &&
-      /awk '\$2 == "[^"]+" \{print \$1\}' checksums\.sha256/.test(block.body),
+      block.body.includes('EXPECTED_SHA256') &&
+      block.body.includes('ACTUAL_SHA256') &&
+      !block.body.includes('assert_bound_manifest'),
   );
 
 function guardedTarballName(body: string): string {
-  const match = /awk '\$2 == "([^"]+)" \{print \$1\}' checksums\.sha256/.exec(body);
+  const match = /^TARBALL=\.\/([^\s]+)$/m.exec(body);
   if (!match?.[1]) throw new Error(`no guarded tarball name in block: ${body.slice(0, 120)}`);
   return match[1];
 }
@@ -310,9 +315,8 @@ function writeStrictManifest(directory: string, block: DocBlock, content: string
 function runStrictVerificationBlock(
   block: DocBlock,
   options: {
-    content?: string | null;
+    manifest?: (directory: string, target: string) => string | null;
     macos?: boolean;
-    setup?: (directory: string, target: string) => void;
   } = {},
 ): { status: number | null; marker: string; output: string } {
   const directory = mkdtempSync(join(tmpdir(), 'flowguard-strict-verify-'));
@@ -323,28 +327,24 @@ function runStrictVerificationBlock(
     if (!existsSync(join(directory, target))) {
       writeFileSync(join(directory, target), `fixture ${target}\n`);
     }
-    const validManifest = manifestLine(directory, target);
-    writeStrictManifest(
-      directory,
-      block,
-      options.content === undefined ? validManifest : options.content,
-    );
-    if (options.setup) options.setup(directory, target);
-    if (options.macos) {
-      // Reapply the same content to the vendor manifest after setup replacement.
-      if (block.body.includes('cd vendor')) {
-        const manifest = readFileSync(join(directory, 'checksums.sha256'), 'utf-8');
-        writeFileSync(join(directory, 'vendor', 'checksums.sha256'), manifest);
-      }
-    }
+    const content = options.manifest
+      ? options.manifest(directory, target)
+      : manifestLine(directory, target);
+    writeStrictManifest(directory, block, content);
+    // Only npx is stubbed here. sha256sum and shasum come from the real host
+    // environment so the documented checksum programs are exercised directly.
+    const strictBin = join(directory, 'strict-bin');
+    mkdirSync(strictBin, { recursive: true });
+    writeNpxStub(strictBin, marker);
     let body = block.body.replaceAll('/path/to/your-repository', directory);
-    if (options.macos)
-      body = body.replaceAll('sha256sum -c checksums.sha256', 'shasum -a 256 -c checksums.sha256');
+    if (options.macos) {
+      body = body.replaceAll('sha256sum "$TARBALL"', 'shasum -a 256 "$TARBALL"');
+    }
     const result = spawnSync('bash', ['-c', body], {
       cwd: directory,
       encoding: 'utf-8',
       env: {
-        ...envWithStubPath(join(directory, 'stub-bin')),
+        ...envWithStubPath(strictBin),
         STUB_NPX_MARKER: marker,
       },
     });
@@ -356,6 +356,38 @@ function runStrictVerificationBlock(
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+}
+
+function isolatedManifestCases(target: string): Array<{
+  name: string;
+  manifest: (directory: string) => string | null;
+}> {
+  const line = (directory: string, separator: string) =>
+    `${sha256(readFileSync(join(directory, target)))}${separator}${target}\n`;
+  return [
+    { name: 'missing manifest', manifest: () => null },
+    { name: 'empty manifest', manifest: () => '' },
+    {
+      name: 'other-file-only',
+      manifest: () => `${sha256('other')}  another-file.tgz\n`,
+    },
+    {
+      name: 'missing target entry',
+      manifest: () => `${sha256('other')}  another.tgz\n`,
+    },
+    {
+      name: 'hash mismatch only',
+      manifest: () => `${'0'.repeat(64)}  ${target}\n`,
+    },
+    {
+      name: 'malformed line plus otherwise valid target entry',
+      manifest: (directory) => `not-a-manifest-line\n${line(directory, '  ')}`,
+    },
+    {
+      name: 'duplicate target entries in text and binary format with correct hash',
+      manifest: (directory) => `${line(directory, '  ')}${line(directory, ' *')}`,
+    },
+  ];
 }
 
 const readmeBash = bashBlocks.find(
@@ -430,7 +462,7 @@ describe('install documentation checksum gates', () => {
       (block) => [`${block.file}:${guardedTarballName(block.body)}`, block] as const,
     ),
   )(
-    'accepts a valid manifest and rejects invalid/missing/duplicate evidence: %s',
+    'accepts a valid manifest and rejects each isolated manifest defect with real checksum programs: %s',
     (label, block) => {
       const target = guardedTarballName(block.body);
       const valid = runStrictVerificationBlock(block);
@@ -439,36 +471,26 @@ describe('install documentation checksum gates', () => {
         expect(valid.marker, `${label} valid package execution`).toContain('flowguard install');
       }
 
-      const invalidCases: Array<[string, string | null]> = [
-        ['missing manifest', null],
-        ['empty manifest', ''],
-        ['other-file-only', `${sha256('other')}  another-file.tgz\n`],
-        ['missing target entry', `${sha256('other')}  another.tgz\n`],
-        ['hash mismatch', `${'0'.repeat(64)}  ${target}\n`],
-        ['duplicate target entry', `${'f'.repeat(64)}  ${target}\n${'f'.repeat(64)}  ${target}\n`],
-        ['malformed line', `bad-line\n${'f'.repeat(64)}  ${target}\n`],
-      ];
-      for (const [name, content] of invalidCases) {
-        const result = runStrictVerificationBlock(block, { content });
+      for (const { name, manifest } of isolatedManifestCases(target)) {
+        const result = runStrictVerificationBlock(block, { manifest });
         expect(result.status, `${label} ${name}: ${result.output}`).not.toBe(0);
         expect(result.marker, `${label} ${name} package execution`).toBe('');
       }
     },
   );
 
-  it('validates the documented strict checksum commands with the macOS shasum form', () => {
+  it('validates the documented strict checksum commands with the real macOS shasum form', () => {
     expect(strictBashBlocks.length).toBeGreaterThan(0);
     for (const block of strictBashBlocks) {
       const label = `${block.file}:${guardedTarballName(block.body)}`;
+      const target = guardedTarballName(block.body);
       const positive = runStrictVerificationBlock(block, { macos: true });
       expect(positive.status, `${label} macOS valid: ${positive.output}`).toBe(0);
-      const target = guardedTarballName(block.body);
-      const invalid = runStrictVerificationBlock(block, {
-        macos: true,
-        content: `${'0'.repeat(64)}  ${target}\n`,
-      });
-      expect(invalid.status, `${label} macOS mismatch`).not.toBe(0);
-      expect(invalid.marker, `${label} macOS mismatch package execution`).toBe('');
+      for (const { name, manifest } of isolatedManifestCases(target)) {
+        const invalid = runStrictVerificationBlock(block, { macos: true, manifest });
+        expect(invalid.status, `${label} macOS ${name}: ${invalid.output}`).not.toBe(0);
+        expect(invalid.marker, `${label} macOS ${name} package execution`).toBe('');
+      }
     }
   });
 
@@ -602,6 +624,117 @@ describe('install documentation checksum gates', () => {
     expect(targetManifestInvalid.status).not.toBe(0);
     expect(targetManifestInvalid.marker).toContain('inspect --rollback-preflight');
     expect(targetManifestInvalid.marker).not.toContain('flowguard install');
+  });
+
+  it('runs the documented implicit-default rollback path and materializes only the effective target mode (Bash)', () => {
+    expect(rollbackBash).toBeDefined();
+    expect(verifyBash).toBeDefined();
+    if (!rollbackBash || !verifyBash) return;
+    const implicitConfig = `${JSON.stringify(
+      {
+        schemaVersion: 'v1',
+        policy: { enforceRiskClassification: true },
+      },
+      null,
+      2,
+    )}\n`;
+    const materializedConfig = `${JSON.stringify(
+      {
+        schemaVersion: 'v1',
+        policy: { defaultMode: 'regulated', enforceRiskClassification: true },
+      },
+      null,
+      2,
+    )}\n`;
+    const beforeLines = [
+      'policy.current — requested=team effective=regulated source=central gate=human_gated resolutionReason=default_weaker_than_central centralMinimum=regulated',
+      'policy.target — requested=team effective=regulated source=central gate=human_gated resolutionReason=default_weaker_than_central centralMinimum=regulated',
+      'policyComparison: equal',
+      '',
+    ].join('\n');
+    const beforeEnv = {
+      STUB_CURRENT_POLICY_LINE:
+        'policy.current — requested=team effective=regulated source=central gate=human_gated resolutionReason=default_weaker_than_central centralMinimum=regulated',
+      STUB_TARGET_POLICY_LINE:
+        'policy.target — requested=team effective=regulated source=central gate=human_gated resolutionReason=default_weaker_than_central centralMinimum=regulated',
+    };
+    const afterEnv = {
+      STUB_CURRENT_POLICY_LINE:
+        'policy.current — requested=regulated effective=regulated source=repo gate=human_gated centralMinimum=regulated',
+      STUB_TARGET_POLICY_LINE:
+        'policy.target — requested=regulated effective=regulated source=repo gate=human_gated centralMinimum=regulated',
+    };
+    const rollback = runBashBlock(
+      rollbackBash,
+      (directory) => {
+        writeFileSync(join(directory, '.opencode', 'flowguard.json'), implicitConfig);
+        writeFileSync(
+          join(directory, 'checksums-current.sha256'),
+          manifestLine(directory, CURRENT_TARBALL),
+        );
+        writeFileSync(
+          join(directory, 'checksums-target.sha256'),
+          manifestLine(directory, OLD_TARBALL),
+        );
+      },
+      { env: beforeEnv },
+    );
+    expect(rollback.status, rollback.output).toBe(0);
+    expect(rollback.marker).toContain('flowguard install');
+    expect(rollback.marker).toContain('--policy-mode regulated');
+
+    const verifySetup = (directory: string) => {
+      const backup = join(directory, '.opencode', 'flowguard.json.pre-rollback-backup');
+      writeFileSync(backup, implicitConfig);
+      writeFileSync(join(directory, '.opencode', 'flowguard.json'), materializedConfig);
+      writeFileSync(
+        `${backup}.sha256`,
+        `${sha256(implicitConfig)}  .opencode/flowguard.json.pre-rollback-backup\n`,
+      );
+      writeFileSync(join(directory, 'rollback-preflight-before.txt'), beforeLines);
+      writeFileSync(
+        join(directory, 'checksums-current.sha256'),
+        manifestLine(directory, CURRENT_TARBALL),
+      );
+      writeFileSync(
+        join(directory, 'checksums-target.sha256'),
+        manifestLine(directory, OLD_TARBALL),
+      );
+    };
+    const verified = runBashBlock(verifyBash, verifySetup, { env: afterEnv });
+    expect(verified.status, verified.output).toBe(0);
+
+    const wrongMode = runBashBlock(
+      verifyBash,
+      (directory) => {
+        verifySetup(directory);
+        writeFileSync(
+          join(directory, '.opencode', 'flowguard.json'),
+          JSON.stringify({
+            schemaVersion: 'v1',
+            policy: { defaultMode: 'team', enforceRiskClassification: true },
+          }),
+        );
+      },
+      { env: afterEnv },
+    );
+    expect(wrongMode.status).not.toBe(0);
+
+    const otherFieldChanged = runBashBlock(
+      verifyBash,
+      (directory) => {
+        verifySetup(directory);
+        writeFileSync(
+          join(directory, '.opencode', 'flowguard.json'),
+          JSON.stringify({
+            schemaVersion: 'v1',
+            policy: { defaultMode: 'regulated', enforceRiskClassification: false },
+          }),
+        );
+      },
+      { env: afterEnv },
+    );
+    expect(otherFieldChanged.status).not.toBe(0);
   });
 
   it('does not overwrite the active config with a corrupted backup or execute packages', () => {

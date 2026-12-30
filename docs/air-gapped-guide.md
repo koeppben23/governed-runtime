@@ -44,8 +44,11 @@ Download the checksums file:
 Verify the release tarball checksum before transferring to the air-gapped machine:
 
 ```bash
-test "$(awk '$2 == "flowguard-core-{version}.tgz" {print $1}' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
-sha256sum -c checksums.sha256
+TARBALL=./flowguard-core-{version}.tgz
+CHECKSUMS=./checksums.sha256
+EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
+test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
 ```
 
 Expected output:
@@ -72,8 +75,11 @@ Transfer the following files to the target machine using your approved transfer 
 On the air-gapped machine, verify the checksum again to confirm the transfer was clean:
 
 ```bash
-test "$(awk '$2 == "flowguard-core-{version}.tgz" {print $1}' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
-sha256sum -c checksums.sha256
+TARBALL=./flowguard-core-{version}.tgz
+CHECKSUMS=./checksums.sha256
+EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
+test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
 ```
 
 ---

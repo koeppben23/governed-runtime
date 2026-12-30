@@ -163,10 +163,13 @@ See [docs/experimental-acp.md](./experimental-acp.md) for research findings.
 # Download from your approved release source
 #    (e.g., GitHub Releases, internal artifact store)
 
-# Required before the first npx execution. Bind the listed entry to the exact
-# tarball that will be executed; the installer re-checks it before mutation.
-test "$(awk '$2 == "flowguard-core-{version}.tgz" {print $1}' checksums.sha256 | grep -cE '^[0-9a-fA-F]{64}$')" -eq 1 &&
-sha256sum -c checksums.sha256
+# Required before the first npx execution. The strict manifest check rejects
+# malformed lines and requires exactly one entry for the executed tarball.
+TARBALL=./flowguard-core-{version}.tgz
+CHECKSUMS=./checksums.sha256
+EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
+test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
 ```
 
 ### 2. Initialize OpenCode Integration (Standard)

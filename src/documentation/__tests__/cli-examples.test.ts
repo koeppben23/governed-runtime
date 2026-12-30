@@ -456,7 +456,7 @@ describe('documented CLI examples', () => {
 
   it('keeps the quickstart checksum-first, host-complete, and recovery-oriented', () => {
     const quickStart = readFileSync(join(ROOT, 'docs/quick-start.md'), 'utf8');
-    const verification = quickStart.indexOf('sha256sum -c checksums.sha256');
+    const verification = quickStart.indexOf('EXPECTED_SHA256');
     const firstNpx = quickStart.indexOf('npx --package');
     expect(verification).toBeGreaterThan(-1);
     expect(firstNpx).toBeGreaterThan(verification);
