@@ -549,10 +549,18 @@ describe('install-verify', () => {
       );
       const isolatedEnv: NodeJS.ProcessEnv = {
         ...process.env,
-        HOME: home,
-        USERPROFILE: home,
+        // On POSIX isolate homedir-backed service/config lookups. On Windows
+        // keep the runner's USERPROFILE so the npm/npx shims resolve normally;
+        // explicit config and lock paths still isolate installer state.
+        ...(process.platform === 'win32' ? {} : { HOME: home, USERPROFILE: home }),
         OPENCODE_CONFIG_DIR: path.join(home, '.config', 'opencode'),
         FLOWGUARD_INSTALL_LOCK_PATH: path.join(home, '.flowguard-install.lock'),
+        npm_config_yes: 'true',
+        npm_config_prefer_offline: 'true',
+        npm_config_audit: 'false',
+        npm_config_fund: 'false',
+        npm_config_update_notifier: 'false',
+        NO_UPDATE_NOTIFIER: '1',
       };
       const placeholderReplacement = `./${tarballName}`;
 
