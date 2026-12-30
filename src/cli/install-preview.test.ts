@@ -96,6 +96,33 @@ describe('install --dry-run', () => {
     expect(result.notices?.some((notice) => notice.message.includes('Dry-run complete'))).toBe(
       true,
     );
+    expect(
+      result.notices?.some((notice) => notice.message.includes('Artifact integrity: VERIFIED;')),
+    ).toBe(true);
+    expect(
+      result.notices?.some((notice) =>
+        notice.message.includes('New configuration would set policy mode:'),
+      ),
+    ).toBe(true);
+    expect(
+      result.notices?.some((notice) => notice.message.includes('Policy mode preserved:')),
+    ).toBe(false);
+    expect(
+      result.notices?.some(
+        (notice) =>
+          notice.message.includes('configuration') && notice.message.includes('would be written'),
+      ),
+    ).toBe(true);
+    expect(result.notices?.some((notice) => notice.message.includes('To apply this plan'))).toBe(
+      true,
+    );
+    if (result.notices) {
+      const { formatResult } = await import('./install-output.js');
+      const rendered = formatResult(result);
+      expect(rendered).toContain('Installation preview (dry-run; no changes made)');
+      expect(rendered).toContain(`Target: ${result.target}`);
+      expect(rendered).toContain('Artifact integrity: VERIFIED;');
+    }
     expect(await treeFingerprint(tmpDir)).toEqual(before);
     expect(existsSync(path.join(tmpDir, '.opencode'))).toBe(false);
     expect(existsSync(path.join(tmpDir, '.install.lock'))).toBe(false);
@@ -214,6 +241,82 @@ describe('install --dry-run', () => {
     );
     expect(await readFile(configPath, 'utf-8')).toBe(beforeBytes);
     expect(await treeFingerprint(tmpDir)).toEqual(before);
+  });
+
+  it('truthfully reports explicitly skipped tarball integrity and never calls it verified', async () => {
+    const tarball = await createMockTarball();
+    const before = await treeFingerprint(tmpDir);
+    const result = await install(
+      repoArgs({
+        coreTarball: tarball,
+        dryRun: true,
+        allowUnverifiedTarball: true,
+      }),
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.warnings.join('\n')).toContain('explicitly skipped');
+    expect(
+      result.notices?.some((notice) =>
+        notice.message.includes(
+          'Artifact integrity: NOT VERIFIED (explicitly skipped via --allow-unverified-tarball)',
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      result.notices?.some((notice) => notice.message.includes('Artifact integrity: VERIFIED')),
+    ).toBe(false);
+    const vendorOp = result.ops.find((op) =>
+      op.path.includes(path.join('vendor', path.basename(tarball))),
+    );
+    expect(vendorOp?.reason).toContain('integrity NOT VERIFIED');
+    expect(vendorOp?.reason).not.toContain('copy verified');
+    const { formatResult } = await import('./install-output.js');
+    const rendered = formatResult(result);
+    expect(rendered).not.toContain('Verified artifact:');
+    expect(rendered).not.toContain('would copy verified core tarball');
+    expect(rendered).toContain('explicitly skipped via --allow-unverified-tarball');
+    expect(await treeFingerprint(tmpDir)).toEqual(before);
+  });
+
+  it('reports preserved and changed policies distinctly from a new configuration', async () => {
+    const tarball = await createMockTarball();
+    await writeRepoConfig(tmpDir, DEFAULT_CONFIG);
+    const preserved = await install(
+      repoArgs({
+        coreTarball: tarball,
+        dryRun: true,
+        force: true,
+        policyMode: 'team',
+        policyModeExplicit: false,
+      }),
+    );
+    expect(preserved.errors).toEqual([]);
+    expect(
+      preserved.notices?.some((notice) =>
+        notice.message.includes(
+          `Policy mode preserved: ${DEFAULT_CONFIG.policy.defaultMode ?? 'team'}`,
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      preserved.notices?.some((notice) =>
+        notice.message.includes('New configuration would set policy mode:'),
+      ),
+    ).toBe(false);
+
+    const changed = await install(
+      repoArgs({
+        coreTarball: tarball,
+        dryRun: true,
+        force: true,
+        policyMode: 'regulated',
+        policyModeExplicit: true,
+      }),
+    );
+    expect(changed.errors).toEqual([]);
+    expect(
+      changed.notices?.some((notice) => notice.message.includes('Policy mode would change:')),
+    ).toBe(true);
   });
 
   it('works on a read-only target without probing writability', async () => {

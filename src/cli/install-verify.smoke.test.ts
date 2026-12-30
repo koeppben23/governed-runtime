@@ -57,6 +57,7 @@ async function runFile(
   args: readonly string[],
   cwd: string,
   timeoutMs = 30_000,
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<{ stdout: string; stderr: string; code: number; failure?: string }> {
   return await new Promise((resolve) => {
     execFile(
@@ -64,6 +65,7 @@ async function runFile(
       [...args],
       {
         cwd,
+        env,
         encoding: 'utf8',
         timeout: timeoutMs,
         maxBuffer: 4 * 1024 * 1024,
@@ -330,6 +332,78 @@ async function installTarball(
   }
 }
 
+function extractEmittedRecoveryCommand(output: string): string {
+  const line = output
+    .split('\n')
+    .map((candidate) => candidate.trim())
+    .find((candidate) => candidate.startsWith('Next:') && candidate.includes('flowguard install'));
+  const match = /`([^`]*flowguard install[^`]*)`/.exec(line ?? '');
+  if (!match?.[1]) {
+    throw new Error(`No emitted install recovery command in doctor output:\n${output}`);
+  }
+  return match[1];
+}
+
+function parseEmittedInstallCommand(command: string): {
+  readonly artifact: string;
+  readonly args: readonly string[];
+} {
+  const prefix = 'npx --package ';
+  if (!command.startsWith(prefix)) {
+    throw new Error(`Unexpected npx recovery command shape: ${command}`);
+  }
+  const rest = command.slice(prefix.length);
+  const separator = rest.indexOf(' ');
+  if (separator <= 0) throw new Error(`Recovery command missing package/flowguard: ${command}`);
+  const artifact = rest.slice(0, separator);
+  if (artifact !== 'FLOWGUARD_INSTALLER_ARTIFACT') {
+    throw new Error(`Recovery command missing documented installer placeholder: ${command}`);
+  }
+  const afterArtifact = rest.slice(separator + 1);
+  if (!afterArtifact.startsWith('flowguard ')) {
+    throw new Error(`Recovery command missing flowguard subcommand: ${command}`);
+  }
+  return {
+    artifact,
+    args: afterArtifact.slice('flowguard '.length).trim().split(/\s+/),
+  };
+}
+
+function expectedRecoveryArgs(tarballName: string): readonly string[] {
+  return [
+    'install',
+    '--host',
+    'opencode',
+    '--install-scope',
+    'repo',
+    '--core-tarball',
+    `./${tarballName}`,
+  ];
+}
+
+async function runPackedCli(
+  tarballName: string,
+  target: string,
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+) {
+  return await runFile(
+    process.execPath,
+    npxArgs([
+      '--yes',
+      '--package',
+      `./${tarballName}`,
+      'flowguard',
+      ...args,
+      '--log-mode',
+      'console',
+    ]),
+    target,
+    420_000,
+    env,
+  );
+}
+
 describe('install-verify', () => {
   beforeAll(async () => {
     tmpDir = await createTmpDir();
@@ -454,6 +528,121 @@ describe('install-verify', () => {
       assertSuccess(uninstall, 'documented npx uninstall');
       expect(existsSync(path.join(target, '.opencode', 'flowguard.json'))).toBe(false);
     });
+  });
+
+  describe('Emitted recovery command against the packed artifact', () => {
+    it('recovers a missing installation and a damaged existing configuration end-to-end without filtering doctor checks', async () => {
+      const target = path.join(tmpDir, 'recovery-e2e');
+      const home = path.join(target, 'home');
+      await fs.mkdir(home, { recursive: true });
+      execFileSync('git', ['init', '--quiet', target], { cwd: tmpDir });
+      const tarballName = path.basename(tarballPath);
+      const artifactPath = path.join(target, tarballName);
+      await fs.copyFile(tarballPath, artifactPath);
+      const digest = createHash('sha256')
+        .update(await fs.readFile(artifactPath))
+        .digest('hex');
+      await fs.writeFile(
+        path.join(target, 'checksums.sha256'),
+        `${digest}  ${tarballName}\n`,
+        'utf-8',
+      );
+      const isolatedEnv: NodeJS.ProcessEnv = {
+        ...process.env,
+        // On POSIX isolate homedir-backed service/config lookups. On Windows
+        // keep the runner's USERPROFILE so the npm/npx shims resolve normally;
+        // explicit config and lock paths still isolate installer state.
+        ...(process.platform === 'win32' ? {} : { HOME: home, USERPROFILE: home }),
+        OPENCODE_CONFIG_DIR: path.join(home, '.config', 'opencode'),
+        FLOWGUARD_INSTALL_LOCK_PATH: path.join(home, '.flowguard-install.lock'),
+        npm_config_yes: 'true',
+        npm_config_prefer_offline: 'true',
+        npm_config_audit: 'false',
+        npm_config_fund: 'false',
+        npm_config_update_notifier: 'false',
+        NO_UPDATE_NOTIFIER: '1',
+      };
+      const placeholderReplacement = `./${tarballName}`;
+
+      const failedDoctor = await runPackedCli(
+        tarballName,
+        target,
+        ['doctor', '--host', 'opencode', '--install-scope', 'repo'],
+        isolatedEnv,
+      );
+      expect(failedDoctor.code, failedDoctor.stdout + failedDoctor.stderr).toBe(1);
+      expect(failedDoctor.stdout).toContain('Installed: INCOMPLETE');
+      expect(failedDoctor.stdout).toContain('Native host loaded: BLOCKED');
+      const installRecovery = parseEmittedInstallCommand(
+        extractEmittedRecoveryCommand(`${failedDoctor.stdout}\n${failedDoctor.stderr}`),
+      );
+      expect(installRecovery.artifact).toBe('FLOWGUARD_INSTALLER_ARTIFACT');
+      expect(installRecovery.args).toEqual(expectedRecoveryArgs(tarballName));
+      expect(installRecovery.args).not.toContain('--force');
+
+      const repaired = await runFile(
+        process.execPath,
+        npxArgs([
+          '--yes',
+          '--package',
+          placeholderReplacement,
+          'flowguard',
+          ...installRecovery.args,
+        ]),
+        target,
+        420_000,
+        isolatedEnv,
+      );
+      expect(repaired.code, repaired.stdout + repaired.stderr).toBe(0);
+
+      const doctorAfterRepair = await runPackedCli(
+        tarballName,
+        target,
+        ['doctor', '--host', 'opencode', '--install-scope', 'repo', '--strict'],
+        isolatedEnv,
+      );
+      expect(doctorAfterRepair.code, doctorAfterRepair.stdout + doctorAfterRepair.stderr).toBe(0);
+      expect(doctorAfterRepair.stdout).toContain('Installed: INSTALLED');
+      expect(doctorAfterRepair.stdout).toContain('Configured: CONFIGURED');
+      expect(doctorAfterRepair.stdout).toContain('Native host loaded: NOT_VERIFIED');
+      expect(doctorAfterRepair.stdout).toContain('Operational readiness: NOT_VERIFIED');
+      expect(doctorAfterRepair.stdout).toContain('Strict CI gate: PASS');
+
+      await fs.rm(path.join(target, '.opencode', 'flowguard.json'), { force: true });
+      const damagedDoctor = await runPackedCli(
+        tarballName,
+        target,
+        ['doctor', '--host', 'opencode', '--install-scope', 'repo'],
+        isolatedEnv,
+      );
+      expect(damagedDoctor.code, damagedDoctor.stdout + damagedDoctor.stderr).toBe(1);
+      expect(damagedDoctor.stdout).toContain('CONFIG_MISSING');
+      const repairDamaged = parseEmittedInstallCommand(
+        extractEmittedRecoveryCommand(`${damagedDoctor.stdout}\n${damagedDoctor.stderr}`),
+      );
+      expect(repairDamaged).toEqual(installRecovery);
+
+      const repairedDamaged = await runFile(
+        process.execPath,
+        npxArgs(['--yes', '--package', placeholderReplacement, 'flowguard', ...repairDamaged.args]),
+        target,
+        420_000,
+        isolatedEnv,
+      );
+      expect(repairedDamaged.code, repairedDamaged.stdout + repairedDamaged.stderr).toBe(0);
+      const doctorAfterDamagedRepair = await runPackedCli(
+        tarballName,
+        target,
+        ['doctor', '--host', 'opencode', '--install-scope', 'repo', '--strict'],
+        isolatedEnv,
+      );
+      expect(
+        doctorAfterDamagedRepair.code,
+        doctorAfterDamagedRepair.stdout + doctorAfterDamagedRepair.stderr,
+      ).toBe(0);
+      expect(doctorAfterDamagedRepair.stdout).toContain('Installed: INSTALLED');
+      expect(doctorAfterDamagedRepair.stdout).toContain('Configured: CONFIGURED');
+    }, 600_000);
   });
 
   describe('Tarball', () => {

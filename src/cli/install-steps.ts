@@ -87,11 +87,15 @@ export function initInstallContext(args: CliArgs): InstallContext {
 
 // ─── Step: Tarball validation ────────────────────────────────────────────────
 
+export type TarballIntegrityStatus = 'verified' | 'unverified' | 'skipped';
+
 export interface ValidatedTarball {
   valid: true;
   path: string;
   name: string;
   version: string;
+  /** Truthful outcome of this invocation's tarball integrity handling. */
+  integrity: TarballIntegrityStatus;
 }
 
 function failTarball(ctx: InstallContext, code: InstallErrorCode, msg: string): null {
@@ -149,6 +153,23 @@ export async function validateTarball(ctx: InstallContext): Promise<ValidatedTar
     );
   }
 
+  const integrity = await handleTarballIntegrity(ctx, tarballPath);
+  if (integrity === null) return null;
+
+  return {
+    valid: true,
+    path: tarballPath,
+    name: tarballName,
+    version: tarballVersion,
+    integrity,
+  };
+}
+
+async function handleTarballIntegrity(
+  ctx: InstallContext,
+  tarballPath: string,
+): Promise<TarballIntegrityStatus | null> {
+  const { args } = ctx;
   if (args.checksumsFile && args.allowUnverifiedTarball) {
     return failTarball(
       ctx,
@@ -167,19 +188,20 @@ export async function validateTarball(ctx: InstallContext): Promise<ValidatedTar
       tarballPath,
       reason: 'explicit_opt_out',
     });
-  } else {
-    const checksumsPath = args.checksumsFile ?? join(dirname(tarballPath), 'checksums.sha256');
-    try {
-      await verifyTarballChecksum(tarballPath, checksumsPath);
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
-      getAdapterLogger().error('cli', 'tarball verification failed', { tarballPath, reason });
-      const code = err instanceof InstallError ? err.code : 'TARBALL_INTEGRITY_FAILED';
-      return failTarball(ctx, code, `ERROR: Tarball integrity check failed: ${reason}`);
-    }
+    return 'skipped';
   }
 
-  return { valid: true, path: tarballPath, name: tarballName, version: tarballVersion };
+  const checksumsPath = args.checksumsFile ?? join(dirname(tarballPath), 'checksums.sha256');
+  try {
+    await verifyTarballChecksum(tarballPath, checksumsPath);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    getAdapterLogger().error('cli', 'tarball verification failed', { tarballPath, reason });
+    const code = err instanceof InstallError ? err.code : 'TARBALL_INTEGRITY_FAILED';
+    failTarball(ctx, code, `ERROR: Tarball integrity check failed: ${reason}`);
+    return null;
+  }
+  return 'verified';
 }
 
 // ─── Step: Rollback snapshot ─────────────────────────────────────────────────

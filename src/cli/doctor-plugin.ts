@@ -33,6 +33,7 @@ export async function checkPluginActivation(
     checks.push({
       file: pluginFile,
       status: 'missing',
+      readiness: 'native-load',
       detail: `Plugin file not installed — run ${install ?? 'the install command with the same host and scope'}.${note}`,
     });
     return checks;
@@ -47,6 +48,7 @@ export async function checkPluginActivation(
     checks.push({
       file: pluginFile,
       status: 'ok',
+      readiness: 'native-load',
       detail:
         'Plugin package importable; native runtime load and governance activation NOT_VERIFIED',
     });
@@ -54,6 +56,7 @@ export async function checkPluginActivation(
     checks.push({
       file: pluginFile,
       status: 'error',
+      readiness: 'native-load',
       detail:
         'Plugin package not importable — verify @flowguard/core is installed and dependencies are present',
     });

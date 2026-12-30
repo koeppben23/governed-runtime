@@ -99,6 +99,13 @@ export type DoctorStatus =
 
 export type DoctorCheckCategory = 'installation' | 'operational';
 
+/**
+ * Readiness level a doctor check contributes evidence to. The levels are
+ * intentionally separate: installed files never prove configuration, native
+ * host load, or operational readiness.
+ */
+export type DoctorReadinessStage = 'installed' | 'configured' | 'native-load' | 'operational';
+
 export interface DoctorCheck {
   file: string;
   status: DoctorStatus;
@@ -111,6 +118,17 @@ export interface DoctorCheck {
    * honest as NOT_VERIFIED without failing the strict installation gate.
    */
   category?: DoctorCheckCategory;
+  /**
+   * Explicit readiness level for the doctor summary. Omitted checks default to
+   * installation evidence; operational checks inherit their category.
+   */
+  readiness?: DoctorReadinessStage;
+  /**
+   * Additional readiness levels affected by the same finding. A missing
+   * required plugin file, for example, makes both installation incomplete and
+   * native load blocked without creating a second check or authority.
+   */
+  alsoAffects?: readonly DoctorReadinessStage[];
 }
 
 export const SHIPPED_EXECUTABLE_CHECK = 'shipped-executable';

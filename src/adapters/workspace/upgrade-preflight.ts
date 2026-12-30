@@ -433,15 +433,29 @@ function isValidSessionName(name: string): boolean {
   }
 }
 
+export interface UpgradePreflightOptions {
+  /**
+   * Additional repository-scoped host config paths supplied by the caller's
+   * canonical path resolution (for example Claude Code and Codex alongside the
+   * adapter-owned OpenCode default). Host-neutral core code does not encode
+   * host path names itself.
+   */
+  readonly repoConfigPaths?: readonly string[];
+}
+
 /**
  * A workspace is managed when the fingerprint has a workspace store or the
  * resolved worktree carries a repo-scoped FlowGuard config. Both checks are
  * read-only; a filesystem error is never silently treated as an empty store.
  */
-function isManagedWorkspace(identity: WorkspaceIdentity): boolean {
+function isManagedWorkspace(
+  identity: WorkspaceIdentity,
+  options: UpgradePreflightOptions,
+): boolean {
+  const repoConfigPaths = options.repoConfigPaths ?? [repoConfigPath(identity.worktreeRoot)];
   return (
     existsSync(workspaceDir(identity.fingerprint)) ||
-    existsSync(repoConfigPath(identity.worktreeRoot))
+    repoConfigPaths.some((configPath) => existsSync(configPath))
   );
 }
 
@@ -483,6 +497,7 @@ async function unresolvedPriorSessions(evidence: readonly WorkspaceEvidence[]): 
  */
 async function classifyWorkspaceIdentity(
   identity: WorkspaceIdentity,
+  options: UpgradePreflightOptions,
 ): Promise<IdentityBlocker | null> {
   const scan = await scanWorktreeWorkspaces(identity);
   if (scan.status === 'unreadable') {
@@ -495,7 +510,7 @@ async function classifyWorkspaceIdentity(
       detail: `unresolved prior sessions for this worktree: ${unresolved.join('; ')}`,
     };
   }
-  if (!isManagedWorkspace(identity)) {
+  if (!isManagedWorkspace(identity, options)) {
     return {
       kind: 'workspace-not-initialized',
       detail: `no workspace store at ${workspaceDir(identity.fingerprint)} and no repo config for ${identity.worktreeRoot}`,
@@ -514,8 +529,9 @@ async function classifyWorkspaceIdentity(
  */
 export async function runUpgradePreflight(
   identity: WorkspaceIdentity,
+  options: UpgradePreflightOptions = {},
 ): Promise<UpgradePreflightResult> {
-  const identityBlocker = await classifyWorkspaceIdentity(identity);
+  const identityBlocker = await classifyWorkspaceIdentity(identity, options);
   if (identityBlocker !== null) return identityBlocker;
 
   const sessionsRoot = join(workspaceDir(identity.fingerprint), 'sessions');

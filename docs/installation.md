@@ -243,19 +243,32 @@ npx --package ./flowguard-core-{version}.tgz flowguard doctor --host codex --ins
 
 `doctor --host opencode|claude-code|codex` reports host-specific installation files plus a projection-only trust/capability report. This report is diagnostic evidence only; it does not create a new runtime, approval, review, policy, or risk authority. File presence can mean `configured`, but it never proves native plugin load, active governance, trust approval, or review approval.
 
-Read a doctor result in three separate layers:
+Read a doctor result in four separate readiness levels. `doctor` prints them
+under `Readiness levels:` so installation, configuration, native host load, and
+operational readiness cannot be conflated:
 
-1. **Installation/configuration status:** managed files, `flowguard.json`
-   validation, dependency resolution, policy resolution, and shipped executable
-   checks. A missing, modified, unmanaged, version-mismatched, or error check is
-   a failure.
-2. **Native host registration:** plugin/marketplace/command registration is
-   reported as `configured` or `NOT_VERIFIED_NATIVE_LOAD`; files do not prove
-   that the host loaded them.
-3. **Operational readiness:** the running host actually loaded the plugin, the
+1. **Installed:** managed files, dependencies, and shipped executable checks
+   (`INSTALLED`, `INCOMPLETE`, or `NOT_VERIFIED`). A missing, modified,
+   unmanaged, version-mismatched, or error check is a failure.
+2. **Configured:** `flowguard.json` validation, configuration scope, and policy
+   resolution (`CONFIGURED`, `CONFIGURED_WITH_WARNINGS`, `INVALID`, or
+   `NOT_VERIFIED`).
+3. **Native host loaded:** plugin/marketplace/command registration is reported
+   as configured artifacts, but this level stays `NOT_VERIFIED` unless a runtime
+   probe proves native load (`BLOCKED` when required artifacts are missing or
+   invalid); files do not prove that the host loaded them.
+4. **Operational readiness:** the running host actually loaded the plugin, the
    required hooks/trust are active, and a session has been explicitly started.
-   Doctor never infers this from installed files; use the host checks in
-   [Host Installation](./host-installation.md) and start governance explicitly.
+   Doctor never infers this from installed files; it stays `NOT_VERIFIED` or
+   `BLOCKED`. Use the host checks in
+   [Host Installation](./host-installation.md) and start governance explicitly
+   only when you intend to govern a session.
+
+An installed repository without a session is valid and does not require
+governance activation to clear a diagnostic. Do not start governance solely to
+clear a diagnostic. Recovery commands printed by
+`doctor` preserve the selected host and scope; execute the reported command only
+for its stated condition, then rerun `doctor` and verify all four levels.
 
 Default `doctor` exits `0` when the status is `HEALTHY` or
 `HEALTHY_WITH_WARNINGS`; `NOT_VERIFIED` and actionable failures exit non-zero.
@@ -304,6 +317,11 @@ Expected output (truncated):
 
   Status: HEALTHY_WITH_WARNINGS
   M/N actionable checks passed
+  Readiness levels:
+    Installed: INSTALLED
+    Configured: CONFIGURED
+    Native host loaded: NOT_VERIFIED
+    Operational readiness: NOT_VERIFIED
   Readiness: installation/configuration checks do not prove native host registration, plugin load, or governance activation.
 ```
 

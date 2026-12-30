@@ -534,7 +534,15 @@ describe('inspect --upgrade-check workspace resolution failure', () => {
       summary: { blockers: 1 },
     });
     expect(report.findings).toEqual([
-      { severity: 'blocker', code: 'WORKSPACE_UNRESOLVED', message: expect.any(String) },
+      {
+        severity: 'blocker',
+        code: 'WORKSPACE_UNRESOLVED',
+        message: expect.any(String),
+        recovery: [
+          'Run the preflight from inside the repository git worktree.',
+          'No governance session is required to clear this diagnostic.',
+        ],
+      },
     ]);
     expect(output.trim().startsWith('{')).toBe(true);
   });

@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { CliInstallError } from './errors.js';
 import { reviewerDefinitionForPlatform, toCliError } from './install-helpers.js';
 import { planPackageJsonMutation } from './install-json.js';
-import { planInstall } from './install-preflight.js';
+import { planInstall, type InstallApplyPlan } from './install-preflight.js';
 import type { InstallConfigAction } from './install-policy.js';
 import {
   buildInstallCommand,
@@ -40,7 +40,7 @@ import type {
   FileOp,
   InstallContext,
 } from './install-types.js';
-import type { ValidatedTarball } from './install-steps.js';
+import type { TarballIntegrityStatus, ValidatedTarball } from './install-steps.js';
 
 function plannedOp(path: string, reason: string): FileOp {
   return { path, action: 'planned', reason: `dry-run: ${reason}` };
@@ -103,6 +103,21 @@ function collectPlatformPaths(ctx: InstallContext, args: CliArgs): string[] {
   return codexPluginSnapshotPaths(args.installScope);
 }
 
+function tarballIntegrityLabel(status: TarballIntegrityStatus): string {
+  if (status === 'verified') return 'VERIFIED';
+  if (status === 'skipped')
+    return 'NOT VERIFIED (explicitly skipped via --allow-unverified-tarball)';
+  return 'NOT VERIFIED';
+}
+
+function tarballIntegrityReason(status: TarballIntegrityStatus): string {
+  if (status === 'verified') return 'would copy verified core tarball';
+  if (status === 'skipped') {
+    return 'would copy core tarball with integrity NOT VERIFIED (explicitly skipped via --allow-unverified-tarball)';
+  }
+  return 'would copy core tarball with integrity NOT VERIFIED';
+}
+
 async function collectPlannedOps(
   ctx: InstallContext,
   args: CliArgs,
@@ -119,7 +134,7 @@ async function collectPlannedOps(
         ? 'would overwrite malformed package.json after creating a timestamped .flowguard-backup-* backup'
         : 'would write package.json';
   const ops = [
-    plannedOp(join(ctx.target, 'vendor', tarball.name), 'would copy verified core tarball'),
+    plannedOp(join(ctx.target, 'vendor', tarball.name), tarballIntegrityReason(tarball.integrity)),
     plannedOp(join(ctx.target, MANDATES_FILENAME), 'would write managed mandates'),
     plannedOp(pkgPath, pkgReason),
     plannedOp(
@@ -140,6 +155,58 @@ async function collectPlannedOps(
     ...platformPaths.map((path) => plannedOp(path, 'would write host plugin/command artifact')),
   );
   return ops;
+}
+
+function configActionDescription(action: InstallConfigAction): string {
+  if (action === 'write') return 'be written';
+  if (action === 'merge') return 'merge an explicit policy-mode change';
+  return 'be preserved';
+}
+
+function appendPreviewPolicyNotice(ctx: InstallContext, plan: InstallApplyPlan): void {
+  const { configAction, changed, previousMode, nextMode, downgradeAuthorized } = plan.policyPlan;
+  if (configAction === 'write') {
+    const prior = changed ? ` (previous effective policy: ${previousMode})` : '';
+    ctx.notices.push({
+      kind: 'status',
+      message: `New configuration would set policy mode: ${nextMode}${prior}`,
+    });
+    return;
+  }
+  if (changed) {
+    ctx.notices.push({
+      kind: 'status',
+      message:
+        `Policy mode would change: ${previousMode} -> ${nextMode}` +
+        (downgradeAuthorized ? ' (explicitly authorized downgrade)' : ''),
+    });
+    return;
+  }
+  ctx.notices.push({
+    kind: 'status',
+    message: `Policy mode preserved: ${nextMode}`,
+  });
+}
+
+function appendPreviewPlanNotices(ctx: InstallContext, plan: InstallApplyPlan): void {
+  appendPreviewPolicyNotice(ctx, plan);
+  const integrity = tarballIntegrityLabel(plan.tarball.integrity);
+  ctx.notices.push({
+    kind: 'status',
+    message:
+      `Artifact integrity: ${integrity}; artifact ${plan.tarball.name} (version ${plan.tarball.version}); ` +
+      `configuration ${plan.cfgPath} would ${configActionDescription(plan.policyPlan.configAction)}.`,
+  });
+  ctx.notices.push({
+    kind: 'status',
+    message:
+      'Dry-run complete: no files, configuration, dependency trees, lock files, or host processes were changed.',
+  });
+  ctx.notices.push({
+    kind: 'next',
+    message:
+      'To apply this plan, re-run the same command without --dry-run; preview never changes files, configuration, dependencies, or the host.',
+  });
 }
 
 export async function previewInstall(args: CliArgs): Promise<CliResult> {
@@ -180,22 +247,10 @@ export async function previewInstall(args: CliArgs): Promise<CliResult> {
         'FlowGuard is already installed. Use --force to reinstall. (preview with --dry-run)',
       );
     }
-    if (plan.policyPlan.changed) {
-      ctx.notices.push({
-        kind: 'status',
-        message:
-          `Policy mode would change: ${plan.policyPlan.previousMode} -> ${plan.policyPlan.nextMode}` +
-          (plan.policyPlan.downgradeAuthorized ? ' (explicitly authorized downgrade)' : ''),
-      });
-    }
+    appendPreviewPlanNotices(ctx, plan);
     ctx.ops.push(
       ...(await collectPlannedOps(ctx, args, plan.tarball, plan.policyPlan.configAction)),
     );
-    ctx.notices.push({
-      kind: 'status',
-      message:
-        'Dry-run complete: no files, configuration, dependency trees, lock files, or host processes were changed.',
-    });
     if (ctx.installPlatform === 'opencode') {
       ctx.notices.push({
         kind: 'status',

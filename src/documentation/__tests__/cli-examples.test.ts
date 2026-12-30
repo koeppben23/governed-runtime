@@ -465,9 +465,17 @@ describe('documented CLI examples', () => {
       expect(quickStart).toContain(`--host ${host}`);
     }
     expect(quickStart).toContain('--strict');
-    expect(quickStart).toContain('Installation/configuration status');
-    expect(quickStart).toContain('Native host registration');
-    expect(quickStart).toContain('Operational readiness');
+    expect(quickStart).toContain('Readiness levels:');
+    for (const level of [
+      'Installed',
+      'Configured',
+      'Native host loaded',
+      'Operational readiness',
+    ]) {
+      expect(quickStart).toContain(level);
+    }
+    expect(quickStart).toContain('do not start');
+    expect(quickStart).toContain('governance solely to clear a diagnostic');
     expect(quickStart).toContain('Upgrade, recover, and uninstall');
   });
 });

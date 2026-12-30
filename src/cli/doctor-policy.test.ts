@@ -115,6 +115,12 @@ describe('doctor policy resolution checks', () => {
       expect(resolved?.detail).toContain('resolutionSource=central');
       expect(resolved?.detail).toContain('resolutionReason=default_weaker_than_central');
       expect(resolved?.detail).toContain('centralMinimum=regulated');
+      expect(resolved?.detail).toContain(
+        'configured default was below the central minimum, so the central minimum is effective',
+      );
+      const configured = checks.find((check) => check.check === 'policy-configured');
+      expect(configured?.detail).toContain('implicit runtime default: team');
+      expect(configured?.detail).toContain('no explicit defaultMode configured');
     } finally {
       if (previous === undefined) delete process.env.FLOWGUARD_POLICY_PATH;
       else process.env.FLOWGUARD_POLICY_PATH = previous;
@@ -131,6 +137,9 @@ describe('doctor policy resolution checks', () => {
       const resolved = checks.find((check) => check.check === 'policy-resolved');
       expect(resolved?.status).toBe('error');
       expect(resolved?.detail).toContain('CENTRAL_POLICY_MISSING');
+      expect(resolved?.detail).toContain(
+        'Next: correct the configuration or central policy authority',
+      );
     } finally {
       if (previous === undefined) delete process.env.FLOWGUARD_POLICY_PATH;
       else process.env.FLOWGUARD_POLICY_PATH = previous;

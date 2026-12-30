@@ -21,7 +21,14 @@ import { hashText } from '../shared/hashing.js';
 import type { DoctorCheck, InstallScope } from './install-types.js';
 
 function notVerified(detail: string): DoctorCheck {
-  return { file: 'policy.session', status: 'info', check: 'policy-session', detail };
+  return {
+    file: 'policy.session',
+    status: 'info',
+    check: 'policy-session',
+    detail,
+    category: 'operational',
+    readiness: 'operational',
+  };
 }
 
 async function resolveSessionRoot(
@@ -118,8 +125,39 @@ function configuredPolicyCheck(
     file: 'policy.configured',
     status: 'info',
     check: 'policy-configured',
-    detail: `defaultMode=${config.policy.defaultMode ?? 'unset (runtime fallback: team)'} configScope=${scope} file=${cfgPath}`,
+    readiness: 'configured',
+    detail:
+      `defaultMode=${config.policy.defaultMode ?? 'unset (implicit runtime default: team)'}` +
+      ` configScope=${scope} file=${cfgPath}` +
+      (config.policy.defaultMode === undefined
+        ? ' explanation="no explicit defaultMode configured; the runtime default is resolved below"'
+        : ''),
   };
+}
+
+function policyResolutionExplanation(reason: string | undefined): string {
+  if (reason === 'default_weaker_than_central') {
+    return 'configured default was below the central minimum, so the central minimum is effective';
+  }
+  if (reason === 'explicit_stronger_than_central') {
+    return 'configured policy is stronger than the central minimum';
+  }
+  return '';
+}
+
+function resolutionDetail(base: string, suffix: string, reason: string | undefined): string {
+  const explanation = policyResolutionExplanation(reason);
+  return (
+    base +
+    (suffix ? ` ${suffix}` : '') +
+    (explanation ? ` explanation=${JSON.stringify(explanation)}` : '')
+  );
+}
+
+function policyErrorCodeSuffix(error: unknown): string {
+  return error instanceof Error && 'code' in error && typeof error.code === 'string'
+    ? ` [${error.code}]`
+    : '';
 }
 
 async function resolvedPolicyCheck(
@@ -149,22 +187,23 @@ async function resolvedPolicyCheck(
       file: 'policy.resolved',
       status: 'info',
       check: 'policy-resolved',
-      detail:
+      readiness: 'configured',
+      detail: resolutionDetail(
         `requested=${resolved.requestedMode} effective=${resolved.effectiveMode} ` +
-        `resolutionSource=${resolved.effectiveSource} gate=${resolved.effectiveGateBehavior} ` +
-        `configScope=${scope} file=${cfgPath}` +
-        (suffix ? ` ${suffix}` : ''),
+          `resolutionSource=${resolved.effectiveSource} gate=${resolved.effectiveGateBehavior} ` +
+          `configScope=${scope} file=${cfgPath}`,
+        suffix,
+        resolved.resolutionReason,
+      ),
     };
   } catch (error) {
-    const code =
-      error instanceof Error && 'code' in error && typeof error.code === 'string'
-        ? ` [${error.code}]`
-        : '';
+    const code = policyErrorCodeSuffix(error);
     return {
       file: 'policy.resolved',
       status: 'error',
       check: 'policy-resolved',
-      detail: `cannot resolve effective policy${code}: ${error instanceof Error ? error.message : String(error)}`,
+      readiness: 'configured',
+      detail: `cannot resolve effective policy${code}: ${error instanceof Error ? error.message : String(error)}. Next: correct the configuration or central policy authority and rerun doctor.`,
     };
   }
 }

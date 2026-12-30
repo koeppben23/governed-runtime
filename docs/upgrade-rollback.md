@@ -230,15 +230,23 @@ pre-boundary session is rejected again at the next read.
    with the currently installed artifact and resolve every `blocker` before
    upgrading. A directory that is not a git worktree reports
    `WORKSPACE_UNRESOLVED`; a resolvable worktree without an initialized FlowGuard
-   workspace reports `WORKSPACE_NOT_INITIALIZED` — run
-   `npx --package ./flowguard-core-{current}.tgz flowguard install --host <host> --install-scope repo --core-tarball ./flowguard-core-{current}.tgz --checksums-file ./checksums.sha256`
-   for that worktree first. A worktree whose identity
+   workspace reports `WORKSPACE_NOT_INITIALIZED` — install FlowGuard for that
+   worktree first with
+   `npx --package ./flowguard-core-{current}.tgz flowguard install --host <host> --install-scope repo --core-tarball ./flowguard-core-{current}.tgz --checksums-file ./checksums.sha256`.
+   A freshly installed repo-scoped configuration without sessions is already
+   upgrade-ready; do not activate a governance session solely to clear this
+   diagnostic. Repository-config detection covers OpenCode (`.opencode/`),
+   Claude Code (`.claude/`), and Codex (`plugins/flowguard/`). A worktree whose identity
    changed (for example a git remote was added or removed) reports
    `WORKSPACE_IDENTITY_CHANGED` while a session of the prior fingerprint still
    belongs to this worktree and is unresolved — active, or carrying a state or
    audit blocker. Fully resolved sessions and empty historical workspaces do
    not block. Resolve or repair the prior sessions with the release that wrote
-   them, then re-run the preflight. Historical archives are
+   them, preserve all evidence, and do not create a new governance session
+   solely to clear the diagnostic, then re-run the preflight. An unreadable
+   inventory reports `INVENTORY_UNREADABLE`: check filesystem permissions and
+   preserve the evidence rather than deleting session or archive directories.
+   Historical archives are
    reported as warnings only. An archive member that is present but carries no
    audit record is classified `unknown` (reported as
    `ARCHIVE_CONTRACT_UNKNOWN`), never `compatible`: an empty trail cannot be

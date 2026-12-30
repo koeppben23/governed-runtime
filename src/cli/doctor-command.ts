@@ -291,6 +291,7 @@ async function checkNativeOpenCodeInstallation(
         status: 'error',
         detail: error instanceof Error ? error.message : String(error),
         check: 'opencode-native-v2-installation',
+        readiness: 'native-load',
       },
     ];
   }
@@ -303,15 +304,20 @@ async function checkNativeOpenCodeInstallation(
         'Runtime load, INACTIVE parity, operator UI provenance and reviewer assurance are NOT_VERIFIED; installation does not activate governance.',
       check: 'opencode-native-v2-installation',
       category: 'operational',
+      readiness: 'native-load',
     },
   ];
 }
 
-function missingConfigDetail(scope: InstallScope, cfgPath: string): string {
-  const context = { host: 'opencode' as const, scope };
+function missingConfigDetail(
+  scope: InstallScope,
+  cfgPath: string,
+  platform: HostId = 'opencode',
+): string {
+  const context = { host: platform, scope };
   const install = buildInstallCommand(context);
   const note = usesRunningInstallerPlaceholder(context) ? ` ${runningInstallerSourceNote()}` : '';
-  return `CONFIG_MISSING: FlowGuard ${scope} config not found at ${cfgPath}; run ${install ?? `the install command with --host opencode --install-scope ${scope}`} first.${note}`;
+  return `CONFIG_MISSING: FlowGuard ${scope} config not found at ${cfgPath}; run ${install ?? `the install command with --host ${platform} --install-scope ${scope}`} first.${note}`;
 }
 
 async function checkWorkspaceConfig(
@@ -333,6 +339,7 @@ async function checkWorkspaceConfig(
         checks.push({
           file: cfgPath,
           status: 'error',
+          readiness: 'configured',
           detail: missingConfigDetail('global', cfgPath),
         });
         return checks;
@@ -343,6 +350,7 @@ async function checkWorkspaceConfig(
         checks.push({
           file: cfgPath,
           status: 'ok',
+          readiness: 'configured',
           detail: hasCustom ? 'config valid (customized)' : 'config valid (defaults only)',
         });
         checks.push(...(await buildDoctorPolicyResolutionChecks(config, cfgPath, scope)));
@@ -355,6 +363,7 @@ async function checkWorkspaceConfig(
         checks.push({
           file: cfgPath,
           status: 'error',
+          readiness: 'configured',
           detail: missingConfigDetail('repo', cfgPath),
         });
         return checks;
@@ -365,6 +374,7 @@ async function checkWorkspaceConfig(
         checks.push({
           file: cfgPath,
           status: 'ok',
+          readiness: 'configured',
           detail: hasCustom ? 'config valid (customized)' : 'config valid (defaults only)',
         });
         checks.push(...(await buildDoctorPolicyResolutionChecks(config, cfgPath, scope)));
@@ -391,7 +401,14 @@ async function checkPlatformWorkspaceConfig(
 ): Promise<DoctorCheck[]> {
   const cfgPath = join(target ?? resolveTarget(scope, platform), 'flowguard.json');
   const content = await checkedRead(cfgPath, checks);
-  if (content === null) return checks;
+  if (content === null) {
+    const last = checks[checks.length - 1];
+    if (last && last.file === cfgPath && last.status === 'missing') {
+      last.readiness = 'configured';
+      last.detail = missingConfigDetail(scope, cfgPath, platform);
+    }
+    return checks;
+  }
 
   try {
     const parsed = FlowGuardConfigSchema.parse(JSON.parse(content));
@@ -399,6 +416,7 @@ async function checkPlatformWorkspaceConfig(
     checks.push({
       file: cfgPath,
       status: 'ok',
+      readiness: 'configured',
       detail: hasCustom ? 'config valid (customized)' : 'config valid (defaults only)',
     });
     checks.push(...(await buildDoctorPolicyResolutionChecks(parsed, cfgPath, scope)));
@@ -406,6 +424,7 @@ async function checkPlatformWorkspaceConfig(
     checks.push({
       file: cfgPath,
       status: 'error',
+      readiness: 'configured',
       detail:
         err instanceof z.ZodError
           ? formatFlowGuardConfigIssues(err)
@@ -436,14 +455,25 @@ function detectCustomConfig(config: {
 function pushConfigError(checks: DoctorCheck[], cfgPath: string, err: unknown): void {
   if (err instanceof PersistenceError) {
     if (err.code === 'PARSE_FAILED' || err.code === 'SCHEMA_VALIDATION_FAILED') {
-      checks.push({ file: cfgPath, status: 'error', detail: err.message });
+      checks.push({
+        file: cfgPath,
+        status: 'error',
+        readiness: 'configured',
+        detail: err.message,
+      });
     } else {
-      checks.push({ file: cfgPath, status: 'error', detail: `cannot read config: ${err.message}` });
+      checks.push({
+        file: cfgPath,
+        status: 'error',
+        readiness: 'configured',
+        detail: `cannot read config: ${err.message}`,
+      });
     }
   } else {
     checks.push({
       file: cfgPath,
       status: 'error',
+      readiness: 'configured',
       detail: `unexpected error: ${err instanceof Error ? err.message : String(err)}`,
     });
   }
@@ -512,6 +542,8 @@ async function checkPlatformPluginArtifacts(
     checks.push({
       file: filePath,
       status: existsSync(filePath) ? 'ok' : 'missing',
+      readiness: 'native-load',
+      alsoAffects: ['installed'],
       ...(existsSync(filePath) ? { detail: 'configured; runtime load NOT_VERIFIED_RUNTIME' } : {}),
     });
   }
