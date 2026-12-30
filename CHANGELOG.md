@@ -18,8 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the cross-version rollback gate and public Bash/PowerShell rollback guide
   with this contract by rejecting configured weaker repo policies, preserving
   the positive rollback checks, allowing only the controlled materialization of
-  the preflight effective target mode when an implicit default is uplifted, and
-  requiring effective policy, gate, and central-minimum equality after rollback.
+  the preflight effective target mode when an existing `policy` section omits
+  `defaultMode`, rejecting a fully omitted `policy` section before any mutation,
+  and requiring effective policy, gate, and central-minimum equality after
+  rollback.
 - Reject empty and whitespace-only FlowGuard configuration files through the
   real doctor CLI on every host and scope instead of skipping validation for a
   non-null empty read.

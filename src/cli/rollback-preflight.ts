@@ -272,6 +272,16 @@ export function formatPolicyEvidenceLine(
   return `policy.${role} — ${parts.join(' ')}`;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function hasExplicitPolicySection(raw: unknown): boolean {
+  return (
+    isRecord(raw) && Object.prototype.hasOwnProperty.call(raw, 'policy') && isRecord(raw['policy'])
+  );
+}
+
 async function resolveCurrentRuntimePolicy(
   configPath: string,
 ): Promise<
@@ -281,6 +291,14 @@ async function resolveCurrentRuntimePolicy(
   let parsedConfig;
   try {
     const raw = JSON.parse(readFileSync(configPath, 'utf-8'));
+    if (!hasExplicitPolicySection(raw)) {
+      return {
+        ok: false,
+        code: 'CURRENT_CONFIG_INVALID',
+        reason:
+          'rollback requires an explicit policy section; a configuration with the policy section omitted is not supported for rollback',
+      };
+    }
     const parsed = FlowGuardConfigSchema.safeParse(raw);
     if (!parsed.success) {
       return {

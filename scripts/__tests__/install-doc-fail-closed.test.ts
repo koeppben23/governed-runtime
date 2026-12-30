@@ -191,7 +191,11 @@ function writeFixture(directory: string, marker: string): void {
 function runBashBlock(
   block: DocBlock,
   setup?: (directory: string, marker: string) => void,
-  options: { failPreflight?: boolean; env?: Record<string, string> } = {},
+  options: {
+    failPreflight?: boolean;
+    env?: Record<string, string>;
+    afterRun?: (directory: string) => void;
+  } = {},
 ): { status: number | null; marker: string; output: string } {
   const directory = mkdtempSync(join(tmpdir(), 'flowguard-doc-bash-'));
   const marker = join(directory, 'npx-called');
@@ -208,6 +212,7 @@ function runBashBlock(
         ...(options.failPreflight === true ? { STUB_FAIL_PREFLIGHT: '1' } : {}),
       },
     });
+    options.afterRun?.(directory);
     return {
       status: result.status,
       marker: existsSync(marker) ? readFileSync(marker, 'utf-8') : '',
@@ -235,6 +240,7 @@ function runPowershellBlock(
     beforeRun?: (directory: string) => void;
     failPreflight?: boolean;
     env?: NodeJS.ProcessEnv;
+    afterRun?: (directory: string) => void;
   } = {},
 ): { status: number | null; marker: string; output: string } {
   const directory = mkdtempSync(join(tmpdir(), 'flowguard-doc-pwsh-'));
@@ -267,6 +273,7 @@ function runPowershellBlock(
         ...(options.failPreflight === true ? { STUB_FAIL_PREFLIGHT: '1' } : {}),
       },
     });
+    options.afterRun?.(directory);
     return {
       status: result.status,
       marker: existsSync(marker) ? readFileSync(marker, 'utf-8') : '',
@@ -738,6 +745,67 @@ describe('install documentation checksum gates', () => {
       { env: afterEnv },
     );
     expect(otherFieldChanged.status).not.toBe(0);
+
+    const missingPolicyConfig = `${JSON.stringify({ schemaVersion: 'v1' }, null, 2)}\n`;
+    const missingPolicyMaterialized = `${JSON.stringify(
+      { schemaVersion: 'v1', policy: { defaultMode: 'regulated' } },
+      null,
+      2,
+    )}\n`;
+    const missingPolicyRollback = runBashBlock(
+      rollbackBash,
+      (directory) => {
+        const backup = join(directory, '.opencode', 'flowguard.json.pre-rollback-backup');
+        rmSync(backup, { force: true });
+        rmSync(`${backup}.sha256`, { force: true });
+        writeFileSync(join(directory, '.opencode', 'flowguard.json'), missingPolicyConfig);
+        writeFileSync(
+          join(directory, 'checksums-current.sha256'),
+          manifestLine(directory, CURRENT_TARBALL),
+        );
+        writeFileSync(
+          join(directory, 'checksums-target.sha256'),
+          manifestLine(directory, OLD_TARBALL),
+        );
+      },
+      {
+        env: beforeEnv,
+        afterRun: (directory) => {
+          expect(
+            existsSync(join(directory, '.opencode', 'flowguard.json.pre-rollback-backup')),
+          ).toBe(false);
+          expect(existsSync(join(directory, 'rollback-preflight-before.txt'))).toBe(false);
+        },
+      },
+    );
+    expect(missingPolicyRollback.status, missingPolicyRollback.output).not.toBe(0);
+    expect(missingPolicyRollback.output).toContain('requires an explicit policy section');
+    expect(missingPolicyRollback.marker).toBe('');
+
+    const missingPolicyVerify = runBashBlock(
+      verifyBash,
+      (directory) => {
+        const backup = join(directory, '.opencode', 'flowguard.json.pre-rollback-backup');
+        writeFileSync(backup, missingPolicyConfig);
+        writeFileSync(join(directory, '.opencode', 'flowguard.json'), missingPolicyMaterialized);
+        writeFileSync(
+          `${backup}.sha256`,
+          `${sha256(missingPolicyConfig)}  .opencode/flowguard.json.pre-rollback-backup\n`,
+        );
+        writeFileSync(join(directory, 'rollback-preflight-before.txt'), beforeLines);
+        writeFileSync(
+          join(directory, 'checksums-current.sha256'),
+          manifestLine(directory, CURRENT_TARBALL),
+        );
+        writeFileSync(
+          join(directory, 'checksums-target.sha256'),
+          manifestLine(directory, OLD_TARBALL),
+        );
+      },
+      { env: afterEnv },
+    );
+    expect(missingPolicyVerify.status, missingPolicyVerify.output).not.toBe(0);
+    expect(missingPolicyVerify.output).toContain('requires an explicit policy section');
   });
 
   it('does not overwrite the active config with a corrupted backup or execute packages', () => {
@@ -817,6 +885,148 @@ describe('install documentation checksum gates', () => {
     expect(preflightFails.status).not.toBe(0);
     expect(preflightFails.marker).toContain('inspect --rollback-preflight');
     expect(preflightFails.marker).not.toContain('flowguard install');
+  });
+
+  it('supports implicit-default rollback when policy exists but defaultMode is absent (PowerShell)', () => {
+    if (!rollbackPowershell || !verifyPowershell) return;
+    if (!pwshAvailable()) return;
+    const expectedHash = 'a'.repeat(64);
+    const beforeLines = [
+      'policy.current — requested=team effective=regulated source=central gate=human_gated resolutionReason=default_weaker_than_central centralMinimum=regulated',
+      'policy.target — requested=team effective=regulated source=central gate=human_gated resolutionReason=default_weaker_than_central centralMinimum=regulated',
+      'policyComparison: equal',
+      '',
+    ].join('\n');
+    const beforeEnv = {
+      STUB_CURRENT_POLICY_LINE:
+        'policy.current — requested=team effective=regulated source=central gate=human_gated resolutionReason=default_weaker_than_central centralMinimum=regulated',
+      STUB_TARGET_POLICY_LINE:
+        'policy.target — requested=team effective=regulated source=central gate=human_gated resolutionReason=default_weaker_than_central centralMinimum=regulated',
+    };
+    const afterEnv = {
+      STUB_CURRENT_POLICY_LINE:
+        'policy.current — requested=regulated effective=regulated source=repo gate=human_gated centralMinimum=regulated',
+      STUB_TARGET_POLICY_LINE:
+        'policy.target — requested=regulated effective=regulated source=repo gate=human_gated centralMinimum=regulated',
+    };
+    const implicitConfig = `${JSON.stringify({ schemaVersion: 'v1', policy: {} }, null, 2)}\n`;
+    const materializedConfig = `${JSON.stringify(
+      { schemaVersion: 'v1', policy: { defaultMode: 'regulated' } },
+      null,
+      2,
+    )}\n`;
+    const rollback = runPowershellBlock(rollbackPowershell, {
+      fileHashFor: () => expectedHash,
+      env: beforeEnv,
+      beforeRun: (directory) => {
+        writeFileSync(join(directory, '.opencode', 'flowguard.json'), implicitConfig);
+        writeFileSync(
+          join(directory, 'checksums-current.sha256'),
+          `${expectedHash}  ${CURRENT_TARBALL}\n`,
+        );
+        writeFileSync(
+          join(directory, 'checksums-target.sha256'),
+          `${expectedHash}  ${OLD_TARBALL}\n`,
+        );
+      },
+    });
+    expect(rollback.status, rollback.output).toBe(0);
+    expect(rollback.marker).toContain('--policy-mode regulated');
+
+    const verifySetup = (directory: string) => {
+      const backup = join(directory, '.opencode', 'flowguard.json.pre-rollback-backup');
+      writeFileSync(backup, implicitConfig);
+      writeFileSync(join(directory, '.opencode', 'flowguard.json'), materializedConfig);
+      writeFileSync(`${backup}.sha256`, `${expectedHash}\n`);
+      writeFileSync(join(directory, 'rollback-preflight-before.txt'), beforeLines);
+      writeFileSync(
+        join(directory, 'checksums-current.sha256'),
+        `${expectedHash}  ${CURRENT_TARBALL}\n`,
+      );
+      writeFileSync(
+        join(directory, 'checksums-target.sha256'),
+        `${expectedHash}  ${OLD_TARBALL}\n`,
+      );
+    };
+    const verified = runPowershellBlock(verifyPowershell, {
+      fileHashFor: () => expectedHash,
+      env: afterEnv,
+      beforeRun: verifySetup,
+    });
+    expect(verified.status, verified.output).toBe(0);
+    expect(verified.marker).toContain('flowguard doctor');
+
+    const wrongMode = runPowershellBlock(verifyPowershell, {
+      fileHashFor: () => expectedHash,
+      env: afterEnv,
+      beforeRun: (directory) => {
+        verifySetup(directory);
+        writeFileSync(
+          join(directory, '.opencode', 'flowguard.json'),
+          JSON.stringify({ schemaVersion: 'v1', policy: { defaultMode: 'team' } }),
+        );
+      },
+    });
+    expect(wrongMode.status, wrongMode.output).not.toBe(0);
+  });
+
+  it('rejects rollback when the entire policy section is absent before mutation in PowerShell', () => {
+    if (!rollbackPowershell || !verifyPowershell) return;
+    if (!pwshAvailable()) return;
+    const expectedHash = 'a'.repeat(64);
+    const missingPolicyConfig = `${JSON.stringify({ schemaVersion: 'v1' }, null, 2)}\n`;
+    const materializedConfig = `${JSON.stringify(
+      { schemaVersion: 'v1', policy: { defaultMode: 'regulated' } },
+      null,
+      2,
+    )}\n`;
+    const rollback = runPowershellBlock(rollbackPowershell, {
+      fileHashFor: () => expectedHash,
+      beforeRun: (directory) => {
+        const backup = join(directory, '.opencode', 'flowguard.json.pre-rollback-backup');
+        rmSync(backup, { force: true });
+        rmSync(`${backup}.sha256`, { force: true });
+        writeFileSync(join(directory, '.opencode', 'flowguard.json'), missingPolicyConfig);
+        writeFileSync(
+          join(directory, 'checksums-current.sha256'),
+          `${expectedHash}  ${CURRENT_TARBALL}\n`,
+        );
+        writeFileSync(
+          join(directory, 'checksums-target.sha256'),
+          `${expectedHash}  ${OLD_TARBALL}\n`,
+        );
+      },
+      afterRun: (directory) => {
+        expect(existsSync(join(directory, '.opencode', 'flowguard.json.pre-rollback-backup'))).toBe(
+          false,
+        );
+        expect(existsSync(join(directory, 'rollback-preflight-before.txt'))).toBe(false);
+      },
+    });
+    expect(rollback.status, rollback.output).not.toBe(0);
+    expect(rollback.output).toContain('Rollback requires an explicit policy section');
+    expect(rollback.marker).toBe('');
+
+    const verifySetup = (directory: string) => {
+      const backup = join(directory, '.opencode', 'flowguard.json.pre-rollback-backup');
+      writeFileSync(backup, missingPolicyConfig);
+      writeFileSync(join(directory, '.opencode', 'flowguard.json'), materializedConfig);
+      writeFileSync(`${backup}.sha256`, `${expectedHash}\n`);
+      writeFileSync(
+        join(directory, 'checksums-current.sha256'),
+        `${expectedHash}  ${CURRENT_TARBALL}\n`,
+      );
+      writeFileSync(
+        join(directory, 'checksums-target.sha256'),
+        `${expectedHash}  ${OLD_TARBALL}\n`,
+      );
+    };
+    const verified = runPowershellBlock(verifyPowershell, {
+      fileHashFor: () => expectedHash,
+      beforeRun: verifySetup,
+    });
+    expect(verified.status, verified.output).not.toBe(0);
+    expect(verified.output).toContain('Rollback requires an explicit policy section');
   });
 
   it('captures the central policy digest before rollback and detects changes during verification (Bash)', () => {

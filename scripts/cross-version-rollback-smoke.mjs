@@ -208,17 +208,9 @@ export function evaluateRollbackEvidence({
       normalizedBefore !== null &&
       configAfter.policy.defaultMode === normalizedBefore.effective
     ) {
-      const beforeWithoutMode = {
-        ...configBefore,
-        policy: { ...configBefore.policy },
-      };
-      const afterWithoutMode = {
-        ...configAfter,
-        policy: { ...configAfter.policy },
-      };
-      delete beforeWithoutMode.policy.defaultMode;
+      const afterWithoutMode = JSON.parse(JSON.stringify(configAfter));
       delete afterWithoutMode.policy.defaultMode;
-      implicitMaterialization = isDeepStrictEqual(beforeWithoutMode, afterWithoutMode);
+      implicitMaterialization = isDeepStrictEqual(afterWithoutMode, configBefore);
     }
     if (!implicitMaterialization) {
       failures.push('persisted configuration changed during rollback');
@@ -666,6 +658,37 @@ async function runPositiveCentralUpliftScenario({ currentArtifact, targetArtifac
   };
 }
 
+function runNegativeMissingPolicySectionScenario({ currentArtifact, targetArtifact, root }) {
+  const workRoot = join(root, 'negative-missing-policy-section');
+  mkdirSync(workRoot, { recursive: true });
+  const repo = setupWorkspace(workRoot);
+  const env = createEnvironment(workRoot);
+  installCurrent(currentArtifact, repo, env, 'team');
+  const configPath = join(repo, '.opencode', 'flowguard.json');
+  const configWithoutPolicy = `${JSON.stringify({ schemaVersion: 'v1' }, null, 2)}\n`;
+  writeFileSync(configPath, configWithoutPolicy, 'utf-8');
+  const before = runPreflight(currentArtifact, targetArtifact, repo, env, false);
+  if (
+    before.ok === true ||
+    before.code !== 'CURRENT_CONFIG_INVALID' ||
+    !String(before.reason ?? '').includes('explicit policy section')
+  ) {
+    throw new CrossVersionRollbackError(
+      `missing policy section was not rejected explicitly: ${JSON.stringify(before)}`,
+    );
+  }
+  if (readFileSync(configPath, 'utf-8') !== configWithoutPolicy) {
+    throw new CrossVersionRollbackError(
+      'missing-policy preflight changed the persisted configuration',
+    );
+  }
+  return {
+    name: 'negative-missing-policy-section-preflight',
+    code: before.code,
+    reason: before.reason,
+  };
+}
+
 function runNegativeCentralPolicyMutationScenario({ currentArtifact, targetArtifact, root }) {
   const workRoot = join(root, 'negative-central-policy');
   mkdirSync(workRoot, { recursive: true });
@@ -880,13 +903,24 @@ async function runCrossVersionRollbackSmoke(options) {
       targetArtifact,
       root,
     });
+    const negativeMissingPolicy = runNegativeMissingPolicySectionScenario({
+      currentArtifact,
+      targetArtifact,
+      root,
+    });
     const negative = runNegativeScenarios({ currentArtifact, targetArtifact, root });
     const negativeCentralPolicy = runNegativeCentralPolicyMutationScenario({
       currentArtifact,
       targetArtifact,
       root,
     });
-    return { positiveRegulated, positiveCentral, negative, negativeCentralPolicy };
+    return {
+      positiveRegulated,
+      positiveCentral,
+      negativeMissingPolicy,
+      negative,
+      negativeCentralPolicy,
+    };
   } finally {
     if (options.keep !== true) rmSync(root, { recursive: true, force: true });
   }

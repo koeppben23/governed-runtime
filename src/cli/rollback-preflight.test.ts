@@ -196,7 +196,7 @@ describe('rollback preflight', () => {
 
   it('resolves effective policy with the target runtime central uplift', async () => {
     const artifact = createTargetArtifact();
-    const repo = createRepo({ schemaVersion: 'v1' });
+    const repo = createRepo({ schemaVersion: 'v1', policy: {} });
     const central = join(artifact.root, 'central-policy.json');
     writeFileSync(central, JSON.stringify({ schemaVersion: 'v1', minimumMode: 'regulated' }));
     const restore = withTestEnv({ FLOWGUARD_POLICY_PATH: central });
@@ -219,6 +219,27 @@ describe('rollback preflight', () => {
     } finally {
       restore();
     }
+  });
+
+  it('rejects a config with the entire policy section missing before any rollback mutation', async () => {
+    const artifact = createTargetArtifact();
+    const repo = createRepo({ schemaVersion: 'v1' });
+    const configPath = join(repo, '.opencode', 'flowguard.json');
+    const before = readFileSync(configPath, 'utf-8');
+    const result = await withCwd(repo, () =>
+      performRollbackPreflight({
+        host: 'opencode',
+        scope: 'repo',
+        targetTarball: artifact.tarball,
+        checksumsFile: artifact.checksums,
+      }),
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.code).toBe('CURRENT_CONFIG_INVALID');
+      expect(result.reason).toContain('requires an explicit policy section');
+    }
+    expect(readFileSync(configPath, 'utf-8')).toBe(before);
   });
 
   it('fails bound checksum verification for a manifest entry for another file', async () => {

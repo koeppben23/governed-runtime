@@ -54,8 +54,10 @@ describe('cross-version rollback documentation contract', () => {
     expect(section).toContain('EXPECTED_SHA256');
     expect(section).toContain('ROLLBACK_EFFECTIVE_MODE');
     expect(section).toContain('Get-PolicyBaseline');
-    expect(section).toContain('materialized only to the preflight effective target mode');
-    expect(section).toContain('effective target mode');
+    expect(section).toContain('CURRENT_CONFIG_INVALID');
+    const normalizedSection = section.replace(/\s+/g, ' ');
+    expect(normalizedSection).toContain('materialized only to the preflight effective target mode');
+    expect(normalizedSection).toContain('entire `policy` section is omitted');
     expect(section).toContain('if (-not $beforeMode -and $afterMode)');
     expect(section).toContain('FLOWGUARD_POLICY_PATH');
     expect(section).toContain('rollback-central-policy.sha256');
@@ -296,6 +298,24 @@ describe('cross-version rollback smoke helpers', () => {
     });
     expect(unrelatedChange.ok).toBe(false);
     expect(unrelatedChange.failures).toContain('persisted configuration changed during rollback');
+
+    const missingPolicyBefore = JSON.stringify({ schemaVersion: 'v1' });
+    const missingPolicyAfter = JSON.stringify({
+      schemaVersion: 'v1',
+      policy: { defaultMode: 'regulated' },
+    });
+    const missingPolicyBase = {
+      ...base,
+      configBeforeRaw: missingPolicyBefore,
+      configAfterRaw: missingPolicyAfter,
+    };
+    expect(evaluateRollbackEvidence(missingPolicyBase).ok).toBe(false);
+    expect(
+      evaluateRollbackEvidence({
+        ...missingPolicyBase,
+        allowImplicitDefaultModeMaterialization: true,
+      }).ok,
+    ).toBe(false);
   });
 
   it('accepts matching configuration and structured target policy evidence', () => {

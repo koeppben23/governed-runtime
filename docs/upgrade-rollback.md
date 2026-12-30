@@ -344,16 +344,20 @@ variable unchanged for every preflight and post-rollback check; both chains
 below capture that digest before the target installer runs.
 
 If `policy.defaultMode` is configured, that exact mode is passed to the target
-installer and the configuration must remain unchanged. If the configuration
-omits `policy.defaultMode` and relies on an implicit default that the central
-minimum safely uplifts, the rollback derives the preflight's effective
+installer and the configuration must remain unchanged. If an existing `policy`
+section omits `policy.defaultMode` and relies on an implicit default that the
+central minimum safely uplifts, the rollback derives the preflight's effective
 `policy.target` mode and passes it explicitly to the target installer. That
-single controlled postcondition is allowed: an absent `policy.defaultMode` may
-be materialized only to the preflight effective target mode, every other
-configuration field must remain identical to the backup, and the effective
-policy, gate, and central-minimum fields must remain equal after rollback.
-Configured weaker policies are not auto-uplifted and remain rejected by
-preflight.
+single controlled postcondition is allowed: an absent `defaultMode` inside the
+existing `policy` section may be materialized only to the preflight effective
+target mode, every other configuration field must remain identical to the
+backup, and the effective policy, gate, and central-minimum fields must remain
+equal after rollback. Configured weaker policies are not auto-uplifted and remain
+rejected by preflight. A configuration whose entire `policy` section is omitted
+is explicitly unsupported for rollback: the preflight rejects it as
+`CURRENT_CONFIG_INVALID` before backup, rollback mutation, or target installation.
+The operator must repair the configuration through the documented configuration
+recovery path before retrying the rollback.
 
 #### 1. Preflight, backup, and rollback in one fail-closed chain
 
@@ -369,6 +373,7 @@ assert_bound_manifest() {
   ACTUAL_SHA256="$(sha256sum "$1" | cut -d' ' -f1)" &&
   test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
 } &&
+node -e 'const fs=require("fs");const c=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(!c||typeof c!=="object"||Array.isArray(c)||!Object.prototype.hasOwnProperty.call(c,"policy")||c.policy===null||typeof c.policy!=="object"||Array.isArray(c.policy)){console.error("Rollback requires an explicit policy section; a configuration with the policy section omitted is not supported for rollback.");process.exit(1);}' "$CONFIG" &&
 cp "$CONFIG" "$BACKUP" &&
 cmp "$CONFIG" "$BACKUP" &&
 sha256sum "$BACKUP" > "$BACKUP.sha256" &&
@@ -416,6 +421,11 @@ function Assert-BoundManifest([string]$Tarball, [string]$Manifest) {
   $actual = (Get-FileHash $Tarball -Algorithm SHA256).Hash.ToLowerInvariant()
   if ($actual -ne $target[0].Hash) { throw 'Checksum verification failed' }
   return $actual
+}
+$configForRollback = Get-Content $CONFIG -Raw | ConvertFrom-Json
+$policyProperty = $configForRollback.PSObject.Properties['policy']
+if (-not $policyProperty -or $policyProperty.Value -isnot [pscustomobject]) {
+  throw 'Rollback requires an explicit policy section; a configuration with the policy section omitted is not supported for rollback'
 }
 Copy-Item $CONFIG $BACKUP -ErrorAction Stop
 if ((Get-FileHash $CONFIG -Algorithm SHA256).Hash -ne (Get-FileHash $BACKUP -Algorithm SHA256).Hash) {
@@ -485,10 +495,11 @@ assert_bound_manifest() {
   ACTUAL_SHA256="$(sha256sum "$1" | cut -d' ' -f1)" &&
   test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
 } &&
+node -e 'const fs=require("fs");for(const file of process.argv.slice(1)){const c=JSON.parse(fs.readFileSync(file,"utf8"));if(!c||typeof c!=="object"||Array.isArray(c)||!Object.prototype.hasOwnProperty.call(c,"policy")||c.policy===null||typeof c.policy!=="object"||Array.isArray(c.policy)){console.error("Rollback requires an explicit policy section; a configuration with the policy section omitted is not supported for rollback.");process.exit(1);}}' "$CONFIG" "$BACKUP" &&
 sha256sum -c "$BACKUP.sha256" &&
 ROLLBACK_EFFECTIVE_MODE="$(node -e 'const fs=require("fs");const line=fs.readFileSync(process.argv[1],"utf8").split(/\r?\n/).find(l=>l.startsWith("policy.target \u2014 "));const match=line&&/\beffective=([^\s]+)/.exec(line);if(!match)process.exit(1);process.stdout.write(match[1]);' rollback-preflight-before.txt)" &&
 test -n "$ROLLBACK_EFFECTIVE_MODE" &&
-node -e 'const fs=require("fs"),assert=require("assert");const before=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));const after=JSON.parse(fs.readFileSync(process.argv[2],"utf8"));const expected=process.argv[3];if(before?.policy?.defaultMode===undefined&&after?.policy?.defaultMode===expected){const normalized=JSON.parse(JSON.stringify(after));delete normalized.policy.defaultMode;assert.deepStrictEqual(normalized,before);}else{assert.deepStrictEqual(after,before);}' "$BACKUP" "$CONFIG" "$ROLLBACK_EFFECTIVE_MODE" &&
+node -e 'const fs=require("fs"),assert=require("assert"),isRecord=(v)=>v!==null&&typeof v==="object"&&!Array.isArray(v);const before=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));const after=JSON.parse(fs.readFileSync(process.argv[2],"utf8"));const expected=process.argv[3];let normalized=after;if(isRecord(before)&&isRecord(after)&&isRecord(before.policy)&&isRecord(after.policy)&&before.policy.defaultMode===undefined&&(after.policy.defaultMode===undefined||after.policy.defaultMode===expected)){normalized=JSON.parse(JSON.stringify(after));if(normalized.policy.defaultMode===expected)delete normalized.policy.defaultMode;}assert.deepStrictEqual(normalized,before);' "$BACKUP" "$CONFIG" "$ROLLBACK_EFFECTIVE_MODE" &&
 if [ -f rollback-central-policy.sha256 ]; then
   sha256sum -c rollback-central-policy.sha256
 fi &&
@@ -534,11 +545,13 @@ if ((Get-Content "$BACKUP.sha256" -Raw).Trim().ToLowerInvariant() -ne $backupHas
 }
 $beforeConfig = Get-Content $BACKUP -Raw | ConvertFrom-Json
 $afterConfig = Get-Content $CONFIG -Raw | ConvertFrom-Json
+if (-not $beforeConfig.PSObject.Properties['policy'] -or $beforeConfig.policy -isnot [pscustomobject] -or -not $afterConfig.PSObject.Properties['policy'] -or $afterConfig.policy -isnot [pscustomobject]) {
+  throw 'Rollback requires an explicit policy section; backup or current configuration omits policy'
+}
 $beforePolicyLine = Get-Content rollback-preflight-before.txt | Where-Object { $_ -match '^policy\.target \u2014 ' } | Select-Object -First 1
 $effectiveMatch = if ($beforePolicyLine) { [regex]::Match($beforePolicyLine, '\beffective=([^\s]+)') } else { $null }
 if (-not $effectiveMatch -or -not $effectiveMatch.Success) { throw 'Effective target policy mode missing from preflight baseline' }
 $ROLLBACK_EFFECTIVE_MODE = $effectiveMatch.Groups[1].Value
-if (-not $beforeConfig.policy) { $beforeConfig | Add-Member -NotePropertyName policy -NotePropertyValue ([pscustomobject]@{}) }
 $beforeMode = $beforeConfig.policy.defaultMode
 $afterMode = $afterConfig.policy.defaultMode
 if (-not $beforeMode -and $afterMode) {
