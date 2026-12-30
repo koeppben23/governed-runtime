@@ -8,11 +8,12 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import * as path from 'node:path';
 import { install } from './install-command.js';
 import { doctor } from './doctor-command.js';
 import { doctorExitCode, formatDoctor } from './install.js';
+import { buildDoctorReadinessSummary } from './install-output.js';
 import { parseArgs } from './install-args.js';
 import { SHIPPED_EXECUTABLE_CHECK, BUILD_INFO_CHECK } from './install-types.js';
 import type { DoctorCheck } from './install-types.js';
@@ -21,6 +22,7 @@ import {
   repoArgs,
   globalArgs,
   setupCliTestEnvironment,
+  tmpDir,
 } from './install-test-helpers.test.js';
 
 vi.mock('node:child_process', async (importOriginal) => {
@@ -126,4 +128,27 @@ describe('usability recovery and readiness contract', () => {
       expect(doctorExitCode(usable)).toBe(0);
     },
   );
+
+  it('reports a missing required host plugin artifact as incomplete installation and blocked native load', async () => {
+    const tarball = await createMockTarball();
+    const installResult = await install(
+      repoArgs({ coreTarball: tarball, installPlatform: 'claude-code' }),
+    );
+    expect(installResult.errors).toEqual([]);
+
+    const requiredFile = path.join(
+      tmpDir,
+      '.claude',
+      'flowguard-plugin',
+      '.claude-plugin',
+      'plugin.json',
+    );
+    rmSync(requiredFile);
+
+    const checks = await doctor(repoArgs({ action: 'doctor', installPlatform: 'claude-code' }));
+    const summary = buildDoctorReadinessSummary(checks);
+    expect(summary.installed).toBe('INCOMPLETE');
+    expect(summary.nativeLoad).toBe('BLOCKED');
+    expect(doctorExitCode(checks)).toBe(1);
+  });
 });

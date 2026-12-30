@@ -543,6 +543,7 @@ async function checkPlatformPluginArtifacts(
       file: filePath,
       status: existsSync(filePath) ? 'ok' : 'missing',
       readiness: 'native-load',
+      alsoAffects: ['installed'],
       ...(existsSync(filePath) ? { detail: 'configured; runtime load NOT_VERIFIED_RUNTIME' } : {}),
     });
   }

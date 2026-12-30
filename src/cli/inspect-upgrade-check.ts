@@ -12,6 +12,7 @@
  * @version v2
  */
 
+import { repoHostConfigPaths } from './install-helpers.js';
 import {
   runUpgradePreflight,
   type UpgradeCheckReport,
@@ -98,7 +99,9 @@ function emitStandaloneBlocker(
 
 /** Run the workspace upgrade preflight. Returns the process exit code. */
 export async function runUpgradeCheck(identity: WorkspaceIdentity, json: boolean): Promise<number> {
-  const result = await runUpgradePreflight(identity);
+  const result = await runUpgradePreflight(identity, {
+    repoConfigPaths: repoHostConfigPaths(identity.worktreeRoot),
+  });
   if (result.kind === 'workspace-not-initialized') {
     return emitStandaloneBlocker(
       identity,

@@ -148,16 +148,17 @@ export interface DoctorReadinessSummary {
   readonly operational: 'NOT_VERIFIED' | 'BLOCKED';
 }
 
-export function buildDoctorReadinessSummary(checks: DoctorCheck[]): DoctorReadinessSummary {
-  const byStage = (stage: DoctorReadinessStage): DoctorCheck[] =>
-    checks.filter((check) => doctorReadinessStage(check) === stage);
-  const installedChecks = byStage('installed');
-  const configuredChecks = byStage('configured');
-  const nativeChecks = byStage('native-load');
-  const operationalChecks = byStage('operational');
+function checkAffectsStage(check: DoctorCheck, stage: DoctorReadinessStage): boolean {
+  return doctorReadinessStage(check) === stage || check.alsoAffects?.includes(stage) === true;
+}
 
-  const installedActionable = installedChecks.filter((c) => c.status !== 'info');
-  const configuredActionable = configuredChecks.filter((c) => c.status !== 'info');
+export function buildDoctorReadinessSummary(checks: DoctorCheck[]): DoctorReadinessSummary {
+  const forStage = (stage: DoctorReadinessStage): DoctorCheck[] =>
+    checks.filter((check) => checkAffectsStage(check, stage));
+  const installedActionable = forStage('installed').filter((c) => c.status !== 'info');
+  const configuredActionable = forStage('configured').filter((c) => c.status !== 'info');
+  const nativeChecks = forStage('native-load');
+  const operationalChecks = forStage('operational');
 
   let installed: DoctorReadinessSummary['installed'] = 'NOT_VERIFIED';
   if (installedActionable.some(failedCheck)) installed = 'INCOMPLETE';

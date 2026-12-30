@@ -198,6 +198,24 @@ describe('formatDoctor', () => {
     expect(output).not.toContain('Operational readiness: READY');
   });
 
+  it('counts one finding against every readiness level it affects', () => {
+    const checks: DoctorCheck[] = [
+      { file: 'mandates.md', status: 'ok', readiness: 'installed' },
+      {
+        file: '.claude/flowguard-plugin/.claude-plugin/plugin.json',
+        status: 'missing',
+        readiness: 'native-load',
+        alsoAffects: ['installed'],
+      },
+    ];
+    expect(buildDoctorReadinessSummary(checks)).toEqual({
+      installed: 'INCOMPLETE',
+      configured: 'NOT_VERIFIED',
+      nativeLoad: 'BLOCKED',
+      operational: 'NOT_VERIFIED',
+    });
+  });
+
   it('reports incomplete, invalid, and blocked readiness without conflating stages', () => {
     const checks: DoctorCheck[] = [
       { file: 'mandates.md', status: 'missing', readiness: 'installed' },

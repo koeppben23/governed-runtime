@@ -32,6 +32,7 @@ describe('installer mandate ownership', () => {
       path: tarballPath,
       name: path.basename(tarballPath),
       version: VERSION,
+      integrity: 'verified',
     };
     const snapshot = await buildRollbackSnapshot(ctx, tarball.name);
 

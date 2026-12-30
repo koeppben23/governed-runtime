@@ -79,6 +79,18 @@ describe('validateTarball', () => {
     expect(result!.valid).toBe(true);
     expect(result!.name).toContain(`flowguard-core-${VERSION}`);
     expect(result!.version).toBe(VERSION);
+    expect(result!.integrity).toBe('verified');
+  });
+
+  it('records explicit integrity skip without claiming verification', async () => {
+    const tarballPath = await createTarballFixture(testDir, { writeChecksum: false });
+    const ctx = initInstallContext(
+      repoArgs({ coreTarball: tarballPath, allowUnverifiedTarball: true }),
+    );
+    const result = await validateTarball(ctx);
+    expect(result).not.toBeNull();
+    expect(result!.integrity).toBe('skipped');
+    expect(ctx.warnings.join('\n')).toContain('explicitly skipped via --allow-unverified-tarball');
   });
 
   it('reports a missing core tarball from the actual host, scope, preview, and flag context', async () => {

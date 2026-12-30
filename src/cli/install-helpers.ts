@@ -16,6 +16,7 @@ import { ensureDir } from '../adapters/persistence.js';
 import { join, resolve, dirname, relative as relativePath } from 'node:path';
 import { homedir } from 'node:os';
 import { hashText } from '../shared/hashing.js';
+import { HOST_IDS } from '../shared/hosts.js';
 import {
   CLAUDE_REVIEWER_AGENT,
   CODEX_REVIEWER_SUBAGENT,
@@ -52,16 +53,25 @@ import type {
 
 // ---- Path Resolution ----
 
-export function resolveTarget(scope: InstallScope, platform: InstallPlatform = 'opencode'): string {
+export function resolveTarget(
+  scope: InstallScope,
+  platform: InstallPlatform = 'opencode',
+  worktreeRoot: string = resolve('.'),
+): string {
   if (scope === 'global') {
     if (platform === 'claude-code')
       return process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
     if (platform === 'codex') return join(homedir(), '.codex', 'plugins', 'flowguard');
     return process.env.OPENCODE_CONFIG_DIR || join(homedir(), '.config', 'opencode');
   }
-  if (platform === 'claude-code') return resolve('.claude');
-  if (platform === 'codex') return resolve('plugins', 'flowguard');
-  return resolve('.opencode');
+  if (platform === 'claude-code') return resolve(worktreeRoot, '.claude');
+  if (platform === 'codex') return resolve(worktreeRoot, 'plugins', 'flowguard');
+  return resolve(worktreeRoot, '.opencode');
+}
+
+/** All supported repository-scoped host configuration paths for a worktree. */
+export function repoHostConfigPaths(worktreeRoot: string): readonly string[] {
+  return HOST_IDS.map((host) => join(resolveTarget('repo', host, worktreeRoot), 'flowguard.json'));
 }
 
 export function formatTargetPath(target: string, scope: InstallScope, cwd: string): string {
