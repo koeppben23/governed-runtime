@@ -181,6 +181,30 @@ function extractJsonExample(content: string, sectionHeading: string): unknown {
   }
 }
 
+describe('usability readiness and recovery documentation', () => {
+  it('documents the four doctor readiness levels and no artificial governance activation', () => {
+    for (const file of ['docs/quick-start.md', 'docs/installation.md']) {
+      const content = readDoc(file);
+      for (const level of [
+        'Installed',
+        'Configured',
+        'Native host loaded',
+        'Operational readiness',
+      ]) {
+        expect(content, `${file} missing readiness level ${level}`).toContain(level);
+      }
+      expect(content, file).toMatch(/installed repository without a session is valid/i);
+      expect(content.replace(/\s+/g, ' '), file).toMatch(
+        /do not start governance solely to clear a diagnostic/i,
+      );
+    }
+    const rollback = readDoc('docs/upgrade-rollback.md');
+    expect(rollback).toContain('freshly installed repo-scoped configuration without sessions');
+    expect(rollback).toContain('do not activate a governance session solely to clear this');
+    expect(rollback).toContain('INVENTORY_UNREADABLE');
+  });
+});
+
 describe('documentation/user-docs-drift', () => {
   describe('HAPPY — docs/commands.md command surface', () => {
     it('advanced command headings match installed core command templates', () => {

@@ -432,6 +432,30 @@ const readmePowershell = powershellBlocks.find(
   (block) => block.file === 'README.md' && block.body.includes('flowguard-core-2.0.0-tp.3.tgz'),
 );
 
+describe('install documentation trust boundary', () => {
+  it('distinguishes pre-npx manual verification from the installer re-check', () => {
+    for (const file of [
+      'docs/quick-start.md',
+      'docs/installation.md',
+      'docs/release-v2.0.0-tp.3.md',
+    ]) {
+      const content = readFileSync(join(ROOT, file), 'utf8');
+      expect(content, file).toMatch(/before (the first|its first)[^\n]*npx/i);
+      expect(content, file).toMatch(/installer[\s\S]{0,120}(re-?checks|verifies|own check)/i);
+    }
+  });
+
+  it('runs no package code from the documented strict manifest gate on a missing manifest', () => {
+    const block = strictBashBlocks[0];
+    expect(block).toBeDefined();
+    if (!block) return;
+    const result = runStrictVerificationBlock(block, { manifest: () => null });
+    expect(result.status).not.toBe(0);
+    expect(result.marker).toBe('');
+    expect(result.output).toContain('checksums.sha256');
+  });
+});
+
 describe('install documentation checksum gates', () => {
   it('finds artifact-bound Bash and PowerShell blocks and the rollback restore block', () => {
     expect(bashBlocks.length).toBeGreaterThan(0);

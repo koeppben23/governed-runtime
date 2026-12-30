@@ -8,6 +8,7 @@
  * @version v1
  */
 
+import { basename } from 'node:path';
 import { formatFallbackRecoveryLines, formatRecoveryLines } from './install-recovery.js';
 import type { RecoveryTarget } from './install-recovery.js';
 import {
@@ -22,6 +23,7 @@ import {
   PACKAGE_VERSION,
   SHIPPED_EXECUTABLE_CHECK,
   type CliResult,
+  type DoctorReadinessStage,
   type DoctorStatus,
   type DoctorCheck,
   type InstallPlatform,
@@ -40,34 +42,56 @@ function countOps(ops: Array<{ action: string }>) {
   };
 }
 
+function appendPreviewHeader(
+  lines: string[],
+  result: CliResult,
+  counts: { written: number; merged: number; removed: number; planned: number },
+): void {
+  const previewOnly =
+    counts.planned > 0 &&
+    counts.written === 0 &&
+    counts.merged === 0 &&
+    counts.removed === 0 &&
+    result.errors.length === 0;
+  if (previewOnly) {
+    lines.push('Installation preview (dry-run; no changes made)', `  Target: ${result.target}`, '');
+  }
+}
+
+function appendCountSummary(
+  lines: string[],
+  counts: { written: number; merged: number; skipped: number; removed: number; planned: number },
+): void {
+  lines.push('');
+  if (counts.written > 0) lines.push(`  Written: ${counts.written} files`);
+  if (counts.merged > 0) lines.push(`  Merged:  ${counts.merged} files`);
+  if (counts.skipped > 0) lines.push(`  Skipped: ${counts.skipped} files`);
+  if (counts.removed > 0) lines.push(`  Removed: ${counts.removed} files`);
+  if (counts.planned > 0) {
+    lines.push(`  Planned: ${counts.planned} files (dry-run; no changes made)`);
+  }
+}
+
+function appendWarningsAndNotices(lines: string[], result: CliResult): void {
+  for (const warning of result.warnings) lines.push(`  [warn] ${warning}`);
+  for (const notice of result.notices ?? []) {
+    const tag = notice.kind === 'next' ? 'next' : 'status';
+    lines.push(`  [${tag}] ${notice.message}`);
+  }
+}
+
 /** Format a CliResult for human-readable console output. */
 export function formatResult(result: CliResult, recovery?: RecoveryTarget): string {
   const lines: string[] = [];
-  const { written, merged, skipped, removed, planned } = countOps(result.ops);
-
+  const counts = countOps(result.ops);
+  appendPreviewHeader(lines, result, counts);
   for (const op of result.ops) {
     const suffix = op.reason ? ` (${op.reason})` : '';
     lines.push(`  [${op.action}] ${op.path}${suffix}`);
   }
-
-  lines.push('');
-  if (written > 0) lines.push(`  Written: ${written} files`);
-  if (merged > 0) lines.push(`  Merged:  ${merged} files`);
-  if (skipped > 0) lines.push(`  Skipped: ${skipped} files`);
-  if (removed > 0) lines.push(`  Removed: ${removed} files`);
-  if (planned > 0) lines.push(`  Planned: ${planned} files (dry-run; no changes made)`);
-
-  for (const w of result.warnings) {
-    lines.push(`  [warn] ${w}`);
-  }
-
-  for (const n of result.notices ?? []) {
-    const tag = n.kind === 'next' ? 'next' : 'status';
-    lines.push(`  [${tag}] ${n.message}`);
-  }
-
+  appendCountSummary(lines, counts);
+  appendWarningsAndNotices(lines, result);
   formatResultErrors(result, lines, recovery);
-
   return lines.join('\n');
 }
 
@@ -85,6 +109,85 @@ function formatResultErrors(result: CliResult, lines: string[], recovery?: Recov
   } else {
     lines.push(...formatFallbackRecoveryLines(recovery));
   }
+}
+
+/**
+ * Resolve the readiness evidence level for a doctor check. Checks without an
+ * explicit stage default to installation evidence, except for operational
+ * category checks and known configuration artifacts.
+ */
+function doctorReadinessStage(check: DoctorCheck): DoctorReadinessStage {
+  if (check.readiness !== undefined) return check.readiness;
+  if (check.category === 'operational') return 'operational';
+  if (
+    check.check?.startsWith('policy-') ||
+    basename(check.file) === 'flowguard.json' ||
+    check.detail?.includes('CONFIG_MISSING')
+  ) {
+    return 'configured';
+  }
+  if (
+    check.check === 'opencode-native-v2-installation' ||
+    check.check === 'plugin-activation' ||
+    check.file.startsWith('trust://')
+  ) {
+    return 'native-load';
+  }
+  return 'installed';
+}
+
+function failedCheck(check: DoctorCheck): boolean {
+  return check.status !== 'ok' && check.status !== 'warn' && check.status !== 'info';
+}
+
+/** Derived four-level readiness projection; it never upgrades evidence. */
+export interface DoctorReadinessSummary {
+  readonly installed: 'INSTALLED' | 'INCOMPLETE' | 'NOT_VERIFIED';
+  readonly configured: 'CONFIGURED' | 'CONFIGURED_WITH_WARNINGS' | 'INVALID' | 'NOT_VERIFIED';
+  readonly nativeLoad: 'NOT_VERIFIED' | 'BLOCKED';
+  readonly operational: 'NOT_VERIFIED' | 'BLOCKED';
+}
+
+export function buildDoctorReadinessSummary(checks: DoctorCheck[]): DoctorReadinessSummary {
+  const byStage = (stage: DoctorReadinessStage): DoctorCheck[] =>
+    checks.filter((check) => doctorReadinessStage(check) === stage);
+  const installedChecks = byStage('installed');
+  const configuredChecks = byStage('configured');
+  const nativeChecks = byStage('native-load');
+  const operationalChecks = byStage('operational');
+
+  const installedActionable = installedChecks.filter((c) => c.status !== 'info');
+  const configuredActionable = configuredChecks.filter((c) => c.status !== 'info');
+
+  let installed: DoctorReadinessSummary['installed'] = 'NOT_VERIFIED';
+  if (installedActionable.some(failedCheck)) installed = 'INCOMPLETE';
+  else if (installedActionable.length > 0) installed = 'INSTALLED';
+
+  let configured: DoctorReadinessSummary['configured'] = 'NOT_VERIFIED';
+  if (configuredActionable.some(failedCheck)) configured = 'INVALID';
+  else if (configuredActionable.some((c) => c.status === 'warn'))
+    configured = 'CONFIGURED_WITH_WARNINGS';
+  else if (configuredActionable.length > 0) configured = 'CONFIGURED';
+
+  const nativeLoad: DoctorReadinessSummary['nativeLoad'] = nativeChecks.some(failedCheck)
+    ? 'BLOCKED'
+    : 'NOT_VERIFIED';
+  const operational: DoctorReadinessSummary['operational'] = operationalChecks.some(failedCheck)
+    ? 'BLOCKED'
+    : 'NOT_VERIFIED';
+
+  return { installed, configured, nativeLoad, operational };
+}
+
+function appendReadinessLevels(lines: string[], checks: DoctorCheck[]): void {
+  const readiness = buildDoctorReadinessSummary(checks);
+  lines.push(
+    '  Readiness levels:',
+    `    Installed: ${readiness.installed}`,
+    `    Configured: ${readiness.configured}`,
+    `    Native host loaded: ${readiness.nativeLoad}`,
+    `    Operational readiness: ${readiness.operational}`,
+  );
 }
 
 function computeOverallStatus(
@@ -186,6 +289,7 @@ function appendDoctorStatusSummary(input: {
   const actionable = actionableChecks.length;
   const overall = computeOverallStatus(actionableChecks, checks, warn);
   lines.push('', `  Status: ${overall}`, `  ${ok}/${actionable} actionable checks passed`);
+  appendReadinessLevels(lines, checks);
   if (platformInfoChecks.length > 0) {
     lines.push(`  ${platformInfoChecks.length} platform characteristic(s)`);
   }

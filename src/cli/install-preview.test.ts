@@ -96,6 +96,25 @@ describe('install --dry-run', () => {
     expect(result.notices?.some((notice) => notice.message.includes('Dry-run complete'))).toBe(
       true,
     );
+    expect(result.notices?.some((notice) => notice.message.includes('Verified artifact:'))).toBe(
+      true,
+    );
+    expect(
+      result.notices?.some(
+        (notice) =>
+          notice.message.includes('configuration') && notice.message.includes('would be written'),
+      ),
+    ).toBe(true);
+    expect(result.notices?.some((notice) => notice.message.includes('To apply this plan'))).toBe(
+      true,
+    );
+    if (result.notices) {
+      const { formatResult } = await import('./install-output.js');
+      const rendered = formatResult(result);
+      expect(rendered).toContain('Installation preview (dry-run; no changes made)');
+      expect(rendered).toContain(`Target: ${result.target}`);
+      expect(rendered).toContain('Verified artifact:');
+    }
     expect(await treeFingerprint(tmpDir)).toEqual(before);
     expect(existsSync(path.join(tmpDir, '.opencode'))).toBe(false);
     expect(existsSync(path.join(tmpDir, '.install.lock'))).toBe(false);

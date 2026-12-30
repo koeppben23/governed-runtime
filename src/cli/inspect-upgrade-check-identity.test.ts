@@ -108,7 +108,7 @@ async function runInspect(
 interface ParsedReport {
   upgradeReady: boolean;
   workspaceFingerprint: string | null;
-  findings?: Array<{ code: string }>;
+  findings?: Array<{ code: string; recovery?: string[] }>;
   sessions?: Array<{ findings: Array<{ code: string }> }>;
 }
 
@@ -177,6 +177,33 @@ describe('inspect workspace identity resolution', () => {
     const report = parseReport(stdout);
     expect(report.upgradeReady).toBe(false);
     expect(reportCodes(report)).toContain('WORKSPACE_NOT_INITIALIZED');
+    const finding = report.findings?.[0];
+    expect(finding?.recovery?.join(' ')).toContain(
+      'do not activate a governance session solely to clear this diagnostic',
+    );
+    expect(stdout).not.toContain('/start');
+  });
+
+  it('distinguishes a fresh uninstalled worktree from a damaged workspace without requesting governance activation', async () => {
+    await isolateConfigDir();
+    const root = await makeGitRepo();
+
+    const uninstalled = await runInspect(['--upgrade-check'], root);
+    expect(uninstalled.exit).toBe(1);
+    expect(uninstalled.stdout).toContain('WORKSPACE_NOT_INITIALIZED');
+    expect(uninstalled.stdout).toContain('[recovery]');
+    expect(uninstalled.stdout).toContain(
+      'do not activate a governance session solely to clear this diagnostic',
+    );
+    expect(uninstalled.stdout).not.toContain('/start');
+    expect(uninstalled.stdout).not.toContain('/hydrate');
+
+    await writeRepoConfig(root, DEFAULT_CONFIG);
+    const freshInstallWithoutSession = await runInspect(['--upgrade-check'], root);
+    expect(freshInstallWithoutSession.exit).toBe(0);
+    expect(freshInstallWithoutSession.stdout).toContain('Upgrade-ready');
+    expect(freshInstallWithoutSession.stdout).not.toContain('WORKSPACE_NOT_INITIALIZED');
+    expect(freshInstallWithoutSession.stdout).not.toContain('activate a governance session');
   });
 
   it('treats a repo-scoped install without sessions as a valid empty workspace', async () => {

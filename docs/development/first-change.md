@@ -165,7 +165,79 @@ reviewable short path:
    required checks are owned by [CONTRIBUTING.md](../../CONTRIBUTING.md); this
    walkthrough does not replace that contract.
 
-## 9. What a reviewer looks for
+## 9. Complete reference diff
+
+The complete production and test change for this example is below. It is an
+illustrative patch, not applied to this repository; apply it only as an
+exercise in your own topic branch, together with the `CHANGELOG.md` entry from
+step 8.
+
+```text
+--- a/src/integration/tools/validation/run-check-presentation.ts
++++ b/src/integration/tools/validation/run-check-presentation.ts
+@@ -131,7 +131,8 @@
+           input.executionObservation.executionObservedStateDigest !==
+           input.executionObservation.preCommitStateDigest,
+         derivedRepairGuidance: input.derivedRepairGuidance,
+         remainingChecks,
++        remainingCheckCount: remainingChecks.length,
+         ...(input.ceremony
+           ? {
+               ceremonyEligibility: input.ceremony.profile === 'reduced' ? 'applied' : 'ineligible',
+--- a/src/integration/tools/run-check-tool.test.ts
++++ b/src/integration/tools/run-check-tool.test.ts
+@@ -68,6 +68,7 @@
+     timedOut: boolean;
+   };
+   derivedRepairGuidance?: unknown;
+   remainingChecks?: unknown[];
++  remainingCheckCount?: number;
+   status?: string;
+ };
+@@ -1317,11 +1318,32 @@
+-  it('returns remainingChecks showing which checks still need to pass', async () => {
++  it('returns the remaining checks and their count', async () => {
+     await driveToValidation();
+     const sd = await getSessDir();
+     const state = await readState(sd);
+-
+-    // If only one active check (typecheck), after passing it remainingChecks should be empty
+-    if (state!.activeChecks.length === 1) {
+-      const result = parseToolResult(await run_check.execute({ kind: 'typecheck' }, ctx));
+-      expect(result.remainingChecks).toEqual([]);
+-    }
++    await writeState(sd, {
++      ...state!,
++      activeChecks: ['typecheck', 'lint'],
++      verificationCandidates: [
++        ...(state!.verificationCandidates ?? []),
++        {
++          assertionCapability: 'unsupported' as const,
++          candidateId: 'vc_lint_first_change',
++          kind: 'lint',
++          command: 'npm run lint',
++          source: 'discovery' as const,
++          confidence: 'high' as const,
++          reason: 'first-change tutorial fixture',
++        },
++      ],
++      executionSubjectInputsByCandidateId: {
++        ...(state!.executionSubjectInputsByCandidateId ?? {}),
++        vc_lint_first_change: [{ kind: 'implementation' as const }],
++      },
++    });
++
++    const result = parseToolResult<RunCheckResult>(
++      await run_check.execute({ kind: 'typecheck' }, ctx),
++    );
++    expect(result.remainingChecks).toEqual(['lint']);
++    expect(result.remainingCheckCount).toBe(1);
++    expect(result.remainingCheckCount).toBe(result.remainingChecks!.length);
+   });
+ });
+```
+
+## 10. What a reviewer looks for
 
 - The field is genuinely additive and derived — no schema, state, audit, or
   digest authority changed.

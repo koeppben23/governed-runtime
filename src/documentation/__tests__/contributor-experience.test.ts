@@ -377,6 +377,8 @@ describe('contributor experience documentation contract', () => {
     );
 
     expect(guide).toContain('remainingCheckCount');
+    expect(guide).toContain('## 9. Complete reference diff');
+    expect(guide).toContain('remainingCheckCount?: number;');
     expect(guide).toContain('CHANGELOG.md');
     expect(guide).toContain('`[Unreleased]`');
     expect(guide).toContain('extension-points.md');
@@ -389,6 +391,17 @@ describe('contributor experience documentation contract', () => {
     expect(guide.indexOf('npm run check:pr-documentation -- origin/develop HEAD')).toBeLessThan(
       guide.indexOf('Open the PR against `develop`'),
     );
+  });
+
+  it('records the measurable time-to-first-test criteria', () => {
+    const index = read('docs/development/index.md');
+    const acceptance = read('docs/development/onboarding-acceptance.md');
+    for (const text of [index, acceptance]) {
+      expect(text).toMatch(/empty npm\s+cache/i);
+      expect(text).toMatch(/10 minutes|10-minute|10:00/);
+    }
+    expect(index).toContain('complete');
+    expect(acceptance).toContain('onboarding:smoke');
   });
 
   it('keeps contributor process references resolvable and free of stale boilerplate', () => {

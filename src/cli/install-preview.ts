@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { CliInstallError } from './errors.js';
 import { reviewerDefinitionForPlatform, toCliError } from './install-helpers.js';
 import { planPackageJsonMutation } from './install-json.js';
-import { planInstall } from './install-preflight.js';
+import { planInstall, type InstallApplyPlan } from './install-preflight.js';
 import type { InstallConfigAction } from './install-policy.js';
 import {
   buildInstallCommand,
@@ -142,6 +142,44 @@ async function collectPlannedOps(
   return ops;
 }
 
+function configActionDescription(action: InstallConfigAction): string {
+  if (action === 'write') return 'be written';
+  if (action === 'merge') return 'merge an explicit policy-mode change';
+  return 'be preserved';
+}
+
+function appendPreviewPlanNotices(ctx: InstallContext, plan: InstallApplyPlan): void {
+  if (plan.policyPlan.changed) {
+    ctx.notices.push({
+      kind: 'status',
+      message:
+        `Policy mode would change: ${plan.policyPlan.previousMode} -> ${plan.policyPlan.nextMode}` +
+        (plan.policyPlan.downgradeAuthorized ? ' (explicitly authorized downgrade)' : ''),
+    });
+  } else {
+    ctx.notices.push({
+      kind: 'status',
+      message: `Policy mode preserved: ${plan.policyPlan.nextMode}`,
+    });
+  }
+  ctx.notices.push({
+    kind: 'status',
+    message:
+      `Verified artifact: ${plan.tarball.name} (version ${plan.tarball.version}); ` +
+      `configuration ${plan.cfgPath} would ${configActionDescription(plan.policyPlan.configAction)}.`,
+  });
+  ctx.notices.push({
+    kind: 'status',
+    message:
+      'Dry-run complete: no files, configuration, dependency trees, lock files, or host processes were changed.',
+  });
+  ctx.notices.push({
+    kind: 'next',
+    message:
+      'To apply this plan, re-run the same command without --dry-run; preview never changes files, configuration, dependencies, or the host.',
+  });
+}
+
 export async function previewInstall(args: CliArgs): Promise<CliResult> {
   const ctx = initInstallContext(args);
   try {
@@ -180,22 +218,10 @@ export async function previewInstall(args: CliArgs): Promise<CliResult> {
         'FlowGuard is already installed. Use --force to reinstall. (preview with --dry-run)',
       );
     }
-    if (plan.policyPlan.changed) {
-      ctx.notices.push({
-        kind: 'status',
-        message:
-          `Policy mode would change: ${plan.policyPlan.previousMode} -> ${plan.policyPlan.nextMode}` +
-          (plan.policyPlan.downgradeAuthorized ? ' (explicitly authorized downgrade)' : ''),
-      });
-    }
+    appendPreviewPlanNotices(ctx, plan);
     ctx.ops.push(
       ...(await collectPlannedOps(ctx, args, plan.tarball, plan.policyPlan.configAction)),
     );
-    ctx.notices.push({
-      kind: 'status',
-      message:
-        'Dry-run complete: no files, configuration, dependency trees, lock files, or host processes were changed.',
-    });
     if (ctx.installPlatform === 'opencode') {
       ctx.notices.push({
         kind: 'status',

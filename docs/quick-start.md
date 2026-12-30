@@ -125,17 +125,27 @@ npx --package ./flowguard-core-{version}.tgz flowguard doctor \
   --host opencode --install-scope repo --strict
 ```
 
-`doctor` separates three things that are easy to confuse:
+`doctor` separates four readiness levels that are easy to confuse and prints
+them explicitly under `Readiness levels:`:
 
-- **Installation/configuration status:** installed files, checksums, config
-  validation, policy resolution, and shipped executable checks.
-- **Native host registration:** whether plugin/marketplace artifacts are
-  configured; `doctor` reports `configured` or `NOT_VERIFIED` and does not infer
-  native load from file presence.
+- **Installed:** installed files, checksums, dependencies, and shipped
+  executable checks (`INSTALLED`, `INCOMPLETE`, or `NOT_VERIFIED`).
+- **Configured:** config validation, policy resolution, and configuration scope
+  (`CONFIGURED`, `CONFIGURED_WITH_WARNINGS`, `INVALID`, or `NOT_VERIFIED`).
+- **Native host loaded:** whether plugin/marketplace artifacts are configured;
+  `doctor` never reports a successful native load from file presence and keeps
+  this level `NOT_VERIFIED` unless a runtime probe proves it (`BLOCKED` when
+  required artifacts are missing or invalid).
 - **Operational readiness:** the running host actually loaded the plugin, the
-  required hooks/trust are active, and the host session has been explicitly
-  started with `/start` or authorized `StartGovernance`. File installation alone
-  never proves this readiness.
+  required hooks/trust are active, and a session has been explicitly started
+  with `/start` or authorized `StartGovernance`. File installation alone never
+  proves this readiness; it remains `NOT_VERIFIED` or `BLOCKED`.
+
+A successful install therefore proves installation, not native host
+integration. An installed repository without a session is valid: do not start
+governance solely to clear a diagnostic. `doctor` repairs by printing a
+context-preserving recovery command; execute it only when its reported
+condition applies, then rerun `doctor` and verify all four readiness levels.
 
 Default `doctor` exits 0 for `HEALTHY` or `HEALTHY_WITH_WARNINGS`; `--strict`
 requires every installation/configuration check to pass and fails on

@@ -104,6 +104,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Harden usability, diagnostics, and onboarding without changing governance
+  semantics: separate installed, configured, native-host-loaded, and operational
+  readiness levels in `doctor` output (never inferring native load or
+  operational readiness from installed files), show verified-artifact,
+  configuration-action, policy-preservation, and next-step preview details for
+  `--dry-run` with a no-changes preview header, explain implicit policy defaults
+  and central-minimum uplift with actionable policy error recovery, and emit
+  structured `inspect --upgrade-check` recovery guidance that distinguishes a
+  fresh uninstalled worktree from a damaged or incompatible workspace without
+  requesting governance activation merely to clear a diagnostic. Synchronize the
+  quick-start, installation, rollback, and contributor guides with the four
+  readiness levels, recovery semantics, and a complete exemplary first-change
+  diff, and add end-to-end regression coverage for emitted recovery commands,
+  readiness-stage separation, pre-`npx` versus installer trust boundaries, and
+  time-to-first-test acceptance criteria.
 - Harden contributor experience: add a contributor extension-point map that
   separates the public in-process profile/API surface from internal source
   contribution paths for built-in profiles, assertion providers, tools and slash

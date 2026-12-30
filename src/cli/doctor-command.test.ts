@@ -12,6 +12,7 @@
 import { describe, expect, it } from 'vitest';
 import { doctor } from './doctor-command.js';
 import { formatDoctor, doctorExitCode } from './install.js';
+import { buildDoctorReadinessSummary } from './install-output.js';
 import { repoArgs, globalArgs, setupCliTestEnvironment } from './install-test-helpers.test.js';
 import { PACKAGE_VERSION, type DoctorCheck } from './install-types.js';
 
@@ -167,6 +168,59 @@ describe('formatDoctor', () => {
       'Strict CI mode: installation/configuration checks must pass; operational readiness warnings remain NOT_VERIFIED.',
     );
     expect(result).toContain('Strict CI gate: PASS');
+  });
+
+  it('distinguishes installed, configured, native-loaded, and operational readiness levels', () => {
+    const checks: DoctorCheck[] = [
+      { file: 'mandates.md', status: 'ok', readiness: 'installed' },
+      { file: '.opencode/flowguard.json', status: 'ok', readiness: 'configured' },
+      { file: 'trust://opencode/activation', status: 'ok', readiness: 'native-load' },
+      {
+        file: 'trust://opencode/runtime',
+        status: 'warn',
+        category: 'operational',
+        readiness: 'operational',
+      },
+    ];
+    expect(buildDoctorReadinessSummary(checks)).toEqual({
+      installed: 'INSTALLED',
+      configured: 'CONFIGURED',
+      nativeLoad: 'NOT_VERIFIED',
+      operational: 'NOT_VERIFIED',
+    });
+    const output = formatDoctor(checks, 'opencode');
+    expect(output).toContain('Readiness levels:');
+    expect(output).toContain('Installed: INSTALLED');
+    expect(output).toContain('Configured: CONFIGURED');
+    expect(output).toContain('Native host loaded: NOT_VERIFIED');
+    expect(output).toContain('Operational readiness: NOT_VERIFIED');
+    expect(output).not.toContain('Native host loaded: LOADED');
+    expect(output).not.toContain('Operational readiness: READY');
+  });
+
+  it('reports incomplete, invalid, and blocked readiness without conflating stages', () => {
+    const checks: DoctorCheck[] = [
+      { file: 'mandates.md', status: 'missing', readiness: 'installed' },
+      { file: '.opencode/flowguard.json', status: 'error', readiness: 'configured' },
+      { file: 'trust://opencode/activation', status: 'missing', readiness: 'native-load' },
+      {
+        file: 'trust://opencode/runtime',
+        status: 'error',
+        category: 'operational',
+        readiness: 'operational',
+      },
+    ];
+    expect(buildDoctorReadinessSummary(checks)).toEqual({
+      installed: 'INCOMPLETE',
+      configured: 'INVALID',
+      nativeLoad: 'BLOCKED',
+      operational: 'BLOCKED',
+    });
+    const output = formatDoctor(checks, 'opencode');
+    expect(output).toContain('Installed: INCOMPLETE');
+    expect(output).toContain('Configured: INVALID');
+    expect(output).toContain('Native host loaded: BLOCKED');
+    expect(output).toContain('Operational readiness: BLOCKED');
   });
 
   it('separates installation checks from host registration and operational readiness', () => {
