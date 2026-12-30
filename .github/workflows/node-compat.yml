@@ -139,9 +139,9 @@ jobs:
               echo "::error::expected engine-strict rejection on Node ${{ matrix.node }}"
               exit 1
             fi
-            printf '%s\n' "$install_output" | grep -q 'EBADENGINE'
-            printf '%s\n' "$install_output" | grep -Fq '22.19.0'
-            printf '%s\n' "$install_output" | grep -Fq '24.0.0'
+            grep -q 'EBADENGINE' <<< "$install_output"
+            grep -Fq '22.19.0' <<< "$install_output"
+            grep -Fq '24.0.0' <<< "$install_output"
             if [ -d node_modules/@flowguard/core ]; then
               echo "::error::unsupported Node installed package content despite expected rejection"
               exit 1
