@@ -138,7 +138,7 @@ function writeNpxStub(stubDir: string, marker: string): void {
   chmodSync(posix, 0o755);
   writeFileSync(
     join(stubDir, 'npx.cmd'),
-    `@echo off\r\nchcp 65001 >nul\r\necho %*>>"${marker}"\r\necho %* | findstr /C:"--rollback-preflight" >nul\r\nif not errorlevel 1 (\r\n  if "%STUB_FAIL_PREFLIGHT%"=="1" exit /b 7\r\n  if defined STUB_CURRENT_POLICY_LINE (echo %STUB_CURRENT_POLICY_LINE%) else (echo policy.current — requested=regulated effective=regulated source=repo gate=human_gated)\r\n  if defined STUB_TARGET_POLICY_LINE (echo %STUB_TARGET_POLICY_LINE%) else (echo policy.target — requested=regulated effective=regulated source=repo gate=human_gated)\r\n  echo policyComparison: equal\r\n)\r\nexit /b 0\r\n`,
+    `@echo off\r\nchcp 65001 >nul\r\necho %*>>"${marker}"\r\necho %* | findstr /C:"--rollback-preflight" >nul\r\nif errorlevel 1 exit /b 0\r\nif "%STUB_FAIL_PREFLIGHT%"=="1" exit /b 7\r\nif defined STUB_CURRENT_POLICY_LINE (echo %STUB_CURRENT_POLICY_LINE%) else echo policy.current — requested=regulated effective=regulated source=repo gate=human_gated\r\nif defined STUB_TARGET_POLICY_LINE (echo %STUB_TARGET_POLICY_LINE%) else echo policy.target — requested=regulated effective=regulated source=repo gate=human_gated\r\necho policyComparison: equal\r\nexit /b 0\r\n`,
     'utf-8',
   );
 }
@@ -336,7 +336,7 @@ function runStrictVerificationBlock(
     const strictBin = join(directory, 'strict-bin');
     mkdirSync(strictBin, { recursive: true });
     writeNpxStub(strictBin, marker);
-    let body = block.body.replaceAll('/path/to/your-repository', directory);
+    let body = block.body.replace(/^cd \/path\/to\/your-repository &&$/m, 'true &&');
     if (options.macos) {
       body = body.replaceAll('sha256sum "$TARBALL"', 'shasum -a 256 "$TARBALL"');
     }
@@ -479,20 +479,23 @@ describe('install documentation checksum gates', () => {
     },
   );
 
-  it('validates the documented strict checksum commands with the real macOS shasum form', () => {
-    expect(strictBashBlocks.length).toBeGreaterThan(0);
-    for (const block of strictBashBlocks) {
-      const label = `${block.file}:${guardedTarballName(block.body)}`;
-      const target = guardedTarballName(block.body);
-      const positive = runStrictVerificationBlock(block, { macos: true });
-      expect(positive.status, `${label} macOS valid: ${positive.output}`).toBe(0);
-      for (const { name, manifest } of isolatedManifestCases(target)) {
-        const invalid = runStrictVerificationBlock(block, { macos: true, manifest });
-        expect(invalid.status, `${label} macOS ${name}: ${invalid.output}`).not.toBe(0);
-        expect(invalid.marker, `${label} macOS ${name} package execution`).toBe('');
+  it.skipIf(process.platform === 'win32')(
+    'validates the documented strict checksum commands with the real macOS shasum form',
+    () => {
+      expect(strictBashBlocks.length).toBeGreaterThan(0);
+      for (const block of strictBashBlocks) {
+        const label = `${block.file}:${guardedTarballName(block.body)}`;
+        const target = guardedTarballName(block.body);
+        const positive = runStrictVerificationBlock(block, { macos: true });
+        expect(positive.status, `${label} macOS valid: ${positive.output}`).toBe(0);
+        for (const { name, manifest } of isolatedManifestCases(target)) {
+          const invalid = runStrictVerificationBlock(block, { macos: true, manifest });
+          expect(invalid.status, `${label} macOS ${name}: ${invalid.output}`).not.toBe(0);
+          expect(invalid.marker, `${label} macOS ${name} package execution`).toBe('');
+        }
       }
-    }
-  });
+    },
+  );
 
   it('accepts only a manifest entry bound to the tarball it executes (Bash)', () => {
     expect(readmeBash).toBeDefined();
