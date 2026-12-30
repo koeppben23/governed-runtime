@@ -24,7 +24,7 @@ as a GA release claim.
 
 ## Prerequisites
 
-- Node.js 22.19+ (or Node.js 24.x)
+- Node.js `^22.19.0 || ^24.0.0` (22.19+ within 22.x, or 24.x; Node 20, 23, 25 and 26 are not supported)
 - npm 10.x or 11.x
 - OpenCode
 - `git` (FlowGuard requires running inside a git worktree; missing git BLOCKs
@@ -59,12 +59,17 @@ execution**, because `npx` starts package code while resolving the local
 tarball:
 
 ```bash
-sha256sum -c checksums.sha256
+TARBALL=./flowguard-core-{version}.tgz
+CHECKSUMS=./checksums.sha256
+EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
+test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
 ```
 
-On macOS, `shasum -a 256 -c checksums.sha256` is equivalent. On Windows, compare
-`Get-FileHash .\flowguard-core-{version}.tgz -Algorithm SHA256` with the hash in
-`checksums.sha256`. Do not continue if verification fails. The installer
+On macOS, replace `sha256sum "$TARBALL"` with `shasum -a 256 "$TARBALL"`.
+On Windows, compare `Get-FileHash .\flowguard-core-{version}.tgz -Algorithm SHA256`
+with the single well-formed manifest entry for that tarball and reject malformed
+or duplicate entries. Do not continue if verification fails. The installer
 re-checks the same checksum evidence before writing artifacts; pass
 `--checksums-file <path>` when the checksum file is not next to the tarball.
 

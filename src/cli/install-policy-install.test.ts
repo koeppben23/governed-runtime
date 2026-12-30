@@ -257,6 +257,100 @@ describe('cli/install policy protection', () => {
       }
     });
 
+    it('rejects configured team-ci against a central team floor before creating files', async () => {
+      const tarball = await createMockTarball();
+      const centralPolicy = path.join(tmpDir, 'central-policy.json');
+      await fs.writeFile(
+        centralPolicy,
+        JSON.stringify({ schemaVersion: 'v1', minimumMode: 'team' }),
+        'utf-8',
+      );
+      const restore = withTestEnv({ FLOWGUARD_POLICY_PATH: centralPolicy });
+      try {
+        const result = await install(
+          repoArgs({
+            coreTarball: tarball,
+            policyMode: 'team-ci',
+            policyModeExplicit: true,
+          }),
+        );
+        expect(result.errors.length).toBeGreaterThan(0);
+        expect(result.errorDetails?.some((e) => e.code === 'POLICY_BELOW_CENTRAL_MINIMUM')).toBe(
+          true,
+        );
+        expect(result.ops).toEqual([]);
+        expect(existsSync(path.join(tmpDir, '.opencode'))).toBe(false);
+      } finally {
+        restore();
+      }
+    });
+
+    it('rejects a preserved config whose overrides weaken a central regulated floor', async () => {
+      const tarball = await createMockTarball();
+      await writeRepoConfig(tmpDir, {
+        ...DEFAULT_CONFIG,
+        policy: {
+          ...DEFAULT_CONFIG.policy,
+          defaultMode: 'regulated',
+          validationEvidence: { allowNoCommands: true },
+        },
+      });
+      const centralPolicy = path.join(tmpDir, 'central-policy.json');
+      await fs.writeFile(
+        centralPolicy,
+        JSON.stringify({ schemaVersion: 'v1', minimumMode: 'regulated' }),
+        'utf-8',
+      );
+      const configPath = path.join(tmpDir, '.opencode', 'flowguard.json');
+      const before = await fs.readFile(configPath, 'utf-8');
+      const restore = withTestEnv({ FLOWGUARD_POLICY_PATH: centralPolicy });
+      try {
+        const result = await install(
+          repoArgs({
+            coreTarball: tarball,
+            policyMode: 'team',
+            policyModeExplicit: false,
+            force: true,
+          }),
+        );
+        expect(result.errors.length).toBeGreaterThan(0);
+        expect(result.errorDetails?.some((e) => e.code === 'POLICY_BELOW_CENTRAL_MINIMUM')).toBe(
+          true,
+        );
+        expect(result.ops).toEqual([]);
+        expect(await fs.readFile(configPath, 'utf-8')).toBe(before);
+        const { readConfig } = await import('../adapters/persistence-config.js');
+        expect((await readConfig(tmpDir)).policy.defaultMode).toBe('regulated');
+      } finally {
+        restore();
+      }
+    });
+
+    it('accepts team-ci under a central solo floor because its effective protection is stronger', async () => {
+      const tarball = await createMockTarball();
+      const centralPolicy = path.join(tmpDir, 'central-policy.json');
+      await fs.writeFile(
+        centralPolicy,
+        JSON.stringify({ schemaVersion: 'v1', minimumMode: 'solo' }),
+        'utf-8',
+      );
+      const restore = withTestEnv({ FLOWGUARD_POLICY_PATH: centralPolicy });
+      try {
+        const result = await install(
+          repoArgs({
+            coreTarball: tarball,
+            policyMode: 'team-ci',
+            policyModeExplicit: true,
+          }),
+        );
+        expect(result.errors).toEqual([]);
+        const { readConfig } = await import('../adapters/persistence-config.js');
+        expect((await readConfig(tmpDir)).policy.defaultMode).toBe('team-ci');
+      } finally {
+        restore();
+      }
+    });
+
     it('preserves inherited global policy mode and overrides on fresh repo install', async () => {
       const tarball = await createMockTarball();
       await writeGlobalConfig({

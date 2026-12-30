@@ -241,18 +241,18 @@ describe('P10c — reason code split', () => {
       ...MUTATION_REASONS.map((r: { code: string }) => r.code),
     ];
 
-    expect(allSplitCodes).toHaveLength(356);
+    expect(allSplitCodes).toHaveLength(357);
     // No duplicates across the six arrays.
-    expect(new Set(allSplitCodes).size).toBe(356);
+    expect(new Set(allSplitCodes).size).toBe(357);
     // All split codes are registered in the default registry
     for (const code of allSplitCodes) {
       expect(defaultReasonRegistry.get(code)).toBeDefined();
     }
   });
 
-  it('PRECONDITION_REASONS has exactly 86 entries', async () => {
+  it('PRECONDITION_REASONS has exactly 87 entries', async () => {
     const { PRECONDITION_REASONS } = await import('./reasons-precondition.js');
-    expect(PRECONDITION_REASONS.length).toBe(86);
+    expect(PRECONDITION_REASONS.length).toBe(87);
     for (const r of PRECONDITION_REASONS) {
       expect(r.category).toBe('precondition');
     }

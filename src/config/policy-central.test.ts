@@ -24,7 +24,7 @@ describe('config/policy', () => {
   describe('MUTATION: validateExistingPolicyAgainstCentral', () => {
     it('passes when existingMode equals central minimum (boundary)', async () => {
       const result = await validateExistingPolicyAgainstCentral({
-        existingMode: 'team',
+        existingPolicy: getPolicyPreset('team'),
         centralPolicyPath: '/tmp/org-policy.json',
         digestFn: (s) => `sha256:${s.length}`,
         readFileFn: async () => JSON.stringify({ schemaVersion: 'v1', minimumMode: 'team' }),
@@ -36,7 +36,7 @@ describe('config/policy', () => {
     it('throws when existingMode is weaker with descriptive message', async () => {
       await expect(
         validateExistingPolicyAgainstCentral({
-          existingMode: 'solo',
+          existingPolicy: getPolicyPreset('solo'),
           centralPolicyPath: '/tmp/org-policy.json',
           digestFn: (s) => `sha256:${s.length}`,
           readFileFn: async () => JSON.stringify({ schemaVersion: 'v1', minimumMode: 'team' }),
@@ -46,7 +46,7 @@ describe('config/policy', () => {
 
     it('returns undefined when no central policy path', async () => {
       const result = await validateExistingPolicyAgainstCentral({
-        existingMode: 'solo',
+        existingPolicy: getPolicyPreset('solo'),
         digestFn: (s) => s,
       });
       expect(result).toBeUndefined();
@@ -290,18 +290,17 @@ describe('config/policy', () => {
       expect(result.resolutionReason).toBe('default_weaker_than_central');
     });
 
-    it('repo weaker than central sets repo_weaker_than_central', async () => {
-      const result = await resolvePolicyForHydrate({
-        repoMode: 'solo',
-        defaultMode: 'solo',
-        ciContext: false,
-        centralPolicyPath: POLICY_PATH,
-        digestFn,
-        readFileFn: async () => centralRegulated,
-      });
-      expect(result.effectiveMode).toBe('regulated');
-      expect(result.effectiveSource).toBe('central');
-      expect(result.resolutionReason).toBe('repo_weaker_than_central');
+    it('repo weaker than central is rejected fail-closed', async () => {
+      await expect(
+        resolvePolicyForHydrate({
+          repoMode: 'solo',
+          defaultMode: 'solo',
+          ciContext: false,
+          centralPolicyPath: POLICY_PATH,
+          digestFn,
+          readFileFn: async () => centralRegulated,
+        }),
+      ).rejects.toMatchObject({ code: 'POLICY_BELOW_CENTRAL_MINIMUM' });
     });
 
     it('config overrides wired through to central-elevated policy', async () => {
@@ -390,7 +389,7 @@ describe('config/policy', () => {
       const centralTeam = JSON.stringify({ schemaVersion: 'v1', minimumMode: 'team' });
       await expect(
         validateExistingPolicyAgainstCentral({
-          existingMode: 'solo',
+          existingPolicy: getPolicyPreset('solo'),
           centralPolicyPath: POLICY_PATH,
           digestFn,
           readFileFn: async () => centralTeam,
@@ -517,16 +516,30 @@ describe('config/policy', () => {
       expect(result.effectiveMode).toBe('team');
     });
 
-    it('modeStrength: team-ci equals central team (no error)', async () => {
+    it('team-ci in CI is rejected when central team requires human gates', async () => {
+      await expect(
+        resolvePolicyForHydrate({
+          explicitMode: 'team-ci',
+          defaultMode: 'solo',
+          ciContext: true,
+          centralPolicyPath: POLICY_PATH,
+          digestFn,
+          readFileFn: async () => JSON.stringify({ schemaVersion: 'v1', minimumMode: 'team' }),
+        }),
+      ).rejects.toMatchObject({ code: 'EXPLICIT_WEAKER_THAN_CENTRAL' });
+    });
+
+    it('team-ci outside CI degrades to team and satisfies central team', async () => {
       const result = await resolvePolicyForHydrate({
         explicitMode: 'team-ci',
         defaultMode: 'solo',
-        ciContext: true,
+        ciContext: false,
         centralPolicyPath: POLICY_PATH,
         digestFn,
         readFileFn: async () => JSON.stringify({ schemaVersion: 'v1', minimumMode: 'team' }),
       });
-      expect(result.effectiveMode).toBe('team-ci');
+      expect(result.effectiveMode).toBe('team');
+      expect(result.policy.requireHumanGates).toBe(true);
     });
 
     it('read error without code property maps to CENTRAL_POLICY_UNREADABLE', async () => {
@@ -625,7 +638,7 @@ describe('config/policy', () => {
       const centralTeam = JSON.stringify({ schemaVersion: 'v1', minimumMode: 'team' });
       await expect(
         validateExistingPolicyAgainstCentral({
-          existingMode: 'solo',
+          existingPolicy: getPolicyPreset('solo'),
           centralPolicyPath: POLICY_PATH,
           digestFn,
           readFileFn: async () => centralTeam,
@@ -648,6 +661,169 @@ describe('config/policy', () => {
         }),
       ).rejects.toThrow(/plain string failure/);
     });
+  });
+});
+
+describe('central minimum protection matrix', () => {
+  const central = (minimumMode: 'solo' | 'team' | 'regulated') =>
+    JSON.stringify({ schemaVersion: 'v1', minimumMode });
+
+  const cases: Array<{
+    minimum: 'solo' | 'team' | 'regulated';
+    mode: 'solo' | 'team' | 'team-ci' | 'regulated';
+    ci: boolean;
+    accepted: boolean;
+  }> = [
+    ...(['solo', 'team', 'team-ci', 'regulated'] as const).flatMap((mode) =>
+      [false, true].map((ci) => ({ minimum: 'solo' as const, mode, ci, accepted: true })),
+    ),
+    { minimum: 'team', mode: 'solo', ci: false, accepted: false },
+    { minimum: 'team', mode: 'team', ci: false, accepted: true },
+    { minimum: 'team', mode: 'team', ci: true, accepted: true },
+    { minimum: 'team', mode: 'team-ci', ci: false, accepted: true },
+    { minimum: 'team', mode: 'team-ci', ci: true, accepted: false },
+    { minimum: 'team', mode: 'regulated', ci: false, accepted: true },
+    ...(['solo', 'team', 'team-ci'] as const).flatMap((mode) =>
+      [false, true].map((ci) => ({
+        minimum: 'regulated' as const,
+        mode,
+        ci,
+        accepted: false,
+      })),
+    ),
+    { minimum: 'regulated', mode: 'regulated', ci: false, accepted: true },
+    { minimum: 'regulated', mode: 'regulated', ci: true, accepted: true },
+  ];
+
+  it.each(cases)(
+    'explicit $mode (ci=$ci) against central $minimum => accepted=$accepted',
+    async ({ minimum, mode, ci, accepted }) => {
+      const resolve = () =>
+        resolvePolicyForHydrate({
+          explicitMode: mode,
+          defaultMode: 'team',
+          ciContext: ci,
+          centralPolicyPath: POLICY_PATH,
+          digestFn,
+          readFileFn: async () => central(minimum),
+        });
+      if (accepted) {
+        await expect(resolve()).resolves.toMatchObject({
+          centralEvidence: { minimumMode: minimum },
+        });
+      } else {
+        await expect(resolve()).rejects.toMatchObject({
+          code: 'EXPLICIT_WEAKER_THAN_CENTRAL',
+        });
+      }
+    },
+  );
+
+  it('keeps an implicit default that already meets the central minimum without uplift', async () => {
+    const result = await resolvePolicyForHydrate({
+      defaultMode: 'team',
+      ciContext: false,
+      centralPolicyPath: POLICY_PATH,
+      digestFn,
+      readFileFn: async () => central('team'),
+    });
+    expect(result.effectiveMode).toBe('team');
+    expect(result.effectiveSource).toBe('default');
+    expect(result.resolutionReason).toBeUndefined();
+    expect(result.centralEvidence?.minimumMode).toBe('team');
+  });
+
+  it('propagates team-ci degradation when central accepts the degraded team policy', async () => {
+    const result = await resolvePolicyForHydrate({
+      explicitMode: 'team-ci',
+      defaultMode: 'team',
+      ciContext: false,
+      centralPolicyPath: POLICY_PATH,
+      digestFn,
+      readFileFn: async () => central('solo'),
+    });
+    expect(result.effectiveMode).toBe('team');
+    expect(result.degradedReason).toBe('ci_context_missing');
+    expect(result.policy.requireHumanGates).toBe(true);
+  });
+
+  it('rejects a configured repo team-ci policy in CI when central team requires human gates', async () => {
+    await expect(
+      resolvePolicyForHydrate({
+        repoMode: 'team-ci',
+        defaultMode: 'team',
+        ciContext: true,
+        centralPolicyPath: POLICY_PATH,
+        digestFn,
+        readFileFn: async () => central('team'),
+      }),
+    ).rejects.toMatchObject({ code: 'POLICY_BELOW_CENTRAL_MINIMUM' });
+  });
+
+  it('accepts the same configured repo team-ci policy outside CI because it degrades to team', async () => {
+    const result = await resolvePolicyForHydrate({
+      repoMode: 'team-ci',
+      defaultMode: 'team',
+      ciContext: false,
+      centralPolicyPath: POLICY_PATH,
+      digestFn,
+      readFileFn: async () => central('team'),
+    });
+    expect(result.effectiveMode).toBe('team');
+    expect(result.policy.requireHumanGates).toBe(true);
+  });
+
+  it('rejects configured overrides that weaken an explicit or central-uplifted policy', async () => {
+    await expect(
+      resolvePolicyForHydrate({
+        explicitMode: 'regulated',
+        defaultMode: 'team',
+        ciContext: false,
+        centralPolicyPath: POLICY_PATH,
+        digestFn,
+        readFileFn: async () => central('regulated'),
+        configMinimumActorAssuranceForApproval: 'best_effort',
+      }),
+    ).rejects.toMatchObject({ code: 'EXPLICIT_WEAKER_THAN_CENTRAL' });
+
+    await expect(
+      resolvePolicyForHydrate({
+        defaultMode: 'team',
+        ciContext: false,
+        centralPolicyPath: POLICY_PATH,
+        digestFn,
+        readFileFn: async () => central('regulated'),
+        configValidationEvidence: { allowNoCommands: true },
+      }),
+    ).rejects.toMatchObject({ code: 'POLICY_BELOW_CENTRAL_MINIMUM' });
+  });
+
+  it('rejects team-ci as a central minimum mode', async () => {
+    await expect(
+      loadCentralPolicyEvidence(POLICY_PATH, digestFn, async () =>
+        JSON.stringify({ schemaVersion: 'v1', minimumMode: 'team-ci' }),
+      ),
+    ).rejects.toMatchObject({ code: 'CENTRAL_POLICY_INVALID_MODE' });
+  });
+
+  it('validates an existing frozen policy by effective protection, not mode name', async () => {
+    await expect(
+      validateExistingPolicyAgainstCentral({
+        existingPolicy: getPolicyPreset('team'),
+        centralPolicyPath: POLICY_PATH,
+        digestFn,
+        readFileFn: async () => central('regulated'),
+      }),
+    ).rejects.toMatchObject({ code: 'EXISTING_POLICY_WEAKER_THAN_CENTRAL' });
+
+    await expect(
+      validateExistingPolicyAgainstCentral({
+        existingPolicy: getPolicyPreset('regulated'),
+        centralPolicyPath: POLICY_PATH,
+        digestFn,
+        readFileFn: async () => central('regulated'),
+      }),
+    ).resolves.toMatchObject({ minimumMode: 'regulated' });
   });
 });
 

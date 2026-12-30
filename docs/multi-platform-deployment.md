@@ -37,6 +37,14 @@ FlowGuard through `npx --package <tarball>`; installation does not add
 `flowguard` to PATH. Verify the checksum before the first `npx` execution.
 
 ```bash
+# Required before any package code executes. The strict manifest check rejects
+# malformed lines and requires exactly one entry for the executed tarball.
+TARBALL=./flowguard-core-{version}.tgz
+CHECKSUMS=./checksums.sha256
+EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
+test "$ACTUAL_SHA256" = "$EXPECTED_SHA256" &&
+
 # Install FlowGuard into the global OpenCode user-config
 npx --package ./flowguard-core-{version}.tgz flowguard install \
   --host opencode \
@@ -377,29 +385,40 @@ via the environment setup script.
 FLOWGUARD_VERSION=2.0.0-tp.3 bash scripts/codex-cloud-setup.sh
 ```
 
-The script downloads `flowguard-core-${FLOWGUARD_VERSION}.tgz` (and
-`checksums.sha256`) from GitHub Releases, installs it into
+The script downloads `flowguard-core-${FLOWGUARD_VERSION}.tgz` and
+`checksums.sha256` from GitHub Releases, strictly verifies the exact tarball
+before executing any package code, installs that verified artifact into
 `FLOWGUARD_DIR`, symlinks the `flowguard*` and `flowguard-hook-*` binaries
-into `FLOWGUARD_BIN`, and runs
-`npx --package <flowguard-core-tarball> flowguard install --host codex --install-scope global --core-tarball <flowguard-core-tarball>`
-to wire host config. Pass `FLOWGUARD_TARBALL=/path/to/local.tgz` to skip the
-download for fully air-gapped images.
+into `FLOWGUARD_BIN`, and passes the same versioned tarball and checksum
+manifest unchanged to the installer's host-wiring step (host `codex`, scope
+`global`, with explicit `--core-tarball` and `--checksums-file` arguments).
+Pass `FLOWGUARD_TARBALL=/path/to/flowguard-core-{version}.tgz` for a pre-staged image; a sibling
+`checksums.sha256` (or `FLOWGUARD_CHECKSUMS`) is then mandatory. The tarball
+filename must be `flowguard-core-<version>.tgz`, its embedded package version
+must match that filename, and a set `FLOWGUARD_VERSION` must agree as well.
+Remote tarball and checksum references must use HTTPS from the approved release
+or internal artifact channel; insecure HTTP is rejected before download.
+Missing, malformed, duplicate, version-mismatched or checksum-mismatched
+evidence stops setup before `npm install` or the FlowGuard CLI runs.
 
 ### Environment Variables
 
-| Variable                      | Default                       | Description                                                                                                                                                                                        |
-| ----------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FLOWGUARD_VERSION`           | (required if no tarball)      | Release version to install (e.g. `2.0.0-tp.3`)                                                                                                                                                     |
-| `FLOWGUARD_TARBALL`           | (unset)                       | Local path or URL to a pre-staged tarball; overrides `FLOWGUARD_VERSION`                                                                                                                           |
-| `FLOWGUARD_REPO`              | `koeppben23/governed-runtime` | GitHub repo to download from                                                                                                                                                                       |
-| `FLOWGUARD_DIR`               | `/usr/local/lib/flowguard`    | Installation directory                                                                                                                                                                             |
-| `FLOWGUARD_BIN`               | `/usr/local/bin`              | Binary symlink location                                                                                                                                                                            |
-| `FLOWGUARD_SKIP_INSTALL_HOST` | `0`                           | If `1`, skip `npx --package <flowguard-core-tarball> flowguard install --host codex --install-scope global --core-tarball <flowguard-core-tarball>` (use when host config is mounted from outside) |
+| Variable                      | Default                       | Description                                                                                                                                                                                                                |
+| ----------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FLOWGUARD_VERSION`           | (required if no tarball)      | Release version to install (e.g. `2.0.0-tp.3`)                                                                                                                                                                             |
+| `FLOWGUARD_TARBALL`           | (unset)                       | Local path or HTTPS URL to a pre-staged tarball named `flowguard-core-<version>.tgz`; if `FLOWGUARD_VERSION` is also set the versions must match; requires matching checksum evidence and package version before execution |
+| `FLOWGUARD_CHECKSUMS`         | (unset)                       | Local path or HTTPS URL to the checksum manifest. Local tarballs default to a sibling `checksums.sha256`; URL/pre-staged tarballs require this or an adjacent HTTPS manifest URL                                           |
+| `FLOWGUARD_REPO`              | `koeppben23/governed-runtime` | GitHub repo to download from                                                                                                                                                                                               |
+| `FLOWGUARD_DIR`               | `/usr/local/lib/flowguard`    | Installation directory                                                                                                                                                                                                     |
+| `FLOWGUARD_BIN`               | `/usr/local/bin`              | Binary symlink location                                                                                                                                                                                                    |
+| `FLOWGUARD_SKIP_INSTALL_HOST` | `0`                           | If `1`, skip `npx --package <flowguard-core-tarball> flowguard install --host codex --install-scope global --core-tarball <flowguard-core-tarball>` (use when host config is mounted from outside)                         |
 
 ### Requirements
 
-- Node.js >= 22.19 (pre-installed in Codex containers)
-- `curl` (pre-installed in Codex containers)
+- Node.js `^22.19.0 || ^24.0.0` (22.19+ within 22.x, or 24.x); Node 20, 23, 25 and 26 are rejected
+- `curl` for release/URL downloads (pre-installed in Codex containers)
+- `npm` for local installation
+- Mandatory SHA-256 manifest for every install path
 - Write access to `FLOWGUARD_DIR` and `FLOWGUARD_BIN`
 - Network access to GitHub Releases during setup, unless `FLOWGUARD_TARBALL` is
   set to a pre-staged path

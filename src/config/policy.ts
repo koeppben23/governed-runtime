@@ -53,10 +53,13 @@ export { detectCiContext } from './policy-ci.js';
 export {
   loadCentralPolicyEvidence,
   validateExistingPolicyAgainstCentral,
-  modeStrength,
+  centralMinimumViolations,
   classifyPolicyProtectionChange,
 } from './policy-central.js';
-export type { PolicyProtectionClassification } from './policy-central.js';
+export type {
+  PolicyProtectionClassification,
+  PolicyProtectionDimension,
+} from './policy-central.js';
 
 export {
   resolvePolicyForHydrate,

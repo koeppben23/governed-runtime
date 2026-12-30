@@ -58,7 +58,7 @@ function compactValidationEvidence(
 export async function resolveCentralEvidenceForExisting(existing: ExistingHydrateState) {
   if (!existing) return undefined;
   return validateExistingPolicyAgainstCentral({
-    existingMode: existing.policySnapshot.mode,
+    existingPolicy: resolvePolicyFromState(existing),
     ...(process.env.FLOWGUARD_POLICY_PATH !== undefined
       ? { centralPolicyPath: process.env.FLOWGUARD_POLICY_PATH }
       : {}),

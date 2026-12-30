@@ -19,7 +19,8 @@ export type PolicyConfigurationErrorCode =
   | 'CENTRAL_POLICY_PATH_EMPTY'
   | 'CENTRAL_POLICY_MISSING'
   | 'CENTRAL_POLICY_UNREADABLE'
-  | 'EXPLICIT_WEAKER_THAN_CENTRAL';
+  | 'EXPLICIT_WEAKER_THAN_CENTRAL'
+  | 'POLICY_BELOW_CENTRAL_MINIMUM';
 
 /**
  * Thrown when policy configuration is invalid or contains an unsupported mode.

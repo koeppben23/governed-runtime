@@ -52,6 +52,13 @@ describe('cross-version rollback documentation contract', () => {
     expect(section).toContain('--policy-mode "$ROLLBACK_POLICY_MODE"');
     expect(section).toContain('--no-restart-host');
     expect(section).toContain('EXPECTED_SHA256');
+    expect(section).toContain('ROLLBACK_EFFECTIVE_MODE');
+    expect(section).toContain('Get-PolicyBaseline');
+    expect(section).toContain('CURRENT_CONFIG_INVALID');
+    const normalizedSection = section.replace(/\s+/g, ' ');
+    expect(normalizedSection).toContain('materialized only to the preflight effective target mode');
+    expect(normalizedSection).toContain('entire `policy` section is omitted');
+    expect(section).toContain('if (-not $beforeMode -and $afterMode)');
     expect(section).toContain('FLOWGUARD_POLICY_PATH');
     expect(section).toContain('rollback-central-policy.sha256');
     expect(section).toContain('sha256sum -c "$BACKUP.sha256"');
@@ -59,9 +66,12 @@ describe('cross-version rollback documentation contract', () => {
     expect(section.indexOf('sha256sum -c "$BACKUP.sha256"')).toBeLessThan(
       section.indexOf('cp "$BACKUP" "$RESTORE_TMP"'),
     );
-    expect(section).toContain('policy\\.(current|target)');
+    expect(section).toContain('policy.current');
+    expect(section).toContain('policy.target');
     expect(section).toContain('policyComparison:');
-    expect(section).toContain('Compare-Object $beforePolicy $afterPolicy');
+    expect(section).toContain(
+      'Compare-Object (Get-PolicyBaseline rollback-preflight-before.txt) (Get-PolicyBaseline rollback-preflight-after.txt)',
+    );
     expect(section).toContain('stop active host work');
     const bashFlow = codeBlocks.find(
       (block) =>
@@ -124,7 +134,7 @@ describe('cross-version rollback documentation contract', () => {
       expect(powershellCentralCapture).toBeLessThan(powershellFlow.indexOf('flowguard install'));
     }
     const powershellVerifyFlow = codeBlocks.find((block) =>
-      block.includes('Compare-Object $beforePolicy $afterPolicy'),
+      block.includes('Get-PolicyBaseline rollback-preflight-before.txt'),
     );
     expect(powershellVerifyFlow).toBeDefined();
     if (powershellVerifyFlow !== undefined) {
@@ -218,6 +228,94 @@ describe('cross-version rollback smoke helpers', () => {
     expect(result.failures).toContain(
       'target runtime effective policy could not be resolved before or after rollback',
     );
+  });
+
+  it('allows only the planned implicit-default mode materialization during central uplift', () => {
+    const beforeConfig = JSON.stringify({
+      schemaVersion: 'v1',
+      policy: { enforceRiskClassification: true },
+    });
+    const afterConfig = JSON.stringify({
+      schemaVersion: 'v1',
+      policy: { defaultMode: 'regulated', enforceRiskClassification: true },
+    });
+    const beforePolicy = {
+      requested: 'team',
+      effective: 'regulated',
+      source: 'central',
+      gate: 'human_gated',
+      degradedReason: null,
+      resolutionReason: 'default_weaker_than_central',
+      centralMinimum: 'regulated',
+    };
+    const afterPolicy = {
+      requested: 'regulated',
+      effective: 'regulated',
+      source: 'repo',
+      gate: 'human_gated',
+      degradedReason: null,
+      resolutionReason: null,
+      centralMinimum: 'regulated',
+    };
+    const base = {
+      configBeforeRaw: beforeConfig,
+      configAfterRaw: afterConfig,
+      currentPolicy: beforePolicy,
+      targetPolicyBefore: beforePolicy,
+      targetPolicyAfter: afterPolicy,
+      protectionClassificationBefore: 'equal',
+      centralPolicyBefore: 'central-a',
+      centralPolicyAfter: 'central-a',
+      targetDoctorStatus: 0,
+    };
+    expect(evaluateRollbackEvidence(base).ok).toBe(false);
+    expect(
+      evaluateRollbackEvidence({
+        ...base,
+        allowImplicitDefaultModeMaterialization: true,
+      }),
+    ).toEqual({ ok: true, failures: [] });
+    const wrongMode = evaluateRollbackEvidence({
+      ...base,
+      configAfterRaw: JSON.stringify({
+        schemaVersion: 'v1',
+        policy: { defaultMode: 'team', enforceRiskClassification: true },
+      }),
+      targetPolicyAfter: { ...afterPolicy, requested: 'team', effective: 'team' },
+      allowImplicitDefaultModeMaterialization: true,
+    });
+    expect(wrongMode.ok).toBe(false);
+    expect(wrongMode.failures).toEqual(
+      expect.arrayContaining([expect.stringContaining('persisted configuration changed')]),
+    );
+    const unrelatedChange = evaluateRollbackEvidence({
+      ...base,
+      configAfterRaw: JSON.stringify({
+        schemaVersion: 'v1',
+        policy: { defaultMode: 'regulated', enforceRiskClassification: false },
+      }),
+      allowImplicitDefaultModeMaterialization: true,
+    });
+    expect(unrelatedChange.ok).toBe(false);
+    expect(unrelatedChange.failures).toContain('persisted configuration changed during rollback');
+
+    const missingPolicyBefore = JSON.stringify({ schemaVersion: 'v1' });
+    const missingPolicyAfter = JSON.stringify({
+      schemaVersion: 'v1',
+      policy: { defaultMode: 'regulated' },
+    });
+    const missingPolicyBase = {
+      ...base,
+      configBeforeRaw: missingPolicyBefore,
+      configAfterRaw: missingPolicyAfter,
+    };
+    expect(evaluateRollbackEvidence(missingPolicyBase).ok).toBe(false);
+    expect(
+      evaluateRollbackEvidence({
+        ...missingPolicyBase,
+        allowImplicitDefaultModeMaterialization: true,
+      }).ok,
+    ).toBe(false);
   });
 
   it('accepts matching configuration and structured target policy evidence', () => {

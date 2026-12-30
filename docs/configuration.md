@@ -253,13 +253,20 @@ Sets the default policy mode for new sessions when `/hydrate` is called without 
 
 - If `FLOWGUARD_POLICY_PATH` is set, the central policy file becomes mandatory.
 - Missing/unreadable/invalid central policy blocks `/hydrate` (fail-closed).
-- Central policy defines `minimumMode` (`solo`, `team`, or `regulated`).
-- Repo/default weaker than central minimum is raised to the central minimum with
-  explicit resolution reason.
+- Central policy defines `minimumMode` (`solo`, `team`, or `regulated`;
+  `team-ci` is not a valid floor).
+- The central minimum is checked against effective protection dimensions after
+  config overrides are applied, not only against the mode name. A config
+  override or downgrade flag cannot waive a central requirement.
+- Repo/default weaker than central minimum: a persisted repo policy is rejected
+  (`POLICY_BELOW_CENTRAL_MINIMUM`); an implicit built-in default may be raised
+  to the central minimum only when the fully resolved policy still satisfies all
+  central requirements, recorded with explicit resolution reason.
 - Explicit mode weaker than central minimum is blocked (`EXPLICIT_WEAKER_THAN_CENTRAL`).
 - Explicit mode stronger than central minimum is allowed and remains source `explicit`.
-- Existing sessions are also checked when `/hydrate` runs; if existing session mode is weaker
-  than central minimum, hydrate blocks (`EXISTING_POLICY_WEAKER_THAN_CENTRAL`).
+- Existing sessions retain their immutable snapshot and are re-checked when
+  `/hydrate` runs; if the frozen policy is weaker than central minimum, hydrate
+  blocks (`EXISTING_POLICY_WEAKER_THAN_CENTRAL`).
 
 The installer persists `--policy-mode` into this field only when supplied
 explicitly during installation. A reinstall with `--force` preserves the
@@ -272,7 +279,11 @@ against the configured central minimum, including the default mode selection.
 Fresh repository installs without `--policy-mode` inherit the effective
 persisted policy (including a global fallback and its policy overrides) rather
 than silently replacing it with the built-in default; scope changes use the same
-policy-planning authority. The host-wide scope-change contract applies to
+policy-planning authority. The installer checks the full effective protection of
+the configured target policy against any configured central minimum on every
+install or reinstall path, resolving configured `team-ci` at its declared CI
+protection so a local install cannot prepare a later CI downgrade. The
+host-wide scope-change contract applies to
 OpenCode and to the same-host Claude Code and Codex repo/global target config
 pair. Duplicate or conflicting `--install-scope`,
 `--host`/`--platform`, and `--policy-mode` flags are rejected before any

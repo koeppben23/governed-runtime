@@ -391,7 +391,7 @@ async function checkPlatformWorkspaceConfig(
 ): Promise<DoctorCheck[]> {
   const cfgPath = join(target ?? resolveTarget(scope, platform), 'flowguard.json');
   const content = await checkedRead(cfgPath, checks);
-  if (!content) return checks;
+  if (content === null) return checks;
 
   try {
     const parsed = FlowGuardConfigSchema.parse(JSON.parse(content));

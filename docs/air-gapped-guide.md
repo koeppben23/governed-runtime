@@ -16,13 +16,13 @@ This guide covers the preparation (on an internet-connected machine) and the ins
 
 ### Internet-Connected Machine (Preparation)
 
-- Node.js 22.19+ (or Node.js 24.x)
+- Node.js `^22.19.0 || ^24.0.0` (22.19+ within 22.x, or 24.x; Node 20, 23, 25 and 26 are not supported)
 - npm 10.x or 11.x
 - Access to GitHub Releases
 
 ### Air-Gapped Target Machine
 
-- Node.js 22.19+ (or Node.js 24.x)
+- Node.js `^22.19.0 || ^24.0.0` (22.19+ within 22.x, or 24.x; Node 20, 23, 25 and 26 are not supported)
 - npm 10.x or 11.x
 - OpenCode (already installed)
 - A file transfer mechanism (USB drive, internal artifact repository, etc.)
@@ -44,7 +44,11 @@ Download the checksums file:
 Verify the release tarball checksum before transferring to the air-gapped machine:
 
 ```bash
-sha256sum -c checksums.sha256
+TARBALL=./flowguard-core-{version}.tgz
+CHECKSUMS=./checksums.sha256
+EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
+test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
 ```
 
 Expected output:
@@ -71,7 +75,11 @@ Transfer the following files to the target machine using your approved transfer 
 On the air-gapped machine, verify the checksum again to confirm the transfer was clean:
 
 ```bash
-sha256sum -c checksums.sha256
+TARBALL=./flowguard-core-{version}.tgz
+CHECKSUMS=./checksums.sha256
+EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
+test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
 ```
 
 ---

@@ -66,23 +66,17 @@ describe('config/policy', () => {
       expect(result.degradedReason).toBe('ci_context_missing');
     });
 
-    it('resolvePolicyForHydrate applies central minimum over weaker repo mode', async () => {
-      const result = await resolvePolicyForHydrate({
-        repoMode: 'solo',
-        defaultMode: 'solo',
-        ciContext: false,
-        centralPolicyPath: '/tmp/org-policy.json',
-        digestFn: (s) => `sha256:${s.length}`,
-        readFileFn: async () => JSON.stringify({ schemaVersion: 'v1', minimumMode: 'regulated' }),
-      });
-
-      expect(result.requestedMode).toBe('solo');
-      expect(result.requestedSource).toBe('repo');
-      expect(result.effectiveMode).toBe('regulated');
-      expect(result.effectiveSource).toBe('central');
-      expect(result.resolutionReason).toBe('repo_weaker_than_central');
-      expect(result.centralEvidence?.minimumMode).toBe('regulated');
-      expect(result.centralEvidence?.digest).toMatch(/^sha256:/);
+    it('resolvePolicyForHydrate rejects weaker configured repo mode instead of silently uplifting it', async () => {
+      await expect(
+        resolvePolicyForHydrate({
+          repoMode: 'solo',
+          defaultMode: 'solo',
+          ciContext: false,
+          centralPolicyPath: '/tmp/org-policy.json',
+          digestFn: (s) => `sha256:${s.length}`,
+          readFileFn: async () => JSON.stringify({ schemaVersion: 'v1', minimumMode: 'regulated' }),
+        }),
+      ).rejects.toMatchObject({ code: 'POLICY_BELOW_CENTRAL_MINIMUM' });
     });
 
     it('resolvePolicyForHydrate allows explicit stronger than central with explicit source', async () => {
@@ -380,6 +374,7 @@ describe('config/policy', () => {
         digestFn: (s) => `sha256:${s.length}`,
       });
       expect(result.policy.reviewBudget).toEqual({ plan: 3, architecture: 3, implementation: 3 });
+      expect(result.policy).not.toHaveProperty('identityProvider');
     });
 
     it('resolvePolicyForHydrate applies config overrides with central policy', async () => {

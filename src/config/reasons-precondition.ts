@@ -62,6 +62,17 @@ export const PRECONDITION_REASONS: readonly BlockedReason[] = [
   },
 
   {
+    code: 'POLICY_BELOW_CENTRAL_MINIMUM',
+    category: 'precondition',
+    messageTemplate: 'Configured policy violates central minimum: {message}',
+    recoverySteps: [
+      'Select a policy mode whose effective protection satisfies the central minimum',
+      'Remove or strengthen config.policy overrides that weaken required protection dimensions',
+      'For an existing session, keep its immutable snapshot and restore a compatible central policy before resuming',
+    ],
+  },
+
+  {
     code: 'TICKET_REQUIRED',
     category: 'precondition',
     messageTemplate: 'A ticket must exist before {action}. Use /ticket first.',

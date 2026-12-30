@@ -78,7 +78,8 @@ const README_TARBALL = 'flowguard-core-2.0.0-tp.3.tgz';
 const NEW_TARBALL = 'flowguard-core-{new}.tgz';
 const OLD_TARBALL = 'flowguard-core-{old}.tgz';
 const CURRENT_TARBALL = 'flowguard-core-{current}.tgz';
-const TARBALLS = [README_TARBALL, NEW_TARBALL, OLD_TARBALL, CURRENT_TARBALL];
+const VERSION_TARBALL = 'flowguard-core-{version}.tgz';
+const TARBALLS = [README_TARBALL, NEW_TARBALL, OLD_TARBALL, CURRENT_TARBALL, VERSION_TARBALL];
 
 function sha256(content: Buffer | string): string {
   return createHash('sha256').update(content).digest('hex');
@@ -90,8 +91,10 @@ const fs = require('fs');
 const crypto = require('crypto');
 const args = process.argv.slice(2);
 const hashOf = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-if (args[0] === '-c') {
-  const manifest = fs.readFileSync(args[1], 'utf8').split(/\\r?\\n/).filter((line) => line.trim().length > 0);
+const isCheck = args[0] === '-c' || (args[0] === '-a' && args[1] === '256' && args[2] === '-c');
+if (isCheck) {
+  const manifestPath = args[args.length - 1];
+  const manifest = fs.readFileSync(manifestPath, 'utf8').split(/\\r?\\n/).filter((line) => line.trim().length > 0);
   let failed = false;
   for (const line of manifest) {
     const match = /^([0-9a-fA-F]{64})\\s+\\*?(.+)$/.exec(line.trim());
@@ -121,7 +124,9 @@ function writeNpxStub(stubDir: string, marker: string): void {
     `fs.appendFileSync(${JSON.stringify(marker)}, args.join(' ') + '\\n');`,
     "if (args.includes('--rollback-preflight')) {",
     "  if (process.env.STUB_FAIL_PREFLIGHT === '1') process.exit(7);",
-    "  process.stdout.write('policyComparison: equal\\n');",
+    "  const current = process.env.STUB_CURRENT_POLICY_LINE || 'policy.current — requested=regulated effective=regulated source=repo gate=human_gated';",
+    "  const target = process.env.STUB_TARGET_POLICY_LINE || 'policy.target — requested=regulated effective=regulated source=repo gate=human_gated';",
+    "  process.stdout.write(current + '\\n' + target + '\\npolicyComparison: equal\\n');",
     '}',
     "if (process.env.STUB_MUTATE_CENTRAL_POLICY === '1' && args.includes('install')) {",
     '  const target = process.env.FLOWGUARD_POLICY_PATH;',
@@ -133,7 +138,7 @@ function writeNpxStub(stubDir: string, marker: string): void {
   chmodSync(posix, 0o755);
   writeFileSync(
     join(stubDir, 'npx.cmd'),
-    `@echo off\r\necho %*>>"${marker}"\r\necho %* | findstr /C:"--rollback-preflight" >nul\r\nif not errorlevel 1 if "%STUB_FAIL_PREFLIGHT%"=="1" exit /b 7\r\nexit /b 0\r\n`,
+    `@echo off\r\nchcp 65001 >nul\r\necho %*>>"${marker}"\r\necho %* | findstr /C:"--rollback-preflight" >nul\r\nif errorlevel 1 exit /b 0\r\nif "%STUB_FAIL_PREFLIGHT%"=="1" exit /b 7\r\nif defined STUB_CURRENT_POLICY_LINE (echo %STUB_CURRENT_POLICY_LINE%) else echo policy.current — requested=regulated effective=regulated source=repo gate=human_gated\r\nif defined STUB_TARGET_POLICY_LINE (echo %STUB_TARGET_POLICY_LINE%) else echo policy.target — requested=regulated effective=regulated source=repo gate=human_gated\r\necho policyComparison: equal\r\nexit /b 0\r\n`,
     'utf-8',
   );
 }
@@ -186,7 +191,11 @@ function writeFixture(directory: string, marker: string): void {
 function runBashBlock(
   block: DocBlock,
   setup?: (directory: string, marker: string) => void,
-  options: { failPreflight?: boolean } = {},
+  options: {
+    failPreflight?: boolean;
+    env?: Record<string, string>;
+    afterRun?: (directory: string) => void;
+  } = {},
 ): { status: number | null; marker: string; output: string } {
   const directory = mkdtempSync(join(tmpdir(), 'flowguard-doc-bash-'));
   const marker = join(directory, 'npx-called');
@@ -199,9 +208,11 @@ function runBashBlock(
       env: {
         ...envWithStubPath(join(directory, 'stub-bin')),
         STUB_NPX_MARKER: marker,
+        ...(options.env ?? {}),
         ...(options.failPreflight === true ? { STUB_FAIL_PREFLIGHT: '1' } : {}),
       },
     });
+    options.afterRun?.(directory);
     return {
       status: result.status,
       marker: existsSync(marker) ? readFileSync(marker, 'utf-8') : '',
@@ -229,6 +240,7 @@ function runPowershellBlock(
     beforeRun?: (directory: string) => void;
     failPreflight?: boolean;
     env?: NodeJS.ProcessEnv;
+    afterRun?: (directory: string) => void;
   } = {},
 ): { status: number | null; marker: string; output: string } {
   const directory = mkdtempSync(join(tmpdir(), 'flowguard-doc-pwsh-'));
@@ -261,6 +273,7 @@ function runPowershellBlock(
         ...(options.failPreflight === true ? { STUB_FAIL_PREFLIGHT: '1' } : {}),
       },
     });
+    options.afterRun?.(directory);
     return {
       status: result.status,
       marker: existsSync(marker) ? readFileSync(marker, 'utf-8') : '',
@@ -273,6 +286,115 @@ function runPowershellBlock(
 
 function manifestLine(directory: string, tarball: string, hash?: string): string {
   return `${hash ?? sha256(readFileSync(join(directory, tarball)))}  ${tarball}\n`;
+}
+
+const strictBashBlocks = markdownFiles
+  .flatMap(extractBlocks)
+  .filter(
+    (block) =>
+      ['bash', 'sh'].includes(block.language) &&
+      block.body.includes('EXPECTED_SHA256') &&
+      block.body.includes('ACTUAL_SHA256') &&
+      !block.body.includes('assert_bound_manifest'),
+  );
+
+function guardedTarballName(body: string): string {
+  const match = /^TARBALL=\.\/([^\s]+)$/m.exec(body);
+  if (!match?.[1]) throw new Error(`no guarded tarball name in block: ${body.slice(0, 120)}`);
+  return match[1];
+}
+
+function writeStrictManifest(directory: string, block: DocBlock, content: string | null): void {
+  const manifests = [join(directory, 'checksums.sha256')];
+  if (block.body.includes('cd vendor')) {
+    mkdirSync(join(directory, 'vendor'), { recursive: true });
+    for (const tarball of TARBALLS) {
+      writeFileSync(join(directory, 'vendor', tarball), `fixture ${tarball}\n`);
+    }
+    manifests.push(join(directory, 'vendor', 'checksums.sha256'));
+  }
+  for (const manifest of manifests) {
+    if (content === null) rmSync(manifest, { force: true });
+    else writeFileSync(manifest, content);
+  }
+}
+
+function runStrictVerificationBlock(
+  block: DocBlock,
+  options: {
+    manifest?: (directory: string, target: string) => string | null;
+    macos?: boolean;
+  } = {},
+): { status: number | null; marker: string; output: string } {
+  const directory = mkdtempSync(join(tmpdir(), 'flowguard-strict-verify-'));
+  const marker = join(directory, 'npx-called');
+  try {
+    writeFixture(directory, marker);
+    const target = guardedTarballName(block.body);
+    if (!existsSync(join(directory, target))) {
+      writeFileSync(join(directory, target), `fixture ${target}\n`);
+    }
+    const content = options.manifest
+      ? options.manifest(directory, target)
+      : manifestLine(directory, target);
+    writeStrictManifest(directory, block, content);
+    // Only npx is stubbed here. sha256sum and shasum come from the real host
+    // environment so the documented checksum programs are exercised directly.
+    const strictBin = join(directory, 'strict-bin');
+    mkdirSync(strictBin, { recursive: true });
+    writeNpxStub(strictBin, marker);
+    let body = block.body.replace(/^cd \/path\/to\/your-repository &&$/m, 'true &&');
+    if (options.macos) {
+      body = body.replaceAll('sha256sum "$TARBALL"', 'shasum -a 256 "$TARBALL"');
+    }
+    const result = spawnSync('bash', ['-c', body], {
+      cwd: directory,
+      encoding: 'utf-8',
+      env: {
+        ...envWithStubPath(strictBin),
+        STUB_NPX_MARKER: marker,
+      },
+    });
+    return {
+      status: result.status,
+      marker: existsSync(marker) ? readFileSync(marker, 'utf-8') : '',
+      output: `${result.stdout ?? ''}\n${result.stderr ?? ''}`,
+    };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+function isolatedManifestCases(target: string): Array<{
+  name: string;
+  manifest: (directory: string) => string | null;
+}> {
+  const line = (directory: string, separator: string) =>
+    `${sha256(readFileSync(join(directory, target)))}${separator}${target}\n`;
+  return [
+    { name: 'missing manifest', manifest: () => null },
+    { name: 'empty manifest', manifest: () => '' },
+    {
+      name: 'other-file-only',
+      manifest: () => `${sha256('other')}  another-file.tgz\n`,
+    },
+    {
+      name: 'missing target entry',
+      manifest: () => `${sha256('other')}  another.tgz\n`,
+    },
+    {
+      name: 'hash mismatch only',
+      manifest: () => `${'0'.repeat(64)}  ${target}\n`,
+    },
+    {
+      name: 'malformed line plus otherwise valid target entry',
+      manifest: (directory) => `not-a-manifest-line\n${line(directory, '  ')}`,
+    },
+    {
+      name: 'duplicate target entries in text and binary format with correct hash',
+      manifest: (directory) => `${line(directory, '  ')}${line(directory, ' *')}`,
+    },
+  ];
 }
 
 const readmeBash = bashBlocks.find(
@@ -339,6 +461,46 @@ describe('install documentation checksum gates', () => {
       const result = runPowershellBlock(block);
       expect(result.status).not.toBe(0);
       expect(result.marker).toBe('');
+    },
+  );
+
+  it.each(
+    strictBashBlocks.map(
+      (block) => [`${block.file}:${guardedTarballName(block.body)}`, block] as const,
+    ),
+  )(
+    'accepts a valid manifest and rejects each isolated manifest defect with real checksum programs: %s',
+    (label, block) => {
+      const target = guardedTarballName(block.body);
+      const valid = runStrictVerificationBlock(block);
+      expect(valid.status, `${label} valid: ${valid.output}`).toBe(0);
+      if (/npx\s+--package/.test(block.body)) {
+        expect(valid.marker, `${label} valid package execution`).toContain('flowguard install');
+      }
+
+      for (const { name, manifest } of isolatedManifestCases(target)) {
+        const result = runStrictVerificationBlock(block, { manifest });
+        expect(result.status, `${label} ${name}: ${result.output}`).not.toBe(0);
+        expect(result.marker, `${label} ${name} package execution`).toBe('');
+      }
+    },
+  );
+
+  it.skipIf(process.platform === 'win32')(
+    'validates the documented strict checksum commands with the real macOS shasum form',
+    () => {
+      expect(strictBashBlocks.length).toBeGreaterThan(0);
+      for (const block of strictBashBlocks) {
+        const label = `${block.file}:${guardedTarballName(block.body)}`;
+        const target = guardedTarballName(block.body);
+        const positive = runStrictVerificationBlock(block, { macos: true });
+        expect(positive.status, `${label} macOS valid: ${positive.output}`).toBe(0);
+        for (const { name, manifest } of isolatedManifestCases(target)) {
+          const invalid = runStrictVerificationBlock(block, { macos: true, manifest });
+          expect(invalid.status, `${label} macOS ${name}: ${invalid.output}`).not.toBe(0);
+          expect(invalid.marker, `${label} macOS ${name} package execution`).toBe('');
+        }
+      }
     },
   );
 
@@ -474,6 +636,178 @@ describe('install documentation checksum gates', () => {
     expect(targetManifestInvalid.marker).not.toContain('flowguard install');
   });
 
+  it('runs the documented implicit-default rollback path and materializes only the effective target mode (Bash)', () => {
+    expect(rollbackBash).toBeDefined();
+    expect(verifyBash).toBeDefined();
+    if (!rollbackBash || !verifyBash) return;
+    const implicitConfig = `${JSON.stringify(
+      {
+        schemaVersion: 'v1',
+        policy: { enforceRiskClassification: true },
+      },
+      null,
+      2,
+    )}\n`;
+    const materializedConfig = `${JSON.stringify(
+      {
+        schemaVersion: 'v1',
+        policy: { defaultMode: 'regulated', enforceRiskClassification: true },
+      },
+      null,
+      2,
+    )}\n`;
+    const beforeLines = [
+      'policy.current — requested=team effective=regulated source=central gate=human_gated resolutionReason=default_weaker_than_central centralMinimum=regulated',
+      'policy.target — requested=team effective=regulated source=central gate=human_gated resolutionReason=default_weaker_than_central centralMinimum=regulated',
+      'policyComparison: equal',
+      '',
+    ].join('\n');
+    const beforeEnv = {
+      STUB_CURRENT_POLICY_LINE:
+        'policy.current — requested=team effective=regulated source=central gate=human_gated resolutionReason=default_weaker_than_central centralMinimum=regulated',
+      STUB_TARGET_POLICY_LINE:
+        'policy.target — requested=team effective=regulated source=central gate=human_gated resolutionReason=default_weaker_than_central centralMinimum=regulated',
+    };
+    const afterEnv = {
+      STUB_CURRENT_POLICY_LINE:
+        'policy.current — requested=regulated effective=regulated source=repo gate=human_gated centralMinimum=regulated',
+      STUB_TARGET_POLICY_LINE:
+        'policy.target — requested=regulated effective=regulated source=repo gate=human_gated centralMinimum=regulated',
+    };
+    const rollback = runBashBlock(
+      rollbackBash,
+      (directory) => {
+        writeFileSync(join(directory, '.opencode', 'flowguard.json'), implicitConfig);
+        writeFileSync(
+          join(directory, 'checksums-current.sha256'),
+          manifestLine(directory, CURRENT_TARBALL),
+        );
+        writeFileSync(
+          join(directory, 'checksums-target.sha256'),
+          manifestLine(directory, OLD_TARBALL),
+        );
+      },
+      { env: beforeEnv },
+    );
+    expect(rollback.status, rollback.output).toBe(0);
+    expect(rollback.marker).toContain('flowguard install');
+    expect(rollback.marker).toContain('--policy-mode regulated');
+
+    const verifySetup = (directory: string) => {
+      const backup = join(directory, '.opencode', 'flowguard.json.pre-rollback-backup');
+      writeFileSync(backup, implicitConfig);
+      writeFileSync(join(directory, '.opencode', 'flowguard.json'), materializedConfig);
+      writeFileSync(
+        `${backup}.sha256`,
+        `${sha256(implicitConfig)}  .opencode/flowguard.json.pre-rollback-backup\n`,
+      );
+      writeFileSync(join(directory, 'rollback-preflight-before.txt'), beforeLines);
+      writeFileSync(
+        join(directory, 'checksums-current.sha256'),
+        manifestLine(directory, CURRENT_TARBALL),
+      );
+      writeFileSync(
+        join(directory, 'checksums-target.sha256'),
+        manifestLine(directory, OLD_TARBALL),
+      );
+    };
+    const verified = runBashBlock(verifyBash, verifySetup, { env: afterEnv });
+    expect(verified.status, verified.output).toBe(0);
+
+    const wrongMode = runBashBlock(
+      verifyBash,
+      (directory) => {
+        verifySetup(directory);
+        writeFileSync(
+          join(directory, '.opencode', 'flowguard.json'),
+          JSON.stringify({
+            schemaVersion: 'v1',
+            policy: { defaultMode: 'team', enforceRiskClassification: true },
+          }),
+        );
+      },
+      { env: afterEnv },
+    );
+    expect(wrongMode.status).not.toBe(0);
+
+    const otherFieldChanged = runBashBlock(
+      verifyBash,
+      (directory) => {
+        verifySetup(directory);
+        writeFileSync(
+          join(directory, '.opencode', 'flowguard.json'),
+          JSON.stringify({
+            schemaVersion: 'v1',
+            policy: { defaultMode: 'regulated', enforceRiskClassification: false },
+          }),
+        );
+      },
+      { env: afterEnv },
+    );
+    expect(otherFieldChanged.status).not.toBe(0);
+
+    const missingPolicyConfig = `${JSON.stringify({ schemaVersion: 'v1' }, null, 2)}\n`;
+    const missingPolicyMaterialized = `${JSON.stringify(
+      { schemaVersion: 'v1', policy: { defaultMode: 'regulated' } },
+      null,
+      2,
+    )}\n`;
+    const missingPolicyRollback = runBashBlock(
+      rollbackBash,
+      (directory) => {
+        const backup = join(directory, '.opencode', 'flowguard.json.pre-rollback-backup');
+        rmSync(backup, { force: true });
+        rmSync(`${backup}.sha256`, { force: true });
+        writeFileSync(join(directory, '.opencode', 'flowguard.json'), missingPolicyConfig);
+        writeFileSync(
+          join(directory, 'checksums-current.sha256'),
+          manifestLine(directory, CURRENT_TARBALL),
+        );
+        writeFileSync(
+          join(directory, 'checksums-target.sha256'),
+          manifestLine(directory, OLD_TARBALL),
+        );
+      },
+      {
+        env: beforeEnv,
+        afterRun: (directory) => {
+          expect(
+            existsSync(join(directory, '.opencode', 'flowguard.json.pre-rollback-backup')),
+          ).toBe(false);
+          expect(existsSync(join(directory, 'rollback-preflight-before.txt'))).toBe(false);
+        },
+      },
+    );
+    expect(missingPolicyRollback.status, missingPolicyRollback.output).not.toBe(0);
+    expect(missingPolicyRollback.output).toContain('requires an explicit policy section');
+    expect(missingPolicyRollback.marker).toBe('');
+
+    const missingPolicyVerify = runBashBlock(
+      verifyBash,
+      (directory) => {
+        const backup = join(directory, '.opencode', 'flowguard.json.pre-rollback-backup');
+        writeFileSync(backup, missingPolicyConfig);
+        writeFileSync(join(directory, '.opencode', 'flowguard.json'), missingPolicyMaterialized);
+        writeFileSync(
+          `${backup}.sha256`,
+          `${sha256(missingPolicyConfig)}  .opencode/flowguard.json.pre-rollback-backup\n`,
+        );
+        writeFileSync(join(directory, 'rollback-preflight-before.txt'), beforeLines);
+        writeFileSync(
+          join(directory, 'checksums-current.sha256'),
+          manifestLine(directory, CURRENT_TARBALL),
+        );
+        writeFileSync(
+          join(directory, 'checksums-target.sha256'),
+          manifestLine(directory, OLD_TARBALL),
+        );
+      },
+      { env: afterEnv },
+    );
+    expect(missingPolicyVerify.status, missingPolicyVerify.output).not.toBe(0);
+    expect(missingPolicyVerify.output).toContain('requires an explicit policy section');
+  });
+
   it('does not overwrite the active config with a corrupted backup or execute packages', () => {
     expect(restoreBash).toBeDefined();
     if (!restoreBash) return;
@@ -551,6 +885,148 @@ describe('install documentation checksum gates', () => {
     expect(preflightFails.status).not.toBe(0);
     expect(preflightFails.marker).toContain('inspect --rollback-preflight');
     expect(preflightFails.marker).not.toContain('flowguard install');
+  });
+
+  it('supports implicit-default rollback when policy exists but defaultMode is absent (PowerShell)', () => {
+    if (!rollbackPowershell || !verifyPowershell) return;
+    if (!pwshAvailable()) return;
+    const expectedHash = 'a'.repeat(64);
+    const beforeLines = [
+      'policy.current — requested=team effective=regulated source=central gate=human_gated resolutionReason=default_weaker_than_central centralMinimum=regulated',
+      'policy.target — requested=team effective=regulated source=central gate=human_gated resolutionReason=default_weaker_than_central centralMinimum=regulated',
+      'policyComparison: equal',
+      '',
+    ].join('\n');
+    const beforeEnv = {
+      STUB_CURRENT_POLICY_LINE:
+        'policy.current — requested=team effective=regulated source=central gate=human_gated resolutionReason=default_weaker_than_central centralMinimum=regulated',
+      STUB_TARGET_POLICY_LINE:
+        'policy.target — requested=team effective=regulated source=central gate=human_gated resolutionReason=default_weaker_than_central centralMinimum=regulated',
+    };
+    const afterEnv = {
+      STUB_CURRENT_POLICY_LINE:
+        'policy.current — requested=regulated effective=regulated source=repo gate=human_gated centralMinimum=regulated',
+      STUB_TARGET_POLICY_LINE:
+        'policy.target — requested=regulated effective=regulated source=repo gate=human_gated centralMinimum=regulated',
+    };
+    const implicitConfig = `${JSON.stringify({ schemaVersion: 'v1', policy: {} }, null, 2)}\n`;
+    const materializedConfig = `${JSON.stringify(
+      { schemaVersion: 'v1', policy: { defaultMode: 'regulated' } },
+      null,
+      2,
+    )}\n`;
+    const rollback = runPowershellBlock(rollbackPowershell, {
+      fileHashFor: () => expectedHash,
+      env: beforeEnv,
+      beforeRun: (directory) => {
+        writeFileSync(join(directory, '.opencode', 'flowguard.json'), implicitConfig);
+        writeFileSync(
+          join(directory, 'checksums-current.sha256'),
+          `${expectedHash}  ${CURRENT_TARBALL}\n`,
+        );
+        writeFileSync(
+          join(directory, 'checksums-target.sha256'),
+          `${expectedHash}  ${OLD_TARBALL}\n`,
+        );
+      },
+    });
+    expect(rollback.status, rollback.output).toBe(0);
+    expect(rollback.marker).toContain('--policy-mode regulated');
+
+    const verifySetup = (directory: string) => {
+      const backup = join(directory, '.opencode', 'flowguard.json.pre-rollback-backup');
+      writeFileSync(backup, implicitConfig);
+      writeFileSync(join(directory, '.opencode', 'flowguard.json'), materializedConfig);
+      writeFileSync(`${backup}.sha256`, `${expectedHash}\n`);
+      writeFileSync(join(directory, 'rollback-preflight-before.txt'), beforeLines);
+      writeFileSync(
+        join(directory, 'checksums-current.sha256'),
+        `${expectedHash}  ${CURRENT_TARBALL}\n`,
+      );
+      writeFileSync(
+        join(directory, 'checksums-target.sha256'),
+        `${expectedHash}  ${OLD_TARBALL}\n`,
+      );
+    };
+    const verified = runPowershellBlock(verifyPowershell, {
+      fileHashFor: () => expectedHash,
+      env: afterEnv,
+      beforeRun: verifySetup,
+    });
+    expect(verified.status, verified.output).toBe(0);
+    expect(verified.marker).toContain('flowguard doctor');
+
+    const wrongMode = runPowershellBlock(verifyPowershell, {
+      fileHashFor: () => expectedHash,
+      env: afterEnv,
+      beforeRun: (directory) => {
+        verifySetup(directory);
+        writeFileSync(
+          join(directory, '.opencode', 'flowguard.json'),
+          JSON.stringify({ schemaVersion: 'v1', policy: { defaultMode: 'team' } }),
+        );
+      },
+    });
+    expect(wrongMode.status, wrongMode.output).not.toBe(0);
+  });
+
+  it('rejects rollback when the entire policy section is absent before mutation in PowerShell', () => {
+    if (!rollbackPowershell || !verifyPowershell) return;
+    if (!pwshAvailable()) return;
+    const expectedHash = 'a'.repeat(64);
+    const missingPolicyConfig = `${JSON.stringify({ schemaVersion: 'v1' }, null, 2)}\n`;
+    const materializedConfig = `${JSON.stringify(
+      { schemaVersion: 'v1', policy: { defaultMode: 'regulated' } },
+      null,
+      2,
+    )}\n`;
+    const rollback = runPowershellBlock(rollbackPowershell, {
+      fileHashFor: () => expectedHash,
+      beforeRun: (directory) => {
+        const backup = join(directory, '.opencode', 'flowguard.json.pre-rollback-backup');
+        rmSync(backup, { force: true });
+        rmSync(`${backup}.sha256`, { force: true });
+        writeFileSync(join(directory, '.opencode', 'flowguard.json'), missingPolicyConfig);
+        writeFileSync(
+          join(directory, 'checksums-current.sha256'),
+          `${expectedHash}  ${CURRENT_TARBALL}\n`,
+        );
+        writeFileSync(
+          join(directory, 'checksums-target.sha256'),
+          `${expectedHash}  ${OLD_TARBALL}\n`,
+        );
+      },
+      afterRun: (directory) => {
+        expect(existsSync(join(directory, '.opencode', 'flowguard.json.pre-rollback-backup'))).toBe(
+          false,
+        );
+        expect(existsSync(join(directory, 'rollback-preflight-before.txt'))).toBe(false);
+      },
+    });
+    expect(rollback.status, rollback.output).not.toBe(0);
+    expect(rollback.output).toContain('Rollback requires an explicit policy section');
+    expect(rollback.marker).toBe('');
+
+    const verifySetup = (directory: string) => {
+      const backup = join(directory, '.opencode', 'flowguard.json.pre-rollback-backup');
+      writeFileSync(backup, missingPolicyConfig);
+      writeFileSync(join(directory, '.opencode', 'flowguard.json'), materializedConfig);
+      writeFileSync(`${backup}.sha256`, `${expectedHash}\n`);
+      writeFileSync(
+        join(directory, 'checksums-current.sha256'),
+        `${expectedHash}  ${CURRENT_TARBALL}\n`,
+      );
+      writeFileSync(
+        join(directory, 'checksums-target.sha256'),
+        `${expectedHash}  ${OLD_TARBALL}\n`,
+      );
+    };
+    const verified = runPowershellBlock(verifyPowershell, {
+      fileHashFor: () => expectedHash,
+      beforeRun: verifySetup,
+    });
+    expect(verified.status, verified.output).not.toBe(0);
+    expect(verified.output).toContain('Rollback requires an explicit policy section');
   });
 
   it('captures the central policy digest before rollback and detects changes during verification (Bash)', () => {

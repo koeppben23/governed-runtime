@@ -63,7 +63,7 @@ describe('doctor policy resolution checks', () => {
     expect(resolved).not.toMatch(/(^|\s)source=/);
   });
 
-  it('reports a central uplift with file source and resolution source distinct', async () => {
+  it('reports a configured weaker repo policy as a central-minimum error', async () => {
     const directory = await fs.mkdtemp(path.join(tmpDir, 'central-policy-'));
     const centralPath = path.join(directory, 'central-policy.json');
     await fs.writeFile(
@@ -85,12 +85,36 @@ describe('doctor policy resolution checks', () => {
       expect(configured).toContain('defaultMode=team');
       expect(configured).toContain('configScope=repo');
       expect(configured).toContain(`file=${cfgPath}`);
-      expect(resolved).toContain('requested=team');
-      expect(resolved).toContain('effective=regulated');
-      expect(resolved).toContain('resolutionSource=central');
-      expect(resolved).toContain('configScope=repo');
-      expect(resolved).toContain(`file=${cfgPath}`);
-      expect(resolved).toContain('centralMinimum=regulated');
+      expect(resolved).toContain('POLICY_BELOW_CENTRAL_MINIMUM');
+      expect(resolved).toContain("Configured policy mode 'team'");
+    } finally {
+      if (previous === undefined) delete process.env.FLOWGUARD_POLICY_PATH;
+      else process.env.FLOWGUARD_POLICY_PATH = previous;
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('reports central uplift for the implicit default with file and resolution sources distinct', async () => {
+    const directory = await fs.mkdtemp(path.join(tmpDir, 'central-default-'));
+    const centralPath = path.join(directory, 'central-policy.json');
+    await fs.writeFile(
+      centralPath,
+      JSON.stringify({ schemaVersion: 'v1', minimumMode: 'regulated' }),
+      'utf-8',
+    );
+    const previous = process.env.FLOWGUARD_POLICY_PATH;
+    process.env.FLOWGUARD_POLICY_PATH = centralPath;
+    try {
+      const config = FlowGuardConfigSchema.parse({ schemaVersion: 'v1' });
+      const cfgPath = '/repo/.opencode/flowguard.json';
+      const checks = await buildDoctorPolicyResolutionChecks(config, cfgPath, 'repo');
+      const resolved = checks.find((check) => check.check === 'policy-resolved');
+      expect(resolved?.status).toBe('info');
+      expect(resolved?.detail).toContain('requested=team');
+      expect(resolved?.detail).toContain('effective=regulated');
+      expect(resolved?.detail).toContain('resolutionSource=central');
+      expect(resolved?.detail).toContain('resolutionReason=default_weaker_than_central');
+      expect(resolved?.detail).toContain('centralMinimum=regulated');
     } finally {
       if (previous === undefined) delete process.env.FLOWGUARD_POLICY_PATH;
       else process.env.FLOWGUARD_POLICY_PATH = previous;

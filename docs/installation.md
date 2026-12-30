@@ -14,7 +14,7 @@ boundary.
 
 ## Prerequisites
 
-- Node.js 22.19+ (or Node.js 24.x)
+- Node.js `^22.19.0 || ^24.0.0` (22.19+ within 22.x, or 24.x; Node 20, 23, 25 and 26 are not supported)
 - npm 10.x or 11.x
 - OpenCode V2 (native API package baseline and native CLI smoke candidate are
   pinned in `.sdk-baselines/opencode/`; see
@@ -64,12 +64,17 @@ starts, so the installer's own check protects artifact writes but is not the
 first boundary:
 
 ```bash
-sha256sum -c checksums.sha256
+TARBALL=./flowguard-core-{version}.tgz
+CHECKSUMS=./checksums.sha256
+EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
+test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
 ```
 
-On macOS use `shasum -a 256 -c checksums.sha256`; on Windows compare
-`Get-FileHash .\flowguard-core-{version}.tgz -Algorithm SHA256` with
-`checksums.sha256`. Do not run the installer when manual verification fails.
+On macOS replace `sha256sum "$TARBALL"` with `shasum -a 256 "$TARBALL"`; on
+Windows compare `Get-FileHash .\flowguard-core-{version}.tgz -Algorithm SHA256`
+with the single well-formed manifest entry and reject malformed or duplicate
+entries. Do not run the installer when manual verification fails.
 
 For automated integrity verification with an explicit checksum path, use the
 `--checksums-file` flag:
@@ -330,14 +335,19 @@ verification from that directory before installing or executing any package
 code:
 
 ```bash
-cd vendor
-sha256sum -c checksums.sha256
-cd ..
+(cd vendor &&
+TARBALL=./flowguard-core-{version}.tgz
+CHECKSUMS=./checksums.sha256
+EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
+test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
+)
 ```
 
-On macOS use `shasum -a 256 -c checksums.sha256`; on Windows compare
-`Get-FileHash .\vendor\flowguard-core-{version}.tgz -Algorithm SHA256` with the
-hash in `vendor\checksums.sha256`. Do not install when verification fails.
+On macOS replace `sha256sum "$TARBALL"` with `shasum -a 256 "$TARBALL"`; on
+Windows compare `Get-FileHash .\vendor\flowguard-core-{version}.tgz -Algorithm SHA256`
+with the single well-formed entry in `vendor\checksums.sha256` and reject
+malformed or duplicate entries. Do not install when verification fails.
 
 ### 2. Install as a Project Dependency
 

@@ -104,8 +104,9 @@ describe('semantic documentation consistency', () => {
       'https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3',
     );
     expect(guide).toContain('flowguard-core-2.0.0-tp.3.tgz');
-    expect(guide).toContain('sha256sum -c checksums.sha256');
-    expect(guide.indexOf('sha256sum -c checksums.sha256')).toBeLessThan(
+    expect(guide).toContain('EXPECTED_SHA256');
+    expect(guide).toContain('ACTUAL_SHA256');
+    expect(guide.indexOf('EXPECTED_SHA256')).toBeLessThan(
       guide.indexOf('npx --package ./flowguard-core-2.0.0-tp.3.tgz'),
     );
     expect(normalizedGuide).toContain('## What v2.0.0-tp.3 Does Not Include');

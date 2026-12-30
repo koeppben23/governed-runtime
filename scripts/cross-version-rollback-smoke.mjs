@@ -8,7 +8,8 @@
  * workflow in an isolated environment through the current CLI's read-only
  * rollback preflight and the older installer. It proves:
  * - configured regulated policy survives the rollback;
- * - central-minimum uplift survives the rollback under the target runtime;
+ * - an implicit default is safely uplifted by a central minimum and the target
+ *   rollback materializes that exact effective mode without weakening it;
  * - incompatible configurations are rejected before mutation;
  * - an unsafe rollback without explicit policy is detected, the backup is
  *   validated before restore, and the previous artifact is reinstalled.
@@ -172,6 +173,7 @@ export function evaluateRollbackEvidence({
   centralPolicyBefore,
   centralPolicyAfter,
   targetDoctorStatus,
+  allowImplicitDefaultModeMaterialization = false,
 }) {
   const failures = [];
   let configBefore;
@@ -184,21 +186,54 @@ export function evaluateRollbackEvidence({
       `configuration is not readable after rollback: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
+  const normalizedCurrent = parseTargetPolicyEvidence(currentPolicy);
+  const normalizedBefore = parseTargetPolicyEvidence(targetPolicyBefore);
+  const normalizedAfter = parseTargetPolicyEvidence(targetPolicyAfter);
+  let implicitMaterialization = false;
   if (
     configBefore !== undefined &&
     configAfter !== undefined &&
     !isDeepStrictEqual(configBefore, configAfter)
   ) {
-    failures.push('persisted configuration changed during rollback');
+    const isRecord = (value) =>
+      value !== null && typeof value === 'object' && !Array.isArray(value);
+    if (
+      allowImplicitDefaultModeMaterialization &&
+      isRecord(configBefore) &&
+      isRecord(configAfter) &&
+      isRecord(configBefore.policy) &&
+      isRecord(configAfter.policy) &&
+      configBefore.policy.defaultMode === undefined &&
+      typeof configAfter.policy.defaultMode === 'string' &&
+      normalizedBefore !== null &&
+      configAfter.policy.defaultMode === normalizedBefore.effective
+    ) {
+      const afterWithoutMode = JSON.parse(JSON.stringify(configAfter));
+      delete afterWithoutMode.policy.defaultMode;
+      implicitMaterialization = isDeepStrictEqual(afterWithoutMode, configBefore);
+    }
+    if (!implicitMaterialization) {
+      failures.push('persisted configuration changed during rollback');
+    }
   }
-  const normalizedCurrent = parseTargetPolicyEvidence(currentPolicy);
-  const normalizedBefore = parseTargetPolicyEvidence(targetPolicyBefore);
-  const normalizedAfter = parseTargetPolicyEvidence(targetPolicyAfter);
   if (normalizedCurrent === null) {
     failures.push('current runtime effective security baseline could not be resolved');
   }
   if (normalizedBefore === null || normalizedAfter === null) {
     failures.push('target runtime effective policy could not be resolved before or after rollback');
+  } else if (implicitMaterialization) {
+    const preservedProtectedPolicy =
+      normalizedBefore.effective === normalizedAfter.effective &&
+      normalizedBefore.gate === normalizedAfter.gate &&
+      normalizedBefore.centralMinimum === normalizedAfter.centralMinimum &&
+      normalizedAfter.requested === normalizedAfter.effective &&
+      normalizedAfter.source === 'repo' &&
+      normalizedAfter.resolutionReason === null;
+    if (!preservedProtectedPolicy) {
+      failures.push(
+        `target runtime effective policy changed during implicit materialization: before=${JSON.stringify(normalizedBefore)} after=${JSON.stringify(normalizedAfter)}`,
+      );
+    }
   } else if (!isDeepStrictEqual(normalizedBefore, normalizedAfter)) {
     failures.push(
       `target runtime effective policy changed: before=${JSON.stringify(normalizedBefore)} after=${JSON.stringify(normalizedAfter)}`,
@@ -433,6 +468,7 @@ function verifyRollbackInstallAndEvidence({
   protectionClassificationBefore,
   centralPolicyBefore,
   restoreOnFailure = true,
+  allowImplicitDefaultModeMaterialization = false,
 }) {
   const configAfterRaw = readFileSync(configPath, 'utf-8');
   let targetPolicyAfter = null;
@@ -459,6 +495,7 @@ function verifyRollbackInstallAndEvidence({
     centralPolicyAfter:
       env.FLOWGUARD_POLICY_PATH === undefined ? 'unset' : sha256File(env.FLOWGUARD_POLICY_PATH),
     targetDoctorStatus: targetDoctor.status ?? 1,
+    allowImplicitDefaultModeMaterialization,
   });
   if (!evidence.ok && restoreOnFailure) {
     restoreBackupValidated(backupPath, backupHashPath, configPath, sha256File(backupPath));
@@ -563,6 +600,9 @@ async function runPositiveCentralUpliftScenario({ currentArtifact, targetArtifac
   installCurrent(currentArtifact, repo, env, 'team');
   const configPath = join(repo, '.opencode', 'flowguard.json');
   applySecurityOverrides(configPath);
+  const configWithoutMode = JSON.parse(readFileSync(configPath, 'utf-8'));
+  delete configWithoutMode.policy.defaultMode;
+  writeFileSync(configPath, `${JSON.stringify(configWithoutMode, null, 2)}\n`, 'utf-8');
   const centralPolicyPath = join(workRoot, 'central-policy.json');
   writeFileSync(
     centralPolicyPath,
@@ -571,7 +611,6 @@ async function runPositiveCentralUpliftScenario({ currentArtifact, targetArtifac
   );
   env.FLOWGUARD_POLICY_PATH = centralPolicyPath;
   const { configBeforeRaw, backupPath, backupHashPath } = writeBackup(configPath);
-  const configuredMode = JSON.parse(configBeforeRaw).policy.defaultMode;
   const centralPolicyBefore = sha256File(centralPolicyPath);
   const before = runPreflight(currentArtifact, targetArtifact, repo, env);
   if (
@@ -585,7 +624,8 @@ async function runPositiveCentralUpliftScenario({ currentArtifact, targetArtifac
       `central minimum did not resolve as expected: ${JSON.stringify(before)}`,
     );
   }
-  runRollbackInstall(targetArtifact, repo, env, configuredMode);
+  const rollbackMode = before.targetPolicy.effective;
+  runRollbackInstall(targetArtifact, repo, env, rollbackMode);
   const result = verifyRollbackInstallAndEvidence({
     currentArtifact,
     targetArtifact,
@@ -599,20 +639,53 @@ async function runPositiveCentralUpliftScenario({ currentArtifact, targetArtifac
     targetPolicyBefore: before.targetPolicy,
     protectionClassificationBefore: before.protectionClassification,
     centralPolicyBefore,
+    allowImplicitDefaultModeMaterialization: true,
   });
   if (!result.evidence.ok) {
     throw new CrossVersionRollbackError(
-      `central uplift rollback failed verification: ${result.evidence.failures.join('; ')}`,
+      `central implicit-default uplift rollback failed verification: ${result.evidence.failures.join('; ')}`,
     );
   }
   return {
-    name: 'positive-central-uplift',
-    configuredMode,
+    name: 'positive-implicit-default-central-uplift',
+    configuredMode: 'implicit-default',
+    materializedMode: rollbackMode,
     currentPolicy: before.currentPolicy,
     targetPolicyBefore: before.targetPolicy,
     targetPolicyAfter: result.targetPolicyAfter,
     protectionClassification: before.protectionClassification,
     targetDoctorStatus: result.targetDoctorStatus,
+  };
+}
+
+function runNegativeMissingPolicySectionScenario({ currentArtifact, targetArtifact, root }) {
+  const workRoot = join(root, 'negative-missing-policy-section');
+  mkdirSync(workRoot, { recursive: true });
+  const repo = setupWorkspace(workRoot);
+  const env = createEnvironment(workRoot);
+  installCurrent(currentArtifact, repo, env, 'team');
+  const configPath = join(repo, '.opencode', 'flowguard.json');
+  const configWithoutPolicy = `${JSON.stringify({ schemaVersion: 'v1' }, null, 2)}\n`;
+  writeFileSync(configPath, configWithoutPolicy, 'utf-8');
+  const before = runPreflight(currentArtifact, targetArtifact, repo, env, false);
+  if (
+    before.ok === true ||
+    before.code !== 'CURRENT_CONFIG_INVALID' ||
+    !String(before.reason ?? '').includes('explicit policy section')
+  ) {
+    throw new CrossVersionRollbackError(
+      `missing policy section was not rejected explicitly: ${JSON.stringify(before)}`,
+    );
+  }
+  if (readFileSync(configPath, 'utf-8') !== configWithoutPolicy) {
+    throw new CrossVersionRollbackError(
+      'missing-policy preflight changed the persisted configuration',
+    );
+  }
+  return {
+    name: 'negative-missing-policy-section-preflight',
+    code: before.code,
+    reason: before.reason,
   };
 }
 
@@ -624,6 +697,9 @@ function runNegativeCentralPolicyMutationScenario({ currentArtifact, targetArtif
   installCurrent(currentArtifact, repo, env, 'team');
   const configPath = join(repo, '.opencode', 'flowguard.json');
   applySecurityOverrides(configPath);
+  const configWithoutMode = JSON.parse(readFileSync(configPath, 'utf-8'));
+  delete configWithoutMode.policy.defaultMode;
+  writeFileSync(configPath, `${JSON.stringify(configWithoutMode, null, 2)}\n`, 'utf-8');
   const centralPolicyPath = join(workRoot, 'central-policy.json');
   writeFileSync(
     centralPolicyPath,
@@ -632,10 +708,9 @@ function runNegativeCentralPolicyMutationScenario({ currentArtifact, targetArtif
   );
   env.FLOWGUARD_POLICY_PATH = centralPolicyPath;
   const { configBeforeRaw, backupPath, backupHashPath } = writeBackup(configPath);
-  const configuredMode = JSON.parse(configBeforeRaw).policy.defaultMode;
   const centralPolicyBefore = sha256File(centralPolicyPath);
   const before = runPreflight(currentArtifact, targetArtifact, repo, env);
-  runRollbackInstall(targetArtifact, repo, env, configuredMode);
+  runRollbackInstall(targetArtifact, repo, env, before.targetPolicy.effective);
   // Simulate a central policy change during the rollback window without
   // changing policy semantics, so only digest verification can detect it.
   writeFileSync(
@@ -657,6 +732,7 @@ function runNegativeCentralPolicyMutationScenario({ currentArtifact, targetArtif
     protectionClassificationBefore: before.protectionClassification,
     centralPolicyBefore,
     restoreOnFailure: false,
+    allowImplicitDefaultModeMaterialization: true,
   });
   if (
     result.evidence.ok ||
@@ -827,13 +903,24 @@ async function runCrossVersionRollbackSmoke(options) {
       targetArtifact,
       root,
     });
+    const negativeMissingPolicy = runNegativeMissingPolicySectionScenario({
+      currentArtifact,
+      targetArtifact,
+      root,
+    });
     const negative = runNegativeScenarios({ currentArtifact, targetArtifact, root });
     const negativeCentralPolicy = runNegativeCentralPolicyMutationScenario({
       currentArtifact,
       targetArtifact,
       root,
     });
-    return { positiveRegulated, positiveCentral, negative, negativeCentralPolicy };
+    return {
+      positiveRegulated,
+      positiveCentral,
+      negativeMissingPolicy,
+      negative,
+      negativeCentralPolicy,
+    };
   } finally {
     if (options.keep !== true) rmSync(root, { recursive: true, force: true });
   }

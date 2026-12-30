@@ -9,6 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Enforce central policy minimums by effective protection dimensions instead
+  of policy-mode names or numeric rank: reject `team-ci` in CI against a central
+  `team` floor, reject configured repo policies and config overrides that
+  weaken a central minimum, re-check immutable session snapshots, and apply the
+  same effective-policy check to every installer path (including preserved
+  configurations) while allowing only implicit defaults to uplift safely; align
+  the cross-version rollback gate and public Bash/PowerShell rollback guide
+  with this contract by rejecting configured weaker repo policies, preserving
+  the positive rollback checks, allowing only the controlled materialization of
+  the preflight effective target mode when an existing `policy` section omits
+  `defaultMode`, rejecting a fully omitted `policy` section before any mutation,
+  and requiring effective policy, gate, and central-minimum equality after
+  rollback.
+- Reject empty and whitespace-only FlowGuard configuration files through the
+  real doctor CLI on every host and scope instead of skipping validation for a
+  non-null empty read.
+- Require strict SHA-256 manifest verification before any package code executes
+  in the Codex Cloud setup, validate the versioned artifact filename and
+  embedded package version plus HTTPS remote sources before `npm`, reject
+  missing/malformed/duplicate/mismatched checksum evidence, remove repackaging,
+  and pass the exact verified versioned tarball plus manifest to the real
+  FlowGuard installer; enforce the stable package Node contract
+  `^22.19.0 || ^24.0.0` including prerelease rejection in bootstrap paths, add
+  negative engine-strict distribution checks, and tighten the active
+  installation guides to bind verification to the exact tarball with the strict
+  manifest parser and real Bash/macOS checksum programs, rejecting malformed,
+  duplicate and mismatched entries before execution.
 - Harden cross-version rollback: add the read-only
   `inspect --rollback-preflight` command that binds the target tarball to its
   manifest entry, checks configuration compatibility against the target

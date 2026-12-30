@@ -163,9 +163,13 @@ See [docs/experimental-acp.md](./experimental-acp.md) for research findings.
 # Download from your approved release source
 #    (e.g., GitHub Releases, internal artifact store)
 
-# Verify checksum manually, or keep checksums.sha256 next to the tarball so
-# the FlowGuard installer verifies it by default.
-sha256sum -c checksums.sha256
+# Required before the first npx execution. The strict manifest check rejects
+# malformed lines and requires exactly one entry for the executed tarball.
+TARBALL=./flowguard-core-{version}.tgz
+CHECKSUMS=./checksums.sha256
+EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
+test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
 ```
 
 ### 2. Initialize OpenCode Integration (Standard)
@@ -186,6 +190,16 @@ npx --package ./flowguard-core-{version}.tgz flowguard install \
 By default the installer verifies the tarball against `checksums.sha256` in the
 same directory as the tarball. Use `--checksums-file <path>` for a non-adjacent
 checksum file. Missing or mismatched checksum evidence blocks installation.
+
+**Trust basis:** `checksums.sha256` is an integrity manifest published alongside
+the exact release artifact. Obtain both from the same approved release source
+(such as the matching GitHub Release, internal artifact store, or an approved
+mirror) and verify the source itself against the release record, tag, and
+provenance attestation when available. A manifest from an untrusted mirror only
+proves consistency with that mirror; it does not independently establish
+authenticity. FlowGuard binds verification to the exact filename and SHA-256
+entry before package execution, but does not replace release-signature or
+distribution-channel trust.
 
 The installer:
 

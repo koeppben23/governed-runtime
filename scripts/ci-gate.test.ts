@@ -409,6 +409,11 @@ describe('required ci-gate documentation enforcement', () => {
     expect(nodeCompat).toContain('workflow_call:');
     expect(nodeCompat).toContain("node: '22.19.0'");
     expect(nodeCompat).toContain("node: '24.0.0'");
+    for (const unsupported of ["node: '20'", "node: '22.18.0'", "node: '23'", "node: '25'"]) {
+      expect(nodeCompat).toContain(unsupported);
+    }
+    expect(nodeCompat).toContain('expect_failure: true');
+    expect(nodeCompat).toContain('EBADENGINE');
     expect(nodeCompat).not.toContain('>/dev/null 2>&1');
     const onboarding = requiredJob('onboarding-smoke');
     expect(onboarding.strategy?.matrix.include).toEqual(

@@ -67,24 +67,49 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - node: '20'
+            status: unsupported-runtime
+            expect_failure: true
+            continue-on-error: false
+            engine_strict: true
+          - node: '22.18.0'
+            status: unsupported-runtime
+            expect_failure: true
+            continue-on-error: false
+            engine_strict: true
+          - node: '23'
+            status: unsupported-runtime
+            expect_failure: true
+            continue-on-error: false
+            engine_strict: true
+          - node: '25'
+            status: unsupported-runtime
+            expect_failure: true
+            continue-on-error: false
+            engine_strict: true
           - node: '22.19.0'
             status: supported-runtime-minimum
+            expect_failure: false
             continue-on-error: false
             engine_strict: true
           - node: '22'
             status: supported-runtime
+            expect_failure: false
             continue-on-error: false
             engine_strict: true
           - node: '24.0.0'
             status: supported-runtime-minimum
+            expect_failure: false
             continue-on-error: false
             engine_strict: true
           - node: '24'
             status: supported-runtime
+            expect_failure: false
             continue-on-error: false
             engine_strict: true
           - node: '26'
             status: forward-compatibility-probe
+            expect_failure: false
             continue-on-error: true
             engine_strict: false
     steps:
@@ -104,16 +129,36 @@ jobs:
           mkdir /tmp/compat-test && cd /tmp/compat-test
           npm init -y
           npm config set engine-strict ${{ matrix.engine_strict }}
-          npm install "$GITHUB_WORKSPACE/flowguard-core-"*.tgz
-          node --input-type=module -e "
-            await import('@flowguard/core');
-            await import('@flowguard/core/integration');
-            await import('@flowguard/core/integration/tools');
-            await import('@flowguard/core/testing');
-            await import('@flowguard/core/tsa');
-          "
-          npx flowguard --help
-          echo "ok: artifact install and import on Node ${{ matrix.node }} (status: ${{ matrix.status }})"
+          if [ "${{ matrix.expect_failure }}" = "true" ]; then
+            set +e
+            install_output=$(npm install "$GITHUB_WORKSPACE/flowguard-core-"*.tgz 2>&1)
+            install_status=$?
+            set -e
+            printf '%s\n' "$install_output"
+            if [ "$install_status" -eq 0 ]; then
+              echo "::error::expected engine-strict rejection on Node ${{ matrix.node }}"
+              exit 1
+            fi
+            grep -q 'EBADENGINE' <<< "$install_output"
+            grep -Fq '22.19.0' <<< "$install_output"
+            grep -Fq '24.0.0' <<< "$install_output"
+            if [ -d node_modules/@flowguard/core ]; then
+              echo "::error::unsupported Node installed package content despite expected rejection"
+              exit 1
+            fi
+            echo "ok: engine-strict rejected artifact on Node ${{ matrix.node }} with EBADENGINE (status: ${{ matrix.status }})"
+          else
+            npm install "$GITHUB_WORKSPACE/flowguard-core-"*.tgz
+            node --input-type=module -e "
+              await import('@flowguard/core');
+              await import('@flowguard/core/integration');
+              await import('@flowguard/core/integration/tools');
+              await import('@flowguard/core/testing');
+              await import('@flowguard/core/tsa');
+            "
+            npx flowguard --help
+            echo "ok: artifact install and import on Node ${{ matrix.node }} (status: ${{ matrix.status }})"
+          fi
         continue-on-error: ${{ matrix.continue-on-error }}
 
       - name: Report failure

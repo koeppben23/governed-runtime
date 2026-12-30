@@ -86,11 +86,11 @@ parity, operator UI and reviewer acceptance remain NOT_VERIFIED. See
 
 ### Prerequisites
 
-| Component         | Requirement                                 | Status                  |
-| ----------------- | ------------------------------------------- | ----------------------- |
-| **Runtime**       | Supported host runtime                      | Customer Responsibility |
-| **Node.js / Bun** | Node.js 22.19+ or Bun                       | Customer Responsibility |
-| **Filesystem**    | Read/write access to installation directory | Customer Responsibility |
+| Component      | Requirement                                                  | Status                  |
+| -------------- | ------------------------------------------------------------ | ----------------------- |
+| **Runtime**    | Supported host runtime                                       | Customer Responsibility |
+| **Node.js**    | `^22.19.0 \|\| ^24.0.0` (Node 20, 23, 25 and 26 unsupported) | Customer Responsibility |
+| **Filesystem** | Read/write access to installation directory                  | Customer Responsibility |
 
 ### Runtime Characteristics
 
