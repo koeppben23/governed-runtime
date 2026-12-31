@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add targeted policy-resolver tests for config-to-hydrate option mapping,
+  explicit false/zero/empty overrides, hydrate degradation, and canonical
+  warning logs so the file's individual mutation score exceeds the 80%
+  admission threshold without changing thresholds or runtime behavior.
 - Prepare the `v2.0.0-tp.4` Technical Preview release from the current
   `develop` integration state: synchronize `VERSION`, `package.json`,
   `package-lock.json`, README, product documents and install examples to
