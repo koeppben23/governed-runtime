@@ -4,6 +4,13 @@ This guide contains the host-specific installation, activation, and trust
 details. Start with [Installation](./installation.md) for release artifact
 verification and the standard install path.
 
+OpenCode is the official primary reference integration, with recorded native
+end-to-end acceptance scoped to OpenCode CLI/Server `2.2.5` on macOS arm64. The
+Claude Code and Codex sections below are **experimental** integrations: installer,
+doctor, packaging and validation paths exist, but native end-to-end governance
+acceptance remains `NOT_VERIFIED` and neither host is part of the official
+supported scope. See [Host Support Scope](./support-model.md).
+
 All commands invoke FlowGuard through `npx` with the verified tarball
 (`--package <tarball>`); installation does not add the `flowguard` binary to
 PATH. For repository scope, change into
@@ -24,7 +31,7 @@ the install before writes. Use the same `--host` and `--install-scope` for
 installation/configuration warnings while runtime/trust readiness remains
 explicitly `NOT_VERIFIED`.
 
-## Claude Code
+## Claude Code (Experimental)
 
 Install the approved local artifact with the Claude Code target:
 
@@ -54,7 +61,7 @@ If that CLI is unavailable in the verification environment, record the check as
 surface only; validated, obligation-bound `ReviewFindings` remain the review
 completion authority.
 
-## Codex
+## Codex (Experimental)
 
 Install and register the local Codex plugin:
 

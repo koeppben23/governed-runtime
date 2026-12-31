@@ -1,5 +1,11 @@
 # FlowGuard v2.0.0-tp.3 — Published Artifact Guide
 
+> **Not recommended for new installations or rollback.** This historical artifact
+> is retained for reference and existing-installation guidance. It contains older
+> security-relevant dependency versions and predates later safety changes. Use a
+> matching `develop` build for evaluation or the corrected successor release once
+> published. The published tag and artifact remain unchanged.
+
 > **Version-bound documentation supplement.** This guide describes the immutable
 > published artifact `v2.0.0-tp.3` (GitHub Releases, published 2026-11-26). It
 > lives on `develop` so the published tag is not modified; the snapshot version

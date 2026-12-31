@@ -2,10 +2,13 @@
 
 AI-assisted engineering with deterministic workflow control, fail-closed enforcement, and audit evidence.
 
-FlowGuard is a host-aware governance runtime. It originated with OpenCode as the
-strongest synchronous enforcement path and now supports Claude Code and Codex
-through MCP, hooks, and native packaging with hook-gated, platform-limited
-guarantees.
+FlowGuard is a host-aware governance runtime. OpenCode is the official primary
+reference integration and provides the strongest synchronous enforcement path,
+with recorded native end-to-end acceptance scoped to OpenCode CLI/Server `2.2.5`
+on macOS arm64. Claude Code and Codex are experimental integrations using MCP,
+hooks, and native packaging with hook-gated, platform-limited guarantees; their
+native end-to-end acceptance remains `NOT_VERIFIED` and they are not part of the
+official supported scope. See [Host Support Scope](./docs/support-model.md).
 
 ---
 
@@ -66,9 +69,9 @@ Existing AI tools leave these questions unanswered. The platform closes this gap
 
 ### Enterprise Integration
 
-- **Host-aware** — TypeScript governance runtime for supported host environments; OpenCode currently provides the strongest synchronous enforcement path
-- **Multi-host packaging** — Claude Code and Codex are supported through MCP, hooks, and native plugin packaging with hook-gated, platform-limited guarantees
-- **Pipeline-ready** — headless mode via supported host CLIs and OpenCode SDK (`POST /session/:id/command`)
+- **Host-aware** — TypeScript governance runtime for AI coding hosts; OpenCode is the official primary reference integration and provides the strongest synchronous enforcement path
+- **Experimental host packaging** — Claude Code and Codex are experimental integrations using MCP, hooks, and native plugin packaging with hook-gated, platform-limited guarantees; native end-to-end acceptance remains `NOT_VERIFIED`
+- **Pipeline-ready** — headless mode via the OpenCode CLI and SDK (`POST /session/:id/command`)
 - **Profile auto-detection** — repository signals (pom.xml, angular.json, tsconfig.json) resolve the right profile
 - **Extensible** — register custom `FlowGuardProfile` implementations through the public in-process `ProfileRegistry`/`defaultProfileRegistry` API for stack detection and LLM guidance; configuration files do not load code, reason codes, or custom check executors
 - **Self-hosted** — runs locally with filesystem-first operation. Optional remote JWKS fetches occur only when `identityProvider.mode = jwks` with `jwksUri`; otherwise runtime behavior is offline.
@@ -393,7 +396,7 @@ This gives operators and compliance stakeholders a concrete vocabulary for syste
 - **Not a compliance certification.** FlowGuard provides building blocks for auditable workflows (hash chains, evidence gates, four-eyes enforcement). It does not certify compliance with any specific standard (MaRisk, BAIT, DORA, GoBD, BSI C5, SOC 2, ISO 27001, etc.). Organizations must assess whether FlowGuard's controls satisfy their specific requirements. FlowGuard supports compliance programs — it does not replace them.
 - **LLM output quality is outside FlowGuard's scope.** FlowGuard governs the workflow around AI-assisted development. It does not validate, verify, or guarantee the correctness of LLM-generated code.
 - **Workspace-local by design.** Sessions are bound to a filesystem workspace and individual OpenCode session. Enterprise multi-user coordination happens through customer-managed repositories, shared policy files, CI pipelines, and audit export. No built-in multi-user server deployment.
-- **Host-aware.** FlowGuard runs within supported AI coding tools. OpenCode provides the strongest synchronous enforcement path. Claude Code and Codex are supported through MCP, hooks, and native packaging with hook-gated, platform-limited guarantees. FlowGuard does not run standalone.
+- **Host-aware.** FlowGuard runs within AI coding tools. OpenCode is the official primary reference integration and provides the strongest synchronous enforcement path. Claude Code and Codex are experimental integrations using MCP, hooks, and native packaging with hook-gated, platform-limited guarantees; native end-to-end acceptance remains `NOT_VERIFIED`. FlowGuard does not run standalone.
 - **No pipeline orchestration.** FlowGuard provides CI-aware policy behavior (`team-ci`) but does not include pipeline orchestration, job management, or hosted control-plane services. Integration with external CI systems is via headless mode.
 - **Archive verification is local.** Archive integrity checks (`verifyArchive()`) run locally. Release package provenance is separately attested via GitHub Release signatures, but session verification remains local.
 - **Central policy distribution is baseline-only.** FlowGuard supports explicit central policy minimum enforcement via `FLOWGUARD_POLICY_PATH`, but it is not a full enterprise policy control plane (no admin UI, remote server, RBAC, or fleet management). See `docs/enterprise-readiness.md` and `docs/admin-model.md`.

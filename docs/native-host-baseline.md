@@ -21,7 +21,9 @@ human-readable projection that must be updated with them in the same change.
   repository records an explicit classification for it. The V2 API baseline is
   not a claim that every 2.2.x binary is accepted.
 - Installed-host acceptance remains version- and host-bound. See
+  [Host Support Scope](./support-model.md),
   [Platform Limitations](./platform-limitations.md) and the host-probe records
-  for the scope of any accepted evidence.
+  for the scope of any accepted evidence. The pinned CLI candidate value does
+  not by itself extend the official OpenCode support scope.
 - `.sdk-baselines/opencode/README.md` documents the guard and update workflow for
   these files. Do not duplicate or override their values in another document.

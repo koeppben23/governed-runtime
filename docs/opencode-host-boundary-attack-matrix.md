@@ -27,8 +27,10 @@ binding, retry, closure and quarantine checks run at canonical owners through
 semantic fixtures. Read-only rich results remain intact with diagnostic-only
 cached scope; authoritative completions and before-hooks retain fresh lookup.
 Regular V2 edit-error history does not yet prove completion and leaves mutations
-unresolved. Operator UI origin, reviewer assurance and installed INACTIVE parity
-remain **NOT_VERIFIED**; supported ACTIVE V2 and merge remain **NO-GO**.
+unresolved. At the time of this pass, operator UI origin, reviewer assurance and
+installed INACTIVE parity remained **NOT_VERIFIED**, and supported ACTIVE V2 and
+merge were **NO-GO**. This historical ledger does not itself extend the current
+[Host Support Scope](./support-model.md).
 
 The matrix treats the OpenCode host as an external, adversarial protocol
 boundary: the host may drop hooks, redeliver calls, emit different payloads,

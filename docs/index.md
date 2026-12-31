@@ -1,10 +1,13 @@
 # FlowGuard Documentation
 
 Welcome to the FlowGuard documentation. FlowGuard is a host-aware, deterministic,
-fail-closed workflow engine for AI-assisted software delivery. OpenCode currently
-provides the strongest synchronous enforcement path; Claude Code and Codex are
-supported through MCP, hooks, and native packaging with hook-gated,
-platform-limited guarantees.
+fail-closed workflow engine for AI-assisted software delivery. OpenCode is the
+official primary reference integration, with recorded native end-to-end
+acceptance scoped to OpenCode CLI/Server `2.2.5` on macOS arm64. Claude Code and
+Codex are experimental integrations using MCP, hooks, and native packaging;
+their native end-to-end acceptance remains `NOT_VERIFIED` and they are not part
+of the official supported scope. See the
+[Support Model](./support-model.md).
 
 ## Getting Started
 
@@ -29,8 +32,9 @@ Learn how to install and configure FlowGuard.
 
 ### [Quick Start](./quick-start.md)
 
-Verify the artifact, install for a supported host, check readiness with
-`doctor`, and follow the first governed OpenCode session walkthrough.
+Verify the artifact, install for the officially supported OpenCode reference
+integration, check readiness with `doctor`, and follow the first governed
+OpenCode session walkthrough.
 
 ## User Guide
 

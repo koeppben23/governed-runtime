@@ -1,10 +1,14 @@
 # Multi-Platform Deployment Guide
 
-FlowGuard supports three host platforms with different integration mechanisms.
-This guide covers installation and configuration for each. OpenCode is the
-strongest synchronous-enforcement host; Claude Code and Codex are hook-gated
-and platform-limited (see `docs/platform-limitations.md` for the boundary
-conditions).
+FlowGuard includes three host integration mechanisms. This guide covers
+installation and configuration for each. OpenCode is the official primary
+reference integration and the only host in the official supported scope;
+recorded native end-to-end acceptance is bound to OpenCode CLI/Server `2.2.5` on
+macOS arm64. Claude Code and Codex are experimental, hook-gated integrations:
+native end-to-end governance acceptance remains `NOT_VERIFIED` and they are not
+part of the official supported scope. See
+[Host Support Scope](./support-model.md) and
+[Platform Limitations](./platform-limitations.md) for the boundary conditions.
 
 ## Platform Comparison
 
@@ -103,7 +107,7 @@ FlowGuard-side verification.
 
 ---
 
-## Claude Code
+## Claude Code (Experimental)
 
 Claude Code reads `.claude/hooks.json` and `.claude/mcp.json` from the
 workspace root. After installing FlowGuard via the OpenCode-global install
@@ -273,7 +277,7 @@ echo '{"jsonrpc":"2.0","method":"tools/list","id":1}' | flowguard-mcp
 
 ---
 
-## Codex (Local)
+## Codex (Local, Experimental)
 
 ### Installation
 
@@ -367,13 +371,15 @@ echo '{"tool_name":"Bash","tool_input":{},"session_id":"s","cwd":"/project"}' \
   | flowguard-hook-pre
 ```
 
-Codex runtime support is **NOT_VERIFIED** end-to-end in CI. See
+Codex is an experimental integration and is not part of the official supported
+scope. Native end-to-end runtime support is **NOT_VERIFIED** in CI. See
+[Host Support Scope](./support-model.md) and
 `docs/platform-limitations.md` Gap 7 for the current scope of verified Codex
 behavior.
 
 ---
 
-## Codex (Cloud)
+## Codex (Cloud, Experimental)
 
 Codex cloud tasks run in isolated containers. FlowGuard must be pre-installed
 via the environment setup script.

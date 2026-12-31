@@ -2455,6 +2455,13 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
+- Align host support documentation with the accepted release scope: OpenCode
+  CLI/Server 2.2.5 on macOS arm64 is the official primary reference integration,
+  while Claude Code and Codex are experimental with native end-to-end acceptance
+  `NOT_VERIFIED`. Clarify that a green dependency-audit gate with an active
+  time-boxed exception is not a vulnerability-free statement, and mark
+  `v2.0.0-tp.3` as historical and not recommended for new installations or
+  rollback.
 - Record the current fresh-clone onboarding acceptance evidence for Wave 1's
   synthetic PR merge commit (`87498aed`, tree-identical to accepted head
   `7c69b193` and squash commit `e3f8834f`) on Linux x64 (3:46) and macOS arm64
