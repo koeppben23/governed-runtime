@@ -16,10 +16,12 @@ of the official supported scope. See the
 Choose the documentation that matches a published release artifact or a
 `develop` snapshot, and understand the version boundary between them.
 
-### [Published Artifact Guide: v2.0.0-tp.3](./release-v2.0.0-tp.3.md)
+### [Release Guide: v2.0.0-tp.5](./release-v2.0.0-tp.5.md)
 
 Version-bound installation, verification, reinstall, and uninstall steps for
-the immutable published `v2.0.0-tp.3` artifact.
+the current `v2.0.0-tp.5 – Technical Preview` artifact. The historical
+[v2.0.0-tp.3 guide](./release-v2.0.0-tp.3.md) remains for existing installations
+and is not recommended for new installations or rollback.
 
 ### [Native OpenCode Host Baseline](./native-host-baseline.md)
 

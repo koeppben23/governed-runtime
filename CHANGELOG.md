@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Prepare the corrected `v2.0.0-tp.5` Technical Preview release as the
+  successor to the unpublished `v2.0.0-tp.4` candidate whose release gate failed
+  on the policy-resolver mutation threshold: synchronize `VERSION`,
+  `package.json`, `package-lock.json`, README, product documents and install
+  examples to `2.0.0-tp.5`, add the version-bound release guide, and run the
+  release verification gates before the protected release PR and tag. This
+  preparation commit does not claim publication; the artifact is published only
+  after the tag-triggered workflow completes.
+
+## [2.0.0-tp.5] - 2026-12-31
+
+### Added
+
+- Add targeted policy-resolver tests for config-to-hydrate option mapping,
+  explicit false/zero/empty overrides, hydrate degradation, and canonical
+  warning logs so the file's individual mutation score exceeds the 80%
+  admission threshold without changing thresholds or runtime behavior.
+- Prepare the `v2.0.0-tp.4` Technical Preview release from the current
+  `develop` integration state: synchronize `VERSION`, `package.json`,
+  `package-lock.json`, README, product documents and install examples to
+  `2.0.0-tp.4`, add the version-bound release guide, and run the release
+  verification gates before the protected release PR and tag. This preparation
+  commit does not claim publication; the artifact is published only after the
+  tag-triggered workflow completes.
+
+## [2.0.0-tp.4] - 2026-12-31
+
 ### Security
 
 - Enforce central policy minimums by effective protection dimensions instead
@@ -22,9 +51,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `defaultMode`, rejecting a fully omitted `policy` section before any mutation,
   and requiring effective policy, gate, and central-minimum equality after
   rollback.
+
 - Reject empty and whitespace-only FlowGuard configuration files through the
   real doctor CLI on every host and scope instead of skipping validation for a
   non-null empty read.
+
 - Require strict SHA-256 manifest verification before any package code executes
   in the Codex Cloud setup, validate the versioned artifact filename and
   embedded package version plus HTTPS remote sources before `npm`, reject
@@ -36,6 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   installation guides to bind verification to the exact tarball with the strict
   manifest parser and real Bash/macOS checksum programs, rejecting malformed,
   duplicate and mismatched entries before execution.
+
 - Harden cross-version rollback: add the read-only
   `inspect --rollback-preflight` command that binds the target tarball to its
   manifest entry, checks configuration compatibility against the target
@@ -50,21 +82,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `cross-version-rollback` CI gate with a pinned independent SHA-256,
   configured-regulated and central-uplift scenarios, and negative
   unsafe/incompatible/central-policy-mutation rollback proofs.
+
 - Make all copyable checksum-plus-install documentation blocks bind the exact
   tarball to a valid manifest entry and fail closed on Bash and PowerShell,
   connect rollback preflight failure to rollback prevention in the same
   command chain, and add executable negative tests for missing, malformed,
   duplicate, wrong-file, mismatched, failed-preflight, and corrupted-backup
   cases on the documented user flow.
+
 - Derive recovery commands from the actual invocation context with correct
   shell quoting; keep the executing installer artifact separate from the target
   `--core-tarball`, disclose an unknown installer source instead of inventing
   one, preserve explicit flags, never auto-add `--force`,
   `--allow-policy-downgrade`, or `--allow-unverified-tarball`, and never
   silently convert preview commands into mutating recovery commands.
+
 - Remove check-then-read filesystem races from the installer zero-side-effect
   and mandatory-scope test snapshots by traversing with `readdir` Dirent types
   instead of `existsSync`/`stat`; this resolves CodeQL alerts #144 and #145.
+
 - Start the forensic CodeQL triage for the `v2.0.0-tp.3` release diff. Fix
   confirmed findings in Markdown/diagnostic escaping, file reads, owner-file
   removal, the Java method detector, transport error responses, changelog
@@ -78,6 +114,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dismissed with a documented rule-scoped reason; release remains blocked on
   CodeQL and the remaining verification gates. See
   `docs/security/codeql-triage-2026-11-25.md`.
+
 - Disable wall-clock PERF budgets inside Stryker's coverage-instrumented
   test run (`FLOWGUARD_PERF=0`), matching the existing coverage boundary.
   The dedicated `integration-perf` gate still enforces the real budgets,
@@ -85,9 +122,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instrumented initial run takes about eight minutes locally and previously
   hit Stryker's five-minute default; the configured 45-minute dry-run bound
   prevents a truncated admission run while the job timeout still caps it.
+
 - Create demo lease and stale-lock guard owner records with owner-only
   permissions on POSIX. Use one file handle per audit tamper operation and
   lock snapshot so the security regressions compare the intended file.
+
 - Harden the user contract and diagnostics: share one `package.json` mutation
   plan between dry-run and install so malformed or shape-invalid files preview
   as backup-backed overwrites and execution replans immediately before
@@ -101,6 +140,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/hydrate` activation example in CLI help and policy docs with native
   `/start`, keeping headless prompt examples explicitly non-activating; and add
   a top-level README path chooser for users and contributors.
+
+- Reconcile the release CodeQL baseline and triage follow-ups against the
+  scanned candidate; document the uninstall race's trusted-ancestor
+  assumption and record five individual owner decisions scoped to TP.3.
+  CodeQL and the remaining verification gates still block publication.
 
 ### Added
 
@@ -124,6 +168,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   recovery commands against the packed distribution artifact (including a
   damaged existing configuration), readiness-stage separation, pre-`npx` versus
   installer trust boundaries, and time-to-first-test acceptance criteria.
+
 - Harden contributor experience: add a contributor extension-point map that
   separates the public in-process profile/API surface from internal source
   contribution paths for built-in profiles, assertion providers, tools and slash
@@ -136,6 +181,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   up-front topic-branch step; and add contributor-documentation guardrails for
   cited paths, package exports, documented npm/node/Vitest commands and project
   assignments, first-change symbols, and linked entry points.
+
 - Harden documentation and release integrity: separate published release and
   `develop` documentation channels, align release status across README and the
   product one-pager, remove stale version examples, consolidate the native
@@ -144,6 +190,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   session-lifecycle eligibility/digest/schema guidance, align documented doctor
   output with the formatter contract, and add semantic cross-document
   consistency tests for these surfaces.
+
 - Correct the Wave 2C documentation review findings: add a version-bound
   `v2.0.0-tp.3` installation guide and separate published-artifact and
   unreleased `develop` entry paths in README without claiming Wave 1/2B
@@ -155,6 +202,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   aborted sessions. Correct the `v2.0.0-tp.3` guide's Node prerequisites to the
   lockfile-enforced Node 22.19+ dependency floor and the tag's 22.22.2
   reference environment while marking unverified runtime combinations.
+
 - Harden the end-user journey: add a reproducible host-selectable quickstart
   with manual checksum verification before the first `npx` execution, add
   `flowguard doctor --strict` as an installation/configuration CI gate that
@@ -169,6 +217,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--strict`, and validate documented CLI/npm-script examples including
   unknown-command and missing-parameter negative cases plus a packed-artifact
   npx install/doctor/uninstall smoke path.
+
 - Harden the public API contract: align `docs/profiles.md` with the exported
   `FlowGuardProfile` contract and its actual `activeChecks` semantics, remove
   the unsupported `rules` configuration example, document a separate
@@ -181,6 +230,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   execute designated examples against the checksum-bound packed artifact, add
   regression coverage for the checker's negative paths, and make the
   `public-api-examples` check a required `ci-gate` dependency.
+
 - Add a zero-side-effect `flowguard install --dry-run` preview that verifies
   inputs and reports planned operations without creating files, configuration,
   dependency trees, lock files, running npm, probing writability, or signaling
@@ -190,6 +240,244 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--policy-mode`). Extend `flowguard doctor` with read-only configured,
   resolved-effective, and bound-session policy projection backed by the
   canonical session pointer and authority resolution.
+
+- Shard the full mutation gate across eight disjoint target shards. Each shard
+  runs the canonical profile with only its `mutate` subset and a disabled
+  per-shard break threshold; a merge job rejects missing, duplicate or foreign
+  targets, restores the canonical thresholds and runs the unchanged admission
+  check on the merged report. The canonical profile pins four workers, matching
+  the hosted 4-vCPU runner. No mutant, threshold, test scope or branch-protection
+  change.
+
+- Prepare the `v2.0.0-tp.3` Technical Preview release from the current
+  `develop` integration state: synchronize the version and generated
+  documentation, cut the changelog, and run the release verification gates
+  before the protected release PR and tag. This preparation commit does not
+  claim publication; the artifact is published only after the tag-triggered
+  workflow completes.
+
+### Fixed
+
+- Place the Codex repository plugin under `.agents/plugins/flowguard/` beside
+  its marketplace so generated JavaScript stays out of the project's visible
+  `plugins/` tree. Global installation paths are unchanged.
+
+- Require a root `tsconfig.json` for the inferred TypeScript check so JavaScript
+  packages shipping declarations keep their native checks. Explicit typecheck
+  scripts retain precedence and failing checks still block validation.
+
+- Stabilize the native OpenCode validation-resume smoke test by holding the
+  implementation turn's final model response until after inspecting the
+  interrupted state and waiting for the persisted retry backoff. This prevents
+  the same turn's native success event from starting a retry race before the
+  test reads the presentation and attempt evidence.
+
+- Preserve the selected host in installer and doctor recovery commands
+  (`--host opencode|claude-code|codex`), including dry-run transaction recovery,
+  and state that following install recovery commands performs a real
+  installation/repair rather than a preview; cover OpenCode, Claude Code, and
+  Codex in regression tests.
+
+- Address the forensic Gate-1 re-review: make the native `smoke` matrix
+  (including `opencode-validation-resume`) a required `ci-gate` dependency and
+  fix the activation-wait retry for the pinned host's client-mapped 503; run
+  fresh-clone onboarding smoke on both Linux x64 and macOS arm64 (explicit
+  architecture assertion); extend fresh scope-change policy inheritance to the
+  Claude Code and Codex host config pairs; inspect pending dependency recovery
+  before `ALREADY_INSTALLED` and include complete `--install-scope`,
+  `--core-tarball`, and `--force` recovery guidance with valid-journal
+  regression tests.
+
+- Address Gate-1 safety review findings: authorize and plan policy/config before
+  lock acquisition and all installation mutations; apply one policy-planning
+  authority to fresh installs, reinstalls, and scope changes including inherited
+  global policy and config overrides; reject duplicate/conflicting scope, host,
+  and policy flags; share one read-only preflight between preview and apply
+  (ownership, native target, partial install, mandate ownership, and recovery
+  state); resolve doctor policy sessions from the canonical global session
+  pointer; correct invalid inspect/upgrade and recovery command guidance; and
+  support npm 11 with verified Node 24 minimums. Runtime compatibility and
+  onboarding smoke are now merge-blocking through `ci-gate`.
+
+- Correct installer policy-reset and config-stripping defects: `--force`
+  reinstalls no longer reset a stronger configured policy to `team`, invalid or
+  obsolete config keys are no longer silently dropped, and non-OpenCode config
+  updates use the same strict validation and preservation rules as OpenCode.
+  Reconcile retired `presentation.opencode` documentation, project-first install
+  examples, Node 20 references, and the pinned OpenCode API baseline with the
+  current contracts.
+
+- Run the native OpenCode API update integration suite without load-sensitive
+  PERF timing and measure PERF separately with the dedicated single-worker
+  command. The 2.4.3 API candidate had passed type, baseline and SDK contract
+  checks; a full-suite p99 of 171.56 ms against 150 ms blocked the candidate
+  before the review PR was created. The dedicated `integration-perf` gate, its
+  thresholds and the SDK acceptance checks are unchanged. Refs #1281.
+
+### Changed
+
+- Align host support documentation with the accepted release scope: OpenCode
+  CLI/Server 2.2.5 on macOS arm64 is the official primary reference integration,
+  while Claude Code and Codex are experimental with native end-to-end acceptance
+  `NOT_VERIFIED`. Authorize that bounded `2.0.0-tp.4` Technical Preview scope in
+  a dated ADR-010 amendment while preserving R2, Desktop and R4 evidence limits.
+  Clarify that a green dependency-audit gate with an active time-boxed exception
+  is not a vulnerability-free statement, and mark `v2.0.0-tp.3` as historical
+  and not recommended for new installations or rollback in README, Quick Start
+  and Installation.
+
+- Record the current fresh-clone onboarding acceptance evidence for Wave 1's
+  synthetic PR merge commit (`87498aed`, tree-identical to accepted head
+  `7c69b193` and squash commit `e3f8834f`) on Linux x64 (3:46) and macOS arm64
+  (8:32) with Node 22.22.2, npm 10.9.7, an empty npm cache, CI job references,
+  and the environment-bound scope; keep the earlier measurement marked as
+  historical.
+
+- **Breaking installer contract:** require an explicit `--install-scope repo|global`
+  for `flowguard install` and `flowguard uninstall`; missing or implicit scope
+  fails before any file, lock, dependency, or host change. Reinstalls preserve
+  the existing `flowguard.json` policy mode unless `--policy-mode` is explicit;
+  weaker or incomparable protection changes require `--allow-policy-downgrade`
+  and any explicit change below `FLOWGUARD_POLICY_PATH` central minimum is
+  rejected. Policy protection is compared by canonical effective dimensions, not
+  mode names alone. Document the changed CLI contract and synchronize
+  installation, upgrade, troubleshooting, air-gapped, and distribution guides.
+
+- **Breaking configuration contract:** validate `flowguard.json` strictly at
+  every declared object level (including policy, logging, profile, host,
+  archive, presentation, and IdP claim mapping). Unknown and retired keys fail
+  closed with an exact configuration path instead of being silently stripped or
+  normalized; valid configurations remain usable. Doctor and persistence report
+  path-specific validation errors and point to manual recovery.
+
+- **Runtime support:** require Node.js `^22.19.0 || ^24.0.0` and npm
+  `^10.0.0 || ^11.0.0` in `package.json` and the lockfile to match transitive
+  native dependencies and npm 11 on Node 24. Update the Node compatibility
+  workflow to verify the packed distribution artifact at the 22.19.0 and 24.0.0
+  minimums plus supported and probe releases without suppressing errors, and
+  align onboarding and deployment documentation and scripts with Node.js
+  22.19+.
+
+- **Onboarding smoke hardening:** require npm >= 10.9.2 before measuring, pass
+  the isolated npm cache to every measured command, fail the run when the
+  10-minute target is missed (exit status 1), and mark the historical acceptance
+  measurement as version-bound rather than current-head evidence. Run the
+  onboarding smoke and the packed-artifact runtime compatibility matrix
+  (22.19.0, 22, 24.0.0, 24) as merge-blocking jobs through `ci-gate`. A
+  fresh-clone check with npm 10.9.7 and an empty cache installed the platform
+  Rolldown binding from the existing lockfile and passed the full suite; no
+  lockfile regeneration was needed.
+
+- Updated native OpenCode API packages and type baselines to 2.6.7; installed Desktop/CLI support is not certified by this update. Align the native install smoke assertion with the structured `GuiEntrypoint` contract while keeping the 2.2.5 CLI smoke pin and installed acceptance NOT_VERIFIED.
+
+- Updated native OpenCode API packages and type baselines to 2.6.6; installed Desktop/CLI support is not certified by this update. Align the native install smoke assertion with the structured `GuiEntrypoint` contract while keeping the 2.2.5 CLI smoke pin and installed acceptance NOT_VERIFIED.
+
+- Bump `fast-check` to 5.0.1 and update the fuzz and property tests for the
+  package's namespace-only API and async `assert` contract by awaiting every
+  property assertion. No runtime, policy or threshold change.
+
+- Bump the production dependency group: `@modelcontextprotocol/sdk` 1.32.3,
+  `@opentelemetry/auto-instrumentations-node` 0.85.0, exporter/sdk
+  0.303.0/3.2.0 packages. No governance authority, evidence format or
+  transition contract changed.
+
+- Bump `actions/upload-pages-artifact` to 5.0.1, keeping the workflow reference
+  SHA-pinned. No runtime, policy or threshold change.
+
+- Update `github/codeql-action` init and analyze to 4.39.7 together, keeping
+  both steps on the same SHA-pinned version. No runtime, policy or threshold
+  change.
+
+- Bump the development dependency group: `@stryker-mutator/core`,
+  `@stryker-mutator/typescript-checker` and `@stryker-mutator/vitest-runner`
+  10.2.0, `conventional-changelog-conventionalcommits` 10.4.3, `eslint` 10.17.0,
+  `knip` 6.58.0, `prettier` 3.10.3 and `typescript-eslint` 8.77.0. Override the
+  transitive `vite` peer dependency to 8.3.7 to clear the critical
+  `GHSA-p4f5-76q4-ffq7` advisory, remove assertions made redundant by the
+  updated lint rules and reformat `src/integration/opencode-governance-dispatch-cache.ts`.
+  No runtime, policy or threshold change.
+
+- Updated native OpenCode API packages and type baselines to 2.5.1; installed Desktop/CLI support is not certified by this update.
+
+- Bump `actions/setup-node` to 7.2.0 across the workflows, keeping every
+  reference SHA-pinned. No runtime, policy or threshold change.
+
+- Bump the development dependency group: `@commitlint/cli` 21.3.0,
+  `eslint` 10.16.0, `flatted` 3.5.1, `knip` 6.51.1 and `prettier` 3.10.2.
+  No runtime, policy or threshold change.
+
+- Bump the production dependency group: `jose` 6.2.19, the
+  `@opentelemetry/auto-instrumentations-node` 0.84.1 and
+  exporter/sdk 0.302.0/3.1.2 packages. No governance authority, evidence
+  format or transition contract changed.
+
+- Bump `jose` to 6.3.1. No governance authority, evidence format or transition
+  contract changed.
+
+- Updated native OpenCode API packages and type baselines to 2.4.5; override
+  the transitive `cross-spawn` dependency to 7.1.2 to clear the critical
+  Windows command-injection advisories. Apply the time-boxed
+  `tar-node20-advisories` high-advisory exception for the SDK's transitive
+  node-tar path: node-tar 8 is the first patched release and requires Node >=22,
+  while FlowGuard supports Node 20, and no FlowGuard source imports the
+  pacote/tar path directly. The exception expires 2027-01-15. No FlowGuard
+  runtime behavior changed; installed Desktop/CLI support is not certified.
+
+- Refresh the package-scoped `tar-node20-advisories` audit exception for two
+  newly published high node-tar advisories (`GHSA-343g-5v7x-x325` and
+  `GHSA-5qxq-cgm8-6j7r`) and drop `GHSA-p96f-8xj2-g85p`, which npm now reports
+  as moderate. The package, Node 20 rationale, expiry of 2027-01-15 and
+  critical-advisory prohibition are unchanged; no FlowGuard runtime behavior
+  changed.
+
+- Bump the development dependency group: `@types/node` 26.6.11,
+  `@vitest/coverage-v8` 5.1.2, `fast-check` 4.11.0, `knip` 6.48.0,
+  `typescript-eslint` 8.74.0 and `vitest` 5.1.2. No runtime, policy or threshold
+  change.
+
+- Bump the development dependency group: `@types/node` 26.6.12, `flatted`
+  3.6.1, `knip` 6.55.0 and `typescript-eslint` 8.75.0. No runtime, policy or
+  threshold change.
+
+- Update `github/codeql-action` init and analyze to 4.39.5 together, and group
+  future CodeQL action updates in Dependabot so every step stays on one
+  version. No runtime, policy or threshold change.
+
+- Update `github/codeql-action` init and analyze to 4.39.6 together, keeping
+  both steps on the same SHA-pinned version. No runtime, policy or threshold
+  change.
+
+- Correct the develop installation guide: current tarball names, `npx --yes`
+  for non-interactive project scripts, and valid OpenCode V2 diagnostics. No
+  artifact, runtime or threshold change.
+
+- Updated native OpenCode API packages and type baselines to 2.4.3; installed Desktop/CLI support is not certified by this update. Documentation now names 2.4.3 as the native API baseline while retaining the 2.2.5 CLI smoke pin and NOT_VERIFIED installed acceptance.
+
+- Record `v2.0.0-tp.3` as the current published Technical Preview in the
+  `develop` README with a direct release link. The `develop` snapshot remains
+  `2.0.0-tp.2` until the next release cut synchronizes version, lockfile and
+  the full changelog. No tag, artifact, mutation or runtime change.
+
+- Record `v2.0.0-tp.3` as the current published Technical Preview in the
+  README and link directly to its GitHub Release. The release remains a
+  prerelease, so GitHub's "latest" label and `/releases/latest` continue to
+  point at the last non-prerelease release. No tag, artifact or version change.
+
+- Correct the installation guide against the published TP.3 artifact: align the
+  native API baseline with 2.3.2, replace stale 1.2.0 tarball examples, document
+  `npx --yes` for non-interactive installs, use valid OpenCode V2 diagnostic
+  commands, and describe the actionable-check line accurately. No artifact,
+  runtime or release change.
+
+- Remove the remaining invalid `opencode doctor` reference from the
+  multi-platform guide; OpenCode V2 exposes `opencode --version`,
+  `opencode plugin list` and `opencode debug` diagnostics. No artifact or
+  runtime change.
+
+## [2.0.0-tp.3] - 2026-11-25
+
+### Added
+
 - Correct the base mutation target inventory: reclassify the interface-only
   `host-adapter.ts` and the TypeScript-checker-rejected `finding-identity.ts`
   as not mutation suitable with measured evidence, and remove their stale
@@ -199,13 +487,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `develop` using the passing packed-installed parity and unstarted-session
   integration suites. Desktop 2.2.x acceptance and live remote model refresh
   remain `NOT_VERIFIED`; historical host-probe documents are unchanged.
-- Shard the full mutation gate across eight disjoint target shards. Each shard
-  runs the canonical profile with only its `mutate` subset and a disabled
-  per-shard break threshold; a merge job rejects missing, duplicate or foreign
-  targets, restores the canonical thresholds and runs the unchanged admission
-  check on the merged report. The canonical profile pins four workers, matching
-  the hosted 4-vCPU runner. No mutant, threshold, test scope or branch-protection
-  change.
+
 - Split the PR smoke gate into four measured groups that run on separate
   runners, all consuming one SHA-256-verified release tarball packed from the
   built dist. Every existing smoke file, real installation, isolated workspace,
@@ -1225,54 +1507,6 @@ last read` without a click, while a completion in another session left the
 
 ### Fixed
 
-- Place the Codex repository plugin under `.agents/plugins/flowguard/` beside
-  its marketplace so generated JavaScript stays out of the project's visible
-  `plugins/` tree. Global installation paths are unchanged.
-- Require a root `tsconfig.json` for the inferred TypeScript check so JavaScript
-  packages shipping declarations keep their native checks. Explicit typecheck
-  scripts retain precedence and failing checks still block validation.
-- Stabilize the native OpenCode validation-resume smoke test by holding the
-  implementation turn's final model response until after inspecting the
-  interrupted state and waiting for the persisted retry backoff. This prevents
-  the same turn's native success event from starting a retry race before the
-  test reads the presentation and attempt evidence.
-- Preserve the selected host in installer and doctor recovery commands
-  (`--host opencode|claude-code|codex`), including dry-run transaction recovery,
-  and state that following install recovery commands performs a real
-  installation/repair rather than a preview; cover OpenCode, Claude Code, and
-  Codex in regression tests.
-- Address the forensic Gate-1 re-review: make the native `smoke` matrix
-  (including `opencode-validation-resume`) a required `ci-gate` dependency and
-  fix the activation-wait retry for the pinned host's client-mapped 503; run
-  fresh-clone onboarding smoke on both Linux x64 and macOS arm64 (explicit
-  architecture assertion); extend fresh scope-change policy inheritance to the
-  Claude Code and Codex host config pairs; inspect pending dependency recovery
-  before `ALREADY_INSTALLED` and include complete `--install-scope`,
-  `--core-tarball`, and `--force` recovery guidance with valid-journal
-  regression tests.
-- Address Gate-1 safety review findings: authorize and plan policy/config before
-  lock acquisition and all installation mutations; apply one policy-planning
-  authority to fresh installs, reinstalls, and scope changes including inherited
-  global policy and config overrides; reject duplicate/conflicting scope, host,
-  and policy flags; share one read-only preflight between preview and apply
-  (ownership, native target, partial install, mandate ownership, and recovery
-  state); resolve doctor policy sessions from the canonical global session
-  pointer; correct invalid inspect/upgrade and recovery command guidance; and
-  support npm 11 with verified Node 24 minimums. Runtime compatibility and
-  onboarding smoke are now merge-blocking through `ci-gate`.
-- Correct installer policy-reset and config-stripping defects: `--force`
-  reinstalls no longer reset a stronger configured policy to `team`, invalid or
-  obsolete config keys are no longer silently dropped, and non-OpenCode config
-  updates use the same strict validation and preservation rules as OpenCode.
-  Reconcile retired `presentation.opencode` documentation, project-first install
-  examples, Node 20 references, and the pinned OpenCode API baseline with the
-  current contracts.
-- Run the native OpenCode API update integration suite without load-sensitive
-  PERF timing and measure PERF separately with the dedicated single-worker
-  command. The 2.4.3 API candidate had passed type, baseline and SDK contract
-  checks; a full-suite p99 of 171.56 ms against 150 ms blocked the candidate
-  before the review PR was created. The dedicated `integration-perf` gate, its
-  thresholds and the SDK acceptance checks are unchanged. Refs #1281.
 - Serialize duplicate native reviewer capture completions per child. Two
   concurrent settlements could release the shared result-integrity tails while
   the winner was verifying, leaving zero recorded invocations. The existing
@@ -2455,123 +2689,6 @@ stop`, reviewer child reported it could not complete the falsification).
 
 ### Changed
 
-- Align host support documentation with the accepted release scope: OpenCode
-  CLI/Server 2.2.5 on macOS arm64 is the official primary reference integration,
-  while Claude Code and Codex are experimental with native end-to-end acceptance
-  `NOT_VERIFIED`. Authorize that bounded `2.0.0-tp.4` Technical Preview scope in
-  a dated ADR-010 amendment while preserving R2, Desktop and R4 evidence limits.
-  Clarify that a green dependency-audit gate with an active time-boxed exception
-  is not a vulnerability-free statement, and mark `v2.0.0-tp.3` as historical
-  and not recommended for new installations or rollback in README, Quick Start
-  and Installation.
-- Record the current fresh-clone onboarding acceptance evidence for Wave 1's
-  synthetic PR merge commit (`87498aed`, tree-identical to accepted head
-  `7c69b193` and squash commit `e3f8834f`) on Linux x64 (3:46) and macOS arm64
-  (8:32) with Node 22.22.2, npm 10.9.7, an empty npm cache, CI job references,
-  and the environment-bound scope; keep the earlier measurement marked as
-  historical.
-- **Breaking installer contract:** require an explicit `--install-scope repo|global`
-  for `flowguard install` and `flowguard uninstall`; missing or implicit scope
-  fails before any file, lock, dependency, or host change. Reinstalls preserve
-  the existing `flowguard.json` policy mode unless `--policy-mode` is explicit;
-  weaker or incomparable protection changes require `--allow-policy-downgrade`
-  and any explicit change below `FLOWGUARD_POLICY_PATH` central minimum is
-  rejected. Policy protection is compared by canonical effective dimensions, not
-  mode names alone. Document the changed CLI contract and synchronize
-  installation, upgrade, troubleshooting, air-gapped, and distribution guides.
-- **Breaking configuration contract:** validate `flowguard.json` strictly at
-  every declared object level (including policy, logging, profile, host,
-  archive, presentation, and IdP claim mapping). Unknown and retired keys fail
-  closed with an exact configuration path instead of being silently stripped or
-  normalized; valid configurations remain usable. Doctor and persistence report
-  path-specific validation errors and point to manual recovery.
-- **Runtime support:** require Node.js `^22.19.0 || ^24.0.0` and npm
-  `^10.0.0 || ^11.0.0` in `package.json` and the lockfile to match transitive
-  native dependencies and npm 11 on Node 24. Update the Node compatibility
-  workflow to verify the packed distribution artifact at the 22.19.0 and 24.0.0
-  minimums plus supported and probe releases without suppressing errors, and
-  align onboarding and deployment documentation and scripts with Node.js
-  22.19+.
-- **Onboarding smoke hardening:** require npm >= 10.9.2 before measuring, pass
-  the isolated npm cache to every measured command, fail the run when the
-  10-minute target is missed (exit status 1), and mark the historical acceptance
-  measurement as version-bound rather than current-head evidence. Run the
-  onboarding smoke and the packed-artifact runtime compatibility matrix
-  (22.19.0, 22, 24.0.0, 24) as merge-blocking jobs through `ci-gate`. A
-  fresh-clone check with npm 10.9.7 and an empty cache installed the platform
-  Rolldown binding from the existing lockfile and passed the full suite; no
-  lockfile regeneration was needed.
-- Updated native OpenCode API packages and type baselines to 2.6.7; installed Desktop/CLI support is not certified by this update. Align the native install smoke assertion with the structured `GuiEntrypoint` contract while keeping the 2.2.5 CLI smoke pin and installed acceptance NOT_VERIFIED.
-- Updated native OpenCode API packages and type baselines to 2.6.6; installed Desktop/CLI support is not certified by this update. Align the native install smoke assertion with the structured `GuiEntrypoint` contract while keeping the 2.2.5 CLI smoke pin and installed acceptance NOT_VERIFIED.
-- Bump `fast-check` to 5.0.1 and update the fuzz and property tests for the
-  package's namespace-only API and async `assert` contract by awaiting every
-  property assertion. No runtime, policy or threshold change.
-- Bump the production dependency group: `@modelcontextprotocol/sdk` 1.32.3,
-  `@opentelemetry/auto-instrumentations-node` 0.85.0, exporter/sdk
-  0.303.0/3.2.0 packages. No governance authority, evidence format or
-  transition contract changed.
-- Bump `actions/upload-pages-artifact` to 5.0.1, keeping the workflow reference
-  SHA-pinned. No runtime, policy or threshold change.
-- Update `github/codeql-action` init and analyze to 4.39.7 together, keeping
-  both steps on the same SHA-pinned version. No runtime, policy or threshold
-  change.
-- Bump the development dependency group: `@stryker-mutator/core`,
-  `@stryker-mutator/typescript-checker` and `@stryker-mutator/vitest-runner`
-  10.2.0, `conventional-changelog-conventionalcommits` 10.4.3, `eslint` 10.17.0,
-  `knip` 6.58.0, `prettier` 3.10.3 and `typescript-eslint` 8.77.0. Override the
-  transitive `vite` peer dependency to 8.3.7 to clear the critical
-  `GHSA-p4f5-76q4-ffq7` advisory, remove assertions made redundant by the
-  updated lint rules and reformat `src/integration/opencode-governance-dispatch-cache.ts`.
-  No runtime, policy or threshold change.
-- Updated native OpenCode API packages and type baselines to 2.5.1; installed Desktop/CLI support is not certified by this update.
-
-- Bump `actions/setup-node` to 7.2.0 across the workflows, keeping every
-  reference SHA-pinned. No runtime, policy or threshold change.
-- Bump the development dependency group: `@commitlint/cli` 21.3.0,
-  `eslint` 10.16.0, `flatted` 3.5.1, `knip` 6.51.1 and `prettier` 3.10.2.
-  No runtime, policy or threshold change.
-- Bump the production dependency group: `jose` 6.2.19, the
-  `@opentelemetry/auto-instrumentations-node` 0.84.1 and
-  exporter/sdk 0.302.0/3.1.2 packages. No governance authority, evidence
-  format or transition contract changed.
-- Bump `jose` to 6.3.1. No governance authority, evidence format or transition
-  contract changed.
-- Updated native OpenCode API packages and type baselines to 2.4.5; override
-  the transitive `cross-spawn` dependency to 7.1.2 to clear the critical
-  Windows command-injection advisories. Apply the time-boxed
-  `tar-node20-advisories` high-advisory exception for the SDK's transitive
-  node-tar path: node-tar 8 is the first patched release and requires Node >=22,
-  while FlowGuard supports Node 20, and no FlowGuard source imports the
-  pacote/tar path directly. The exception expires 2027-01-15. No FlowGuard
-  runtime behavior changed; installed Desktop/CLI support is not certified.
-- Refresh the package-scoped `tar-node20-advisories` audit exception for two
-  newly published high node-tar advisories (`GHSA-343g-5v7x-x325` and
-  `GHSA-5qxq-cgm8-6j7r`) and drop `GHSA-p96f-8xj2-g85p`, which npm now reports
-  as moderate. The package, Node 20 rationale, expiry of 2027-01-15 and
-  critical-advisory prohibition are unchanged; no FlowGuard runtime behavior
-  changed.
-- Bump the development dependency group: `@types/node` 26.6.11,
-  `@vitest/coverage-v8` 5.1.2, `fast-check` 4.11.0, `knip` 6.48.0,
-  `typescript-eslint` 8.74.0 and `vitest` 5.1.2. No runtime, policy or threshold
-  change.
-- Bump the development dependency group: `@types/node` 26.6.12, `flatted`
-  3.6.1, `knip` 6.55.0 and `typescript-eslint` 8.75.0. No runtime, policy or
-  threshold change.
-- Update `github/codeql-action` init and analyze to 4.39.5 together, and group
-  future CodeQL action updates in Dependabot so every step stays on one
-  version. No runtime, policy or threshold change.
-- Update `github/codeql-action` init and analyze to 4.39.6 together, keeping
-  both steps on the same SHA-pinned version. No runtime, policy or threshold
-  change.
-- Correct the develop installation guide: current tarball names, `npx --yes`
-  for non-interactive project scripts, and valid OpenCode V2 diagnostics. No
-  artifact, runtime or threshold change.
-- Updated native OpenCode API packages and type baselines to 2.4.3; installed Desktop/CLI support is not certified by this update. Documentation now names 2.4.3 as the native API baseline while retaining the 2.2.5 CLI smoke pin and NOT_VERIFIED installed acceptance.
-
-- Record `v2.0.0-tp.3` as the current published Technical Preview in the
-  `develop` README with a direct release link. The `develop` snapshot remains
-  `2.0.0-tp.2` until the next release cut synchronizes version, lockfile and
-  the full changelog. No tag, artifact, mutation or runtime change.
 - Use one fixed, repository-grounded plan candidate for both Java reference
   controls, submitted through the normal `/plan` path while preserving
   independent review and revision. Deliver the authoritative plan and claims
@@ -3171,6 +3288,30 @@ stop`, reviewer child reported it could not complete the falsification).
   they had no production importer after the global mandate instruction was
   dropped. `opencode-runtime-compat.ts` keeps only the retained old-generation
   exact host pin used by demo/live harnesses and SDK update tests.
+
+### Security
+
+- Start the forensic CodeQL triage for the `v2.0.0-tp.3` release diff. Fix
+  confirmed findings in Markdown/diagnostic escaping, file reads, owner-file
+  removal, the Java method detector, transport error responses, changelog
+  parsing and test fixtures; document false positives with reachability
+  evidence; and track four operator-harness TOCTOU findings and the production
+  uninstall pathname race with individual owner decisions scoped to TP.3.
+  The bounded `O_NOFOLLOW` reader, linear Java method-name scan, adversarial
+  regressions, and eval snapshot hardening are included. Alerts are closed only
+  as fixed or individually dismissed with a documented rule-scoped reason.
+  Stryker's coverage-instrumented test run disables wall-clock PERF budgets,
+  matching the coverage boundary; the integration-perf gate still enforces
+  them.
+- Raise the mutation job timeout to 360 minutes (the GitHub-hosted maximum).
+  The candidate run reached 93% at 3h55m and needed about 4h10m; the previous
+  240-minute cap truncated it, and 300 minutes left little margin. No mutant,
+  scope, admission rule or score threshold changed.
+- Harden mutation coverage for archive publication and after-hook review
+  authority: isolated journal-schema failures, one-sided retention recovery,
+  retain-failure rollback, review-dispatch mismatch blocking, and idle
+  system-work wakeup. No thresholds, selectors or admission rules changed.
+  See `docs/security/codeql-triage-2026-11-25.md`.
 
 ## [2.0.0-tp.2] - 2026-10-04
 
