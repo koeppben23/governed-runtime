@@ -68,12 +68,14 @@ describe('bounded OpenCode V2 acceptance claims', () => {
     expect(enforcement).toContain('unobservable');
   });
 
-  it('binds the quick start to a development build rather than a published artifact', () => {
+  it('binds the quick start to the current technical preview and version-bound release guides', () => {
     const content = readDoc('docs/quick-start.md');
     const introduction = content.split('## Prerequisites')[0]!;
-    expect(introduction).toContain('`develop` command surface');
-    expect(introduction).toContain('not to the published');
-    expect(introduction).toContain('matching commit');
+    expect(introduction).toContain('2.0.0-tp.5 – Technical Preview');
+    expect(introduction).toContain('release-v2.0.0-tp.5.md');
+    expect(introduction).toContain('release-v2.0.0-tp.3.md');
+    expect(introduction).toContain('not');
+    expect(introduction).toContain('recommended');
 
     const installation = content.split('## Start a Session')[0]!;
     expect(installation).toContain('matching build');

@@ -26,10 +26,11 @@ Release publication is tag-driven (`v*`): if no release tag has been published y
 Documentation follows the release boundary: published release artifacts use
 their version-bound release guide and release tag, while `develop`
 documentation describes the post-release development snapshot. See
-[Documentation Channels](./documentation-channels.md) for the selection guide;
-the published historical artifact guide is
-[FlowGuard v2.0.0-tp.3](./release-v2.0.0-tp.3.md), which is not recommended for
-new installations or rollback.
+[Documentation Channels](./documentation-channels.md) for the selection guide.
+The current Technical Preview guide is
+[FlowGuard v2.0.0-tp.5](./release-v2.0.0-tp.5.md); the historical
+[v2.0.0-tp.3 guide](./release-v2.0.0-tp.3.md) is not recommended for new
+installations or rollback.
 
 ---
 
@@ -240,5 +241,5 @@ For release-related questions:
 
 ---
 
-FlowGuard Version: 2.0.0-tp.2
+FlowGuard Version: 2.0.0-tp.5
 _Last Updated: 2026-04-15_

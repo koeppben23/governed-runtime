@@ -169,12 +169,16 @@ describe('developer contract version documentation', () => {
       // list when a new cut lands.
       const sections = changelog.split(/\n## /);
       const releaseSection = sections.find((candidate) => candidate.startsWith('[2.0.0-tp.2]'));
-      const unreleasedSection = sections.find((candidate) => candidate.startsWith('[Unreleased]'));
+      const currentReleaseSection = sections.find((candidate) =>
+        candidate.startsWith('[2.0.0-tp.5]'),
+      );
       expect(releaseSection, '2.0.0-tp.2 section').toBeDefined();
-      expect(unreleasedSection, 'Unreleased section').toBeDefined();
+      expect(currentReleaseSection, '2.0.0-tp.5 section').toBeDefined();
 
       const entries = releaseSection!.split(/\n(?=- )/);
-      const currentEntries = unreleasedSection!.split(/\n(?=- )/);
+      const currentEntries = sections
+        .filter((candidate) => candidate.startsWith('[') && !candidate.startsWith('[Unreleased]'))
+        .flatMap((candidate) => candidate.split(/\n(?=- )/));
       const historicalHardCuts = [
         'state schema v6',
         '`v7`',

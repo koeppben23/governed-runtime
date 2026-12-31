@@ -77,16 +77,39 @@ export function replaceVersion(content, targetVersion = version) {
     `FlowGuard Version: ${targetVersion}`,
   );
   content = content.replace(
+    new RegExp(
+      `^(>\\s*)?(\\*\\*Version:\\*\\*) ${SEMVER_PATTERN} – Technical Preview(\\s*\\|\\s*TypeScript)`,
+      'gm',
+    ),
+    (_match, quote, prefix, suffix) =>
+      `${quote ?? ''}${prefix} ${targetVersion} – Technical Preview${suffix}`,
+  );
+  content = content.replace(
     new RegExp(`(\\*\\*Version:\\*\\*) ${SEMVER_PATTERN}(\\s*\\|\\s*TypeScript)`, 'g'),
     (_match, prefix, suffix) => `${prefix} ${targetVersion}${suffix}`,
   );
   content = content.replace(
-    new RegExp(`^-\\s*(\\*\\*Version:\\*\\*) ${SEMVER_PATTERN}\\s*$`, 'gm'),
-    (_match, prefix) => `- ${prefix} ${targetVersion}`,
+    new RegExp(`^-\\s*(\\*\\*Version:\\*\\*) ${SEMVER_PATTERN}( – Technical Preview)?\\s*$`, 'gm'),
+    (_match, prefix, suffix) => `- ${prefix} ${targetVersion}${suffix ?? ''}`,
   );
   content = content.replace(
-    new RegExp(`^(\\*\\*Version:\\*\\*) ${SEMVER_PATTERN}\\s*$`, 'gm'),
+    new RegExp(`^(\\*\\*Version:\\*\\*) ${SEMVER_PATTERN}( – Technical Preview)?\\s*$`, 'gm'),
+    (_match, prefix, suffix) => `${prefix} ${targetVersion}${suffix ?? ''}`,
+  );
+  content = content.replace(
+    new RegExp('(\\*\\*`?)' + SEMVER_PATTERN + '( – Technical Preview`?\\*\\*)', 'g'),
+    (_match, prefix, suffix) => `${prefix}${targetVersion}${suffix}`,
+  );
+  content = content.replace(
+    new RegExp(`^(-\\s*\\*\\*Current Technical Preview:\\*\\*) ${SEMVER_PATTERN}`, 'gm'),
     (_match, prefix) => `${prefix} ${targetVersion}`,
+  );
+  content = content.replace(
+    new RegExp(
+      `^(\\*\\*Current Technical Preview:\\*\\*) \\*\\*${SEMVER_PATTERN} – Technical Preview\\*\\*`,
+      'gm',
+    ),
+    (_match, prefix) => `${prefix} **${targetVersion} – Technical Preview**`,
   );
   content = content.replace(
     new RegExp(`^\\*Version: ${SEMVER_PATTERN}\\*$`, 'gm'),
