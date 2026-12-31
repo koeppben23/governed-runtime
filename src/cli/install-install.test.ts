@@ -144,7 +144,7 @@ setupCliTestEnvironment();
 
 const CODEX_MARKETPLACE_ENTRY_REPO = {
   name: 'flowguard',
-  source: { source: 'local', path: './plugins/flowguard' },
+  source: { source: 'local', path: './.agents/plugins/flowguard' },
   policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' },
   category: 'Productivity',
 };
@@ -199,7 +199,8 @@ describe('cli/install', () => {
       );
 
       expect(result.errors).toEqual([]);
-      const pluginPath = path.join(tmpDir, 'plugins', 'flowguard');
+      expect(existsSync(path.join(tmpDir, 'plugins'))).toBe(false);
+      const pluginPath = path.join(tmpDir, '.agents', 'plugins', 'flowguard');
       const reviewerPath = path.join(pluginPath, 'subagents', 'flowguard-reviewer.md');
       expect(existsSync(reviewerPath)).toBe(true);
       expect(await fs.readFile(reviewerPath, 'utf-8')).toContain(
@@ -222,7 +223,9 @@ describe('cli/install', () => {
       const entry = CODEX_MARKETPLACE_ENTRY_REPO;
       const marketplaceRoot = resolveCodexMarketplaceRoot('repo');
       const resolvedPluginRoot = path.resolve(marketplaceRoot, entry.source.path);
-      expect(resolvedPluginRoot).toBe(path.resolve(marketplaceRoot, 'plugins', 'flowguard'));
+      expect(resolvedPluginRoot).toBe(
+        path.resolve(marketplaceRoot, '.agents', 'plugins', 'flowguard'),
+      );
       expect(existsSync(path.join(resolvedPluginRoot, '.codex-plugin', 'plugin.json'))).toBe(true);
     });
 
@@ -863,7 +866,7 @@ describe('cli/install', () => {
         expect(result.errors.length).toBeGreaterThan(0);
         expect(result.errors[0]).toContain('Dependency install failed');
         expect(await fs.readFile(marketplacePath, 'utf-8')).toBe(originalMarketplace);
-        expect(existsSync(path.join(tmpDir, 'plugins', 'flowguard'))).toBe(false);
+        expect(existsSync(path.join(tmpDir, '.agents', 'plugins', 'flowguard'))).toBe(false);
       } finally {
         vi.mocked(mockExec).mockImplementation(originalImpl);
       }
@@ -1799,7 +1802,7 @@ describe('cli/install', () => {
 
     it('blocks a Codex tree whose only artifact is a stale .mcp.json', async () => {
       const tarball = await createMockTarball();
-      const mcpPath = path.join(tmpDir, 'plugins', 'flowguard', '.mcp.json');
+      const mcpPath = path.join(tmpDir, '.agents', 'plugins', 'flowguard', '.mcp.json');
       await fs.mkdir(path.dirname(mcpPath), { recursive: true });
       await fs.writeFile(mcpPath, '{"mcpServers":{}}', 'utf-8');
 
@@ -1807,13 +1810,15 @@ describe('cli/install', () => {
 
       expect(result.errorDetails?.some((e) => e.code === 'MANAGED_ARTIFACT_CONFLICT')).toBe(true);
       expect(
-        existsSync(path.join(tmpDir, 'plugins', 'flowguard', '.codex-plugin', 'plugin.json')),
+        existsSync(
+          path.join(tmpDir, '.agents', 'plugins', 'flowguard', '.codex-plugin', 'plugin.json'),
+        ),
       ).toBe(false);
     });
 
     it('classifies a stale Codex .mcp.json as PARTIAL_INSTALL_CONFLICT when ownership is proven', async () => {
       const tarball = await createMockTarball();
-      const target = path.join(tmpDir, 'plugins', 'flowguard');
+      const target = path.join(tmpDir, '.agents', 'plugins', 'flowguard');
       const mcpPath = path.join(target, '.mcp.json');
       await fs.mkdir(target, { recursive: true });
       await fs.writeFile(mcpPath, '{"mcpServers":{}}', 'utf-8');
@@ -1841,7 +1846,7 @@ describe('cli/install', () => {
 
     it('blocks a proven partial Codex install with PARTIAL_INSTALL_CONFLICT', async () => {
       const tarball = await createMockTarball();
-      const target = path.join(tmpDir, 'plugins', 'flowguard');
+      const target = path.join(tmpDir, '.agents', 'plugins', 'flowguard');
       const marker = path.join(target, '.codex-plugin', 'plugin.json');
       await fs.mkdir(path.dirname(marker), { recursive: true });
       await fs.writeFile(marker, '{"name":"flowguard"}', 'utf-8');
@@ -1889,7 +1894,7 @@ describe('cli/install', () => {
           plugins: [
             {
               name: 'flowguard',
-              source: { source: 'local', path: './plugins/flowguard' },
+              source: { source: 'local', path: './.agents/plugins/flowguard' },
               policy: { installation: 'DISABLED', authentication: 'OFF' },
               category: 'SomethingElse',
             },
@@ -1922,7 +1927,7 @@ describe('cli/install', () => {
         marketplacePath,
         JSON.stringify({
           plugins: [
-            { name: 'flowguard', source: { source: 'local', path: './plugins/flowguard' } },
+            { name: 'flowguard', source: { source: 'local', path: './.agents/plugins/flowguard' } },
           ],
         }),
         'utf-8',
@@ -1938,7 +1943,7 @@ describe('cli/install', () => {
       const tarball = await createMockTarball();
       const canonical = {
         name: 'flowguard',
-        source: { source: 'local', path: './plugins/flowguard' },
+        source: { source: 'local', path: './.agents/plugins/flowguard' },
         policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' },
         category: 'Productivity',
       };

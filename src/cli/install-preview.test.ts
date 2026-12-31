@@ -401,7 +401,7 @@ describe('install --dry-run', () => {
   it.each([
     { platform: 'opencode' as const, configDirParts: ['.opencode'] },
     { platform: 'claude-code' as const, configDirParts: ['.claude'] },
-    { platform: 'codex' as const, configDirParts: ['plugins', 'flowguard'] },
+    { platform: 'codex' as const, configDirParts: ['.agents', 'plugins', 'flowguard'] },
   ])(
     'reports recovery before ALREADY_INSTALLED with a complete host-specific command for existing $platform config',
     async ({ platform, configDirParts }) => {

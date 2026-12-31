@@ -236,7 +236,7 @@ pre-boundary session is rejected again at the next read.
    A freshly installed repo-scoped configuration without sessions is already
    upgrade-ready; do not activate a governance session solely to clear this
    diagnostic. Repository-config detection covers OpenCode (`.opencode/`),
-   Claude Code (`.claude/`), and Codex (`plugins/flowguard/`). A worktree whose identity
+   Claude Code (`.claude/`), and Codex (`.agents/plugins/flowguard/`). A worktree whose identity
    changed (for example a git remote was added or removed) reports
    `WORKSPACE_IDENTITY_CHANGED` while a session of the prior fingerprint still
    belongs to this worktree and is unresolved — active, or carrying a state or

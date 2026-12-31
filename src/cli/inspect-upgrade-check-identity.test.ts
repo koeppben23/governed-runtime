@@ -209,7 +209,7 @@ describe('inspect workspace identity resolution', () => {
   it.each([
     ['opencode', ['.opencode', 'flowguard.json']],
     ['claude-code', ['.claude', 'flowguard.json']],
-    ['codex', ['plugins', 'flowguard', 'flowguard.json']],
+    ['codex', ['.agents', 'plugins', 'flowguard', 'flowguard.json']],
   ] as const)(
     'recognizes a repo-scoped %s configuration as a managed workspace',
     async (_host, configParts) => {

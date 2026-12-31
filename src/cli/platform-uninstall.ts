@@ -14,6 +14,7 @@ import {
   resolveClaudeCodePluginRoot,
 } from './claude-code-plugin-install.js';
 import { resolveCodexMarketplacePath, resolveCodexPluginRoot } from './codex-plugin-install.js';
+import { codexMarketplaceSourcePath } from './install-helpers.js';
 import { CODEX_PLUGIN_NAME, claudeCodePluginFiles, codexPluginFiles } from './templates.js';
 import { ensureDir } from '../adapters/persistence.js';
 import { SafeFileReadError, readRegularFileBounded } from '../shared/safe-file-read.js';
@@ -189,17 +190,11 @@ async function pruneEmptyPluginDirectories(root: string, current = root): Promis
   if (remaining.length === 0) await rmdir(current);
 }
 
-function expectedMarketplaceSourcePath(scope: InstallScope): string {
-  return scope === 'global'
-    ? `./.codex/plugins/${CODEX_PLUGIN_NAME}`
-    : `./plugins/${CODEX_PLUGIN_NAME}`;
-}
-
 function isFlowGuardMarketplaceEntry(entry: CodexMarketplaceEntry, scope: InstallScope): boolean {
   return (
     entry.name === CODEX_PLUGIN_NAME &&
     entry.source?.source === 'local' &&
-    entry.source?.path === expectedMarketplaceSourcePath(scope) &&
+    entry.source?.path === codexMarketplaceSourcePath(scope) &&
     entry.policy?.installation === 'AVAILABLE' &&
     entry.policy?.authentication === 'ON_INSTALL' &&
     entry.category === 'Productivity'
