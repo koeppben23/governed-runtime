@@ -114,7 +114,10 @@ describe('documentation/version-consistency', () => {
       const guide = readFile('docs/release-v2.0.0-tp.3.md');
       expect(guide).toContain('flowguard-core-2.0.0-tp.3.tgz');
       expect(guide).toContain('published 2026-11-26');
+      expect(readFile('docs/release-v2.0.0-tp.4.md')).toContain('flowguard-core-2.0.0-tp.4.tgz');
+      expect(readFile('docs/release-v2.0.0-tp.4.md')).toContain('v2.0.0-tp.4');
       const changelog = readFile('CHANGELOG.md');
+      expect(changelog).toContain('## [2.0.0-tp.5] - 2026-12-31');
       expect(changelog).toContain('## [2.0.0-tp.4] - 2026-12-31');
       expect(changelog).toContain('## [2.0.0-tp.3] - 2026-11-25');
     });

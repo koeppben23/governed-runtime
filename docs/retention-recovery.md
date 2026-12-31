@@ -255,5 +255,5 @@ instead of restoring session files across a schema boundary.
 
 ---
 
-FlowGuard Version: 2.0.0-tp.4
+FlowGuard Version: 2.0.0-tp.5
 _Last Updated: 2026-04-15_

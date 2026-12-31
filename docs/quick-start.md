@@ -1,13 +1,13 @@
 # Quick Start (OpenCode Reference Integration)
 
-This Quick Start documents the **`2.0.0-tp.4 – Technical Preview`** command
+This Quick Start documents the **`2.0.0-tp.5 – Technical Preview`** command
 surface for OpenCode, the official primary V2 synchronous reference
 integration. Official native end-to-end acceptance is scoped to OpenCode
 CLI/Server `2.2.5` on macOS arm64 (recorded reference environment: Node.js
 `22.22.2`, npm `10.9.7`). Claude Code and Codex are experimental integrations:
 their native end-to-end acceptance remains `NOT_VERIFIED` and they are not part
 of the official support scope. See [Host Support Scope](./support-model.md).
-Use the [version-bound v2.0.0-tp.4 guide](./release-v2.0.0-tp.4.md) for the
+Use the [version-bound v2.0.0-tp.5 guide](./release-v2.0.0-tp.5.md) for the
 release artifact. The earlier `v2.0.0-tp.3` artifact is historical and is **not
 recommended for new installations or rollback**; its
 [version-bound guide](./release-v2.0.0-tp.3.md) is retained for reference
@@ -38,9 +38,9 @@ as a GA release claim.
 
 ## Installation
 
-This guide targets the current `2.0.0-tp.4` Technical Preview. Use a FlowGuard
+This guide targets the current `2.0.0-tp.5` Technical Preview. Use a FlowGuard
 tarball and `checksums.sha256` from the matching build; for the release
-artifact, use the [version-bound v2.0.0-tp.4 guide](./release-v2.0.0-tp.4.md).
+artifact, use the [version-bound v2.0.0-tp.5 guide](./release-v2.0.0-tp.5.md).
 The earlier `v2.0.0-tp.3` artifact is historical and **not recommended for new
 installations or rollback**; its
 [version-bound guide](./release-v2.0.0-tp.3.md) and

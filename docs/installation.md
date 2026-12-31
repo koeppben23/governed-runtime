@@ -1,11 +1,11 @@
 # Installation
 
 Published FlowGuard releases are pre-built proprietary artifacts distributed
-via GitHub Releases. This page describes the `2.0.0-tp.4 – Technical Preview`
+via GitHub Releases. This page describes the `2.0.0-tp.5 – Technical Preview`
 command surface. Release publication is tag-driven (`v*`); the immutable
 artifact is published by the protected tag workflow.
 
-Use the [version-bound v2.0.0-tp.4 release guide](./release-v2.0.0-tp.4.md) for
+Use the [version-bound v2.0.0-tp.5 release guide](./release-v2.0.0-tp.5.md) for
 the exact current Technical Preview artifact and its checksum-first
 installation procedure. The earlier `v2.0.0-tp.3` artifact is historical and is
 **not recommended for new installations or rollback**; its
@@ -50,8 +50,8 @@ cd /path/to/your-repository
 Use the `flowguard-core-{version}.tgz` tarball and its matching
 `checksums.sha256` built from the matching commit; see
 [Dogfood installation from source](./development/debugging.md#10-dogfood-installation-from-source).
-The current `v2.0.0-tp.4` artifact is documented in the
-[version-bound release guide](./release-v2.0.0-tp.4.md); it supports the
+The current `v2.0.0-tp.5` artifact is documented in the
+[version-bound release guide](./release-v2.0.0-tp.5.md); it supports the
 `--dry-run`, `doctor --strict`, mandatory `--install-scope`, and
 policy-preserving `--force` behavior described on this page. Do not use the
 historical `v2.0.0-tp.3` artifact for new installations or rollback; its

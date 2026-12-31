@@ -13,8 +13,8 @@ gates in AI coding host environments.
 
 - **Use FlowGuard:** start with [Installation](./docs/installation.md) and
   [Quick Start](./docs/quick-start.md). The current release is
-  **`2.0.0-tp.4 – Technical Preview`**; use the version-bound
-  [v2.0.0-tp.4 artifact guide](./docs/release-v2.0.0-tp.4.md). The predecessor
+  **`2.0.0-tp.5 – Technical Preview`**; use the version-bound
+  [v2.0.0-tp.5 artifact guide](./docs/release-v2.0.0-tp.5.md). The predecessor
   [v2.0.0-tp.3](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3)
   is historical and is **not recommended** for new installations or rollback;
   its [artifact guide](./docs/release-v2.0.0-tp.3.md) remains available for
@@ -230,23 +230,23 @@ subagent attestation, and the `/review` evidence model.
 
 ## Current Release Status
 
-> **Version:** 2.0.0-tp.4 – Technical Preview | TypeScript | Host-aware | OpenCode synchronous enforcement path
+> **Version:** 2.0.0-tp.5 – Technical Preview | TypeScript | Host-aware | OpenCode synchronous enforcement path
 
 | Status                        | Meaning                                                                                                                                                                                                                                                                                                                                         |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Current Technical Preview** | **2.0.0-tp.4 – Technical Preview** — prepared from `develop`; the immutable artifact is published through GitHub Releases only after the protected tag workflow completes.                                                                                                                                                                      |
+| **Current Technical Preview** | **2.0.0-tp.5 – Technical Preview** — prepared from `develop`; the immutable artifact is published through GitHub Releases only after the protected tag workflow completes.                                                                                                                                                                      |
 | **Last Published Artifact**   | [`2.0.0-tp.3`](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3) (2026-11-26) is historical and **not recommended** for new installations or rollback.                                                                                                                                                                   |
 | **Installed Host Acceptance** | Official supported scope: OpenCode CLI/Server `2.2.5` on macOS arm64 (reference Node.js `22.22.2`). Claude Code and Codex are experimental; native end-to-end acceptance is `NOT_VERIFIED`. Other OpenCode versions/platforms are compatible-unverified. Tracked in #1196 and host-probe records; command availability alone is not acceptance. |
 | **Production Readiness**      | Not complete. This is a Technical Preview, not a GA release.                                                                                                                                                                                                                                                                                    |
 
-> **Release preparation:** `v2.0.0-tp.4` is the current Technical Preview version
+> **Release preparation:** `v2.0.0-tp.5` is the current Technical Preview version
 > documented by this release branch. It has no published artifact until the
 > protected tag workflow completes; until then the last published artifact
 > remains `v2.0.0-tp.3`, which is historical and **not recommended** for new
 > installations or rollback. The published release remains a prerelease, so
 > GitHub's `/releases/latest` link stays on the last non-prerelease release
 > (`v1.2.0-tp.2`). Use the
-> [v2.0.0-tp.4 version-bound guide](./docs/release-v2.0.0-tp.4.md) for the
+> [v2.0.0-tp.5 version-bound guide](./docs/release-v2.0.0-tp.5.md) for the
 > current release and the
 > [v2.0.0-tp.3 historical guide](./docs/release-v2.0.0-tp.3.md) only for
 > existing installations. See [Documentation Channels](./docs/documentation-channels.md)
@@ -303,12 +303,12 @@ See the [Host Support Scope](./docs/support-model.md).
 FlowGuard has two separate installation entry paths. Choose the path that
 matches the artifact you are using.
 
-#### Path A — Technical Preview release artifact (`2.0.0-tp.4`)
+#### Path A — Technical Preview release artifact (`2.0.0-tp.5`)
 
-The current Technical Preview version is **`2.0.0-tp.4 – Technical Preview`**.
+The current Technical Preview version is **`2.0.0-tp.5 – Technical Preview`**.
 The artifact and checksums are published through GitHub Releases by the
 protected tag workflow. Follow the
-[version-bound installation guide for v2.0.0-tp.4](./docs/release-v2.0.0-tp.4.md)
+[version-bound installation guide for v2.0.0-tp.5](./docs/release-v2.0.0-tp.5.md)
 for the complete checksum-first procedure for that exact artifact. Keep the
 tarball and `checksums.sha256` in the same directory (or pass absolute paths);
 missing or mismatched checksum evidence blocks installation.
@@ -320,21 +320,21 @@ versions and predates the current safety changes; its
 reference and existing installations.
 
 ```bash
-TARBALL=./flowguard-core-2.0.0-tp.4.tgz
+TARBALL=./flowguard-core-2.0.0-tp.5.tgz
 CHECKSUMS=./checksums.sha256
 EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
 ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
 test "$ACTUAL_SHA256" = "$EXPECTED_SHA256" &&
-npx --package ./flowguard-core-2.0.0-tp.4.tgz flowguard install \
+npx --package ./flowguard-core-2.0.0-tp.5.tgz flowguard install \
   --host opencode --install-scope repo \
-  --core-tarball ./flowguard-core-2.0.0-tp.4.tgz \
+  --core-tarball ./flowguard-core-2.0.0-tp.5.tgz \
   --checksums-file ./checksums.sha256 --no-restart-host
 ```
 
 On Windows PowerShell, the same fail-closed sequence is:
 
 ```powershell
-$TARBALL = '.\flowguard-core-2.0.0-tp.4.tgz'
+$TARBALL = '.\flowguard-core-2.0.0-tp.5.tgz'
 $lines = @(Get-Content .\checksums.sha256 | Where-Object { $_.Trim().Length -gt 0 })
 $entries = @($lines | ForEach-Object {
   if ($_ -match '^([0-9a-fA-F]{64})\s+\*?(.+)$') {
@@ -350,9 +350,9 @@ if ($target.Count -ne 1) {
 $expected = $target[0].Hash
 $actual = (Get-FileHash $TARBALL -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($actual -eq $expected) {
-  npx --package ./flowguard-core-2.0.0-tp.4.tgz flowguard install `
+  npx --package ./flowguard-core-2.0.0-tp.5.tgz flowguard install `
     --host opencode --install-scope repo `
-    --core-tarball ./flowguard-core-2.0.0-tp.4.tgz `
+    --core-tarball ./flowguard-core-2.0.0-tp.5.tgz `
     --checksums-file ./checksums.sha256 --no-restart-host
 } else {
   throw 'Checksum verification failed'
@@ -360,7 +360,7 @@ if ($actual -eq $expected) {
 ```
 
 Use the same `--host` and `--install-scope` for verification:
-`npx --package ./flowguard-core-2.0.0-tp.4.tgz flowguard doctor --host opencode --install-scope repo`.
+`npx --package ./flowguard-core-2.0.0-tp.5.tgz flowguard doctor --host opencode --install-scope repo`.
 The full guide also covers prerequisites, verification status, reinstall, and
 uninstall for this artifact. The published tag is immutable; the version-bound
 guide is a documentation supplement on `develop` and is not rewritten by the
@@ -373,7 +373,7 @@ Use [Installation](./docs/installation.md) and
 commit (tarball name `flowguard-core-{version}.tgz` and its matching
 `checksums.sha256`). These commands include `--dry-run`, `doctor --strict`, the
 mandatory `--install-scope`, policy-preserving `--force`, and
-`--allow-policy-downgrade`. The version-bound `v2.0.0-tp.4` guide above is the
+`--allow-policy-downgrade`. The version-bound `v2.0.0-tp.5` guide above is the
 artifact-specific contract for the current release.
 
 `flowguard` is invoked through `npx --package <tarball>` and is not added to

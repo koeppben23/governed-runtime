@@ -49,7 +49,7 @@ describe('README positioning contract', () => {
       README.indexOf('## Green checks are not enough'),
     );
     for (const target of [
-      'docs/release-v2.0.0-tp.4.md',
+      'docs/release-v2.0.0-tp.5.md',
       'docs/release-v2.0.0-tp.3.md',
       'docs/installation.md',
       'docs/quick-start.md',
@@ -60,7 +60,7 @@ describe('README positioning contract', () => {
       expect(path, `Choose your path must link ${target}`).toContain(`](./${target})`);
       expect(existsSync(join(REPO_ROOT, target)), `${target} must exist`).toBe(true);
     }
-    expect(path).toContain('2.0.0-tp.4 – Technical Preview');
+    expect(path).toContain('2.0.0-tp.5 – Technical Preview');
     expect(path).toContain('not recommended');
     expect(path).not.toContain('```');
   });

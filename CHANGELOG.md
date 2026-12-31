@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Prepare the corrected `v2.0.0-tp.5` Technical Preview release as the
+  successor to the unpublished `v2.0.0-tp.4` candidate whose release gate failed
+  on the policy-resolver mutation threshold: synchronize `VERSION`,
+  `package.json`, `package-lock.json`, README, product documents and install
+  examples to `2.0.0-tp.5`, add the version-bound release guide, and run the
+  release verification gates before the protected release PR and tag. This
+  preparation commit does not claim publication; the artifact is published only
+  after the tag-triggered workflow completes.
+
+## [2.0.0-tp.5] - 2026-12-31
+
+### Added
+
 - Add targeted policy-resolver tests for config-to-hydrate option mapping,
   explicit false/zero/empty overrides, hydrate degradation, and canonical
   warning logs so the file's individual mutation score exceeds the 80%

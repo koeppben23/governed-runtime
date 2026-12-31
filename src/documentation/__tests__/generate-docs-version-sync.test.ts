@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { filesToUpdate, replaceVersion } from '../../../scripts/generate-docs.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const TARGET_VERSION = '2.0.0-tp.5';
+const TARGET_VERSION = '2.0.0-tp.6';
 
 function read(relativePath: string): string {
   return readFileSync(join(ROOT, relativePath), 'utf-8').replace(/\r\n/g, '\n');
@@ -32,8 +32,8 @@ describe('scripts/generate-docs snapshot version synchronization', () => {
 
     expect(updated).toContain(`**Version:** ${TARGET_VERSION} – Technical Preview`);
     expect(updated).toContain(`**${TARGET_VERSION} – Technical Preview**`);
-    expect(updated).not.toContain('**Version:** 2.0.0-tp.4 – Technical Preview | TypeScript');
-    expect(updated).toContain('release-v2.0.0-tp.4.md');
+    expect(updated).not.toContain('**Version:** 2.0.0-tp.5 – Technical Preview | TypeScript');
+    expect(updated).toContain('release-v2.0.0-tp.5.md');
     expect(updated).toContain('release-v2.0.0-tp.3.md');
     expect(updated).toContain('`v2.0.0-tp.3`');
     expect(updated).toContain('`v1.2.0-tp.2`');
@@ -51,7 +51,7 @@ describe('scripts/generate-docs snapshot version synchronization', () => {
     expect(updated).toContain(
       `**Current Technical Preview:** **${TARGET_VERSION} – Technical Preview**`,
     );
-    expect(updated).not.toContain('**2.0.0-tp.4 – Technical Preview** — prepared');
+    expect(updated).not.toContain('**2.0.0-tp.5 – Technical Preview** — prepared');
     expect(updated).toContain(
       '**Previous published artifact:** [2.0.0-tp.3](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3) (2026-11-26; historical, not recommended for new installations or rollback).',
     );
@@ -63,14 +63,18 @@ describe('scripts/generate-docs snapshot version synchronization', () => {
 
     expect(updated).toContain(`- **Version:** ${TARGET_VERSION} – Technical Preview`);
     expect(updated).toContain(`- **Current Technical Preview:** ${TARGET_VERSION}`);
-    expect(updated).not.toContain('- **Version:** 2.0.0-tp.4 – Technical Preview');
+    expect(updated).not.toContain('- **Version:** 2.0.0-tp.5 – Technical Preview');
     expect(updated).toContain(
       '- **Previous Published Technical Preview:** 2.0.0-tp.3 (2026-11-26; historical, not recommended for new installations or rollback)',
     );
   });
 
   it('excludes version-bound release guides and preserves historical release references', () => {
-    for (const guidePath of ['docs/release-v2.0.0-tp.3.md', 'docs/release-v2.0.0-tp.4.md']) {
+    for (const guidePath of [
+      'docs/release-v2.0.0-tp.3.md',
+      'docs/release-v2.0.0-tp.4.md',
+      'docs/release-v2.0.0-tp.5.md',
+    ]) {
       expect(filesToUpdate).not.toContain(guidePath);
       const guide = read(guidePath);
       expect(replaceVersion(guide, TARGET_VERSION)).toBe(guide);
@@ -80,11 +84,13 @@ describe('scripts/generate-docs snapshot version synchronization', () => {
     expect(replaceVersion(changelog, TARGET_VERSION)).toBe(changelog);
 
     const historical = [
+      '## [2.0.0-tp.5] - 2026-12-31',
       '## [2.0.0-tp.4] - 2026-12-31',
       '## [2.0.0-tp.3] - 2026-11-25',
       '| **Last Published Artifact** | [`2.0.0-tp.3`](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3), published 2026-11-26 |',
       '**Previous published artifact:** [2.0.0-tp.3](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3) (2026-11-26; historical, not recommended for new installations or rollback).',
       'flowguard-core-2.0.0-tp.3.tgz',
+      'flowguard-core-2.0.0-tp.5.tgz',
       'flowguard-core-2.0.0-tp.4.tgz',
       'GitHub `/releases/latest` stays on `v1.2.0-tp.2`.',
     ].join('\n');
@@ -96,6 +102,6 @@ describe('scripts/generate-docs snapshot version synchronization', () => {
     const updated = replaceVersion(adminModel, TARGET_VERSION);
 
     expect(updated).toContain(`FlowGuard Version: ${TARGET_VERSION}`);
-    expect(updated).not.toContain('FlowGuard Version: 2.0.0-tp.4');
+    expect(updated).not.toContain('FlowGuard Version: 2.0.0-tp.5');
   });
 });

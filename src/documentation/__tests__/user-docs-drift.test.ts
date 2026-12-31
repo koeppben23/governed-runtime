@@ -71,8 +71,8 @@ describe('bounded OpenCode V2 acceptance claims', () => {
   it('binds the quick start to the current technical preview and version-bound release guides', () => {
     const content = readDoc('docs/quick-start.md');
     const introduction = content.split('## Prerequisites')[0]!;
-    expect(introduction).toContain('2.0.0-tp.4 – Technical Preview');
-    expect(introduction).toContain('release-v2.0.0-tp.4.md');
+    expect(introduction).toContain('2.0.0-tp.5 – Technical Preview');
+    expect(introduction).toContain('release-v2.0.0-tp.5.md');
     expect(introduction).toContain('release-v2.0.0-tp.3.md');
     expect(introduction).toContain('not');
     expect(introduction).toContain('recommended');
