@@ -16,7 +16,13 @@ import { install } from './install-command.js';
 import { detectInstalledArtifacts, formatTargetPath, resolveTarget } from './install-helpers.js';
 import { classifyInstallOutcome } from './install-outcome.js';
 import { applyHostLifecycle, runOpenCodeHostLifecycle } from './opencode-host-lifecycle.js';
-import { formatDoctor, formatResult } from './install-output.js';
+import { doctorExitCode, formatDoctor, formatResult } from './install-output.js';
+import {
+  buildDoctorCommand,
+  recoveryContextFromArgs,
+  runningInstallerSourceNote,
+  usesRunningInstallerPlaceholder,
+} from './install-recovery-command.js';
 import { uninstall } from './uninstall-command.js';
 import { resolvePackageRoot, SHIPPED_EXECUTABLE_CHECK } from './install-types.js';
 import type {
@@ -64,10 +70,18 @@ async function executeInstallAction(args: CliArgs, cliLog: FlowGuardLogger): Pro
   console.log(`Installing FlowGuard for ${hostName} at ${displayTarget}...`);
   console.log(`  Install scope: ${args.installScope}`);
   console.log(`  Platform: ${platform}`);
-  console.log(`  Policy mode: ${args.policyMode}`);
+  console.log(
+    `  Policy mode: ${
+      args.policyModeExplicit === true
+        ? args.policyMode
+        : `preserve existing (fresh install default: ${args.policyMode})`
+    }`,
+  );
+  if (args.dryRun === true)
+    console.log('  Dry run: no files, configuration, or host processes will be changed');
   console.log('');
   const result = await install(args);
-  if (platform === 'opencode' && result.errors.length === 0) {
+  if (platform === 'opencode' && result.errors.length === 0 && args.dryRun !== true) {
     const outcomeBeforeHost = classifyInstallOutcome(result);
     if (outcomeBeforeHost === 'applied') {
       console.log('  Verifying the running OpenCode service...');
@@ -83,7 +97,7 @@ async function executeInstallAction(args: CliArgs, cliLog: FlowGuardLogger): Pro
       cliLog.info('cli', 'host lifecycle completed', { status: lifecycle.status });
     }
   }
-  console.log(formatResult(result));
+  console.log(formatResult(result, recoveryContextFromArgs(args)));
   const outcome = classifyInstallOutcome(result);
   console.log(`  Outcome: ${outcome}`);
   if (outcome === 'failed') {
@@ -110,7 +124,7 @@ async function executeUninstallAction(args: CliArgs, cliLog: FlowGuardLogger): P
   const result = await uninstall(args);
   console.log(`Uninstalling FlowGuard for ${hostName} from ${displayTarget}...`);
   console.log('');
-  console.log(formatResult(result));
+  console.log(formatResult(result, recoveryContextFromArgs(args)));
   cliLog.info('cli', 'uninstall completed', { filesRemoved: result.ops.length });
   return result.errors.length > 0 ? 1 : 0;
 }
@@ -140,22 +154,29 @@ async function executeDoctorAction(args: CliArgs, cliLog: FlowGuardLogger): Prom
         `[status] Doctor checked the ${args.installScope} installation because no scope was specified.`,
       );
       console.error(`[status] FlowGuard artifacts were also found at ${altDisplay}.`);
-      console.error(`[next] To inspect them, run: flowguard doctor --install-scope ${altScope}`);
+      const altContext = { host: platform, scope: altScope };
+      const altCommand = buildDoctorCommand(altContext);
+      if (altCommand !== null) {
+        console.error(`[next] To inspect them, run: ${altCommand}`);
+        if (usesRunningInstallerPlaceholder(altContext)) {
+          console.error(`[next] ${runningInstallerSourceNote()}`);
+        }
+      }
       console.error('');
     }
   }
 
-  console.log(formatDoctor(checks, platform));
-  const actionableChecks = checks.filter((c) => c.status !== 'info');
-  const hasFailure =
-    actionableChecks.length === 0 ||
-    actionableChecks.some((c) => c.status !== 'ok' && c.status !== 'warn');
+  const strict = args.strict === true;
+  console.log(formatDoctor(checks, platform, { strict, scope: args.installScope }));
+  const exitCode = doctorExitCode(checks, strict);
+  const hasFailure = exitCode !== 0;
   logShippedExecutableFailures(checks, cliLog);
   cliLog.info('cli', 'doctor completed', {
     totalChecks: checks.length,
+    strict,
     hasFailure,
   });
-  return hasFailure ? 1 : 0;
+  return exitCode;
 }
 
 export async function executeAction(

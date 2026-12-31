@@ -449,6 +449,29 @@ describe('hydrate', () => {
       expect(result.code).toBe('PARSE_FAILED');
     });
 
+    it('fails closed on an unknown config key instead of falling back to team', async () => {
+      await hydrateSession();
+      const cfgDir = path.join(ws.tmpDir, '.opencode');
+      await fs.mkdir(cfgDir, { recursive: true });
+      const cfgPath = path.join(cfgDir, 'flowguard.json');
+      await fs.writeFile(
+        cfgPath,
+        JSON.stringify({ schemaVersion: 'v1', polciy: { defaultMode: 'regulated' } }),
+        'utf-8',
+      );
+      const ctx2 = createToolContext({
+        worktree: ws.tmpDir,
+        directory: ws.tmpDir,
+        sessionID: `ses_${crypto.randomUUID().replace(/-/g, '')}`,
+      });
+      const raw = await hydrate.execute({ profileId: 'baseline' }, ctx2);
+      const result = parseToolResult(raw);
+      expect(result.error).toBe(true);
+      expect(result.code).toBe('SCHEMA_VALIDATION_FAILED');
+      expect(result.message).toContain("<root>: unrecognized key(s): 'polciy'");
+      expect(JSON.stringify(result)).not.toContain('"mode":"team"');
+    });
+
     it('fails closed when FLOWGUARD_POLICY_PATH is set but file is missing', async () => {
       process.env.FLOWGUARD_POLICY_PATH = `${ws.tmpDir}/missing-central-policy.json`;
       const result = await hydrateSession({ policyMode: 'team' });
@@ -752,22 +775,14 @@ describe('hydrate', () => {
       expect(applied.centralPolicyVersion).toBeNull();
     });
 
-    it('central regulated minimum raises weaker repo mode with visible reason', async () => {
-      // 1. Create workspace and config
+    it('central regulated minimum rejects weaker configured repo mode before session creation', async () => {
       await hydrateSession({ policyMode: 'solo' });
-      const {
-        computeFingerprint,
-        workspaceDir,
-        sessionDir: resolveSessionDir,
-      } = await import('../adapters/workspace/index.js');
+      const { computeFingerprint } = await import('../adapters/workspace/index.js');
       const { writeRepoConfig, readConfig } = await import('../adapters/persistence-config.js');
       const fp = await computeFingerprint(ws.tmpDir);
-      const wsDir = workspaceDir(fp.fingerprint);
       const config = await readConfig(ws.tmpDir);
       config.policy.defaultMode = 'solo';
       await writeRepoConfig(ws.tmpDir, config);
-
-      // 2. Central minimum: regulated
       const centralPath = `${ws.tmpDir}/central-policy.json`;
       await fs.writeFile(
         centralPath,
@@ -775,29 +790,15 @@ describe('hydrate', () => {
         'utf-8',
       );
       process.env.FLOWGUARD_POLICY_PATH = centralPath;
-
-      // 3. New session without explicit policyMode (repo source)
       const ctx2 = createToolContext({
         worktree: ws.tmpDir,
         directory: ws.tmpDir,
         sessionID: `ses_${crypto.randomUUID().replace(/-/g, '')}`,
       });
       const result = parseToolResult(await hydrate.execute({ profileId: 'baseline' }, ctx2));
-
-      const resolution = result.policyResolution as Record<string, unknown>;
-      expect(resolution.effectiveMode).toBe('regulated');
-      expect(resolution.source).toBe('central');
-      expect(resolution.resolutionReason).toBe('repo_weaker_than_central');
-      expect(resolution.centralMinimumMode).toBe('regulated');
-      expect(String(resolution.centralPolicyDigest)).toMatch(/^[0-9a-f]{64}$/);
-
-      const sessDir = resolveSessionDir(fp.fingerprint, ctx2.sessionID);
-      const state = await readState(sessDir);
-      expect(state!.policySnapshot.mode).toBe('regulated');
-      expect(state!.policySnapshot.source).toBe('central');
-      expect(state!.policySnapshot.resolutionReason).toBe('repo_weaker_than_central');
-      expect(state!.policySnapshot.centralMinimumMode).toBe('regulated');
-      expect(state!.policySnapshot.policyDigest).toMatch(/^[0-9a-f]{64}$/);
+      expect(result.error).toBe(true);
+      expect(result.code).toBe('POLICY_BELOW_CENTRAL_MINIMUM');
+      expect(fp.fingerprint).toBeTruthy();
     });
 
     it('explicit stronger mode remains explicit while preserving central evidence', async () => {

@@ -81,11 +81,13 @@ export const SigningKeySchema = z.union([JwkKeySchema, PemKeySchema]);
 
 export type SigningKey = z.infer<typeof SigningKeySchema>;
 
-export const ClaimMappingSchema = z.object({
-  subjectClaim: z.string().min(1).default('sub'),
-  emailClaim: z.string().min(1).default('email'),
-  nameClaim: z.string().min(1).default('name'),
-});
+export const ClaimMappingSchema = z
+  .object({
+    subjectClaim: z.string().min(1).default('sub'),
+    emailClaim: z.string().min(1).default('email'),
+    nameClaim: z.string().min(1).default('name'),
+  })
+  .strict();
 
 export type ClaimMapping = z.infer<typeof ClaimMappingSchema>;
 

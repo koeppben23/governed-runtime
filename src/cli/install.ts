@@ -45,7 +45,7 @@ export { checkShippedExecutables } from './doctor-executables.js';
 export { install } from './install-command.js';
 export { uninstall } from './uninstall-command.js';
 export { parseArgs } from './install-args.js';
-export { formatResult, formatDoctor } from './install-output.js';
+export { formatResult, formatDoctor, doctorExitCode } from './install-output.js';
 
 /**
  * CLI main entry point.
@@ -70,7 +70,7 @@ export async function main(argv: string[]): Promise<number> {
 
   const cliLog = initCliLogger(
     resolveTarget(args.installScope, args.installPlatform ?? 'opencode'),
-    args.logMode ?? 'console',
+    args.dryRun === true ? 'console' : (args.logMode ?? 'console'),
   );
 
   cliLog.info('cli', 'command_started', {

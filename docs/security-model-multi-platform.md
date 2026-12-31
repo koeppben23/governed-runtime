@@ -1,6 +1,6 @@
 # Security Model: Multi-Platform
 
-This document defines FlowGuard's security model, trust boundaries, and fail-closed guarantees across all supported host platforms.
+This document defines FlowGuard's security model, trust boundaries, and fail-closed guarantees across the OpenCode reference integration and the experimental Claude Code and Codex host integrations. OpenCode is the official supported scope; see [Host Support Scope](./support-model.md).
 
 FlowGuard is filesystem-first and offline-capable by default. Network-dependent
 surfaces are explicit: `/review url=...` performs HTTPS content loading when

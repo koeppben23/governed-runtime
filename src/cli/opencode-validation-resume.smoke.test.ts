@@ -35,6 +35,12 @@ async function workflow(host: NativeHostProbe, sessionID: string) {
 describe.skipIf(!LIVE)('native automatic-validation lifecycle', () => {
   it('persists a technical interruption and resumes only the open check on native success', async () => {
     let recordImplementation = false;
+    let holdNextModelResponse = false;
+    let responseHeld = false;
+    let releaseHeldResponse: () => void = () => {};
+    const heldResponseGate = new Promise<void>((resolve) => {
+      releaseHeldResponse = resolve;
+    });
     const host = await createNativeHostProbe({
       product: true,
       plugin: `export default Plugin.define({ id: 'resume-observer', async setup(ctx) {
@@ -48,10 +54,18 @@ describe.skipIf(!LIVE)('native automatic-validation lifecycle', () => {
         return async () => { controller.abort(); await observing.catch(() => {}); };
       } });`,
       flowguardConfig: JSON.stringify({ schemaVersion: 'v1', policy: { defaultMode: 'team' } }),
-      script: () => {
-        if (!recordImplementation) return { text: 'Done.' };
-        recordImplementation = false;
-        return { tool: { name: 'flowguard_implement', arguments: {} } };
+      script: async () => {
+        if (recordImplementation) {
+          recordImplementation = false;
+          holdNextModelResponse = true;
+          return { tool: { name: 'flowguard_implement', arguments: {} } };
+        }
+        if (holdNextModelResponse) {
+          holdNextModelResponse = false;
+          responseHeld = true;
+          await heldResponseGate;
+        }
+        return { text: 'Done.' };
       },
       async prepare(project) {
         await writeFile(
@@ -177,7 +191,31 @@ process.exit(kind === 'lint' && !fs.existsSync('recovered') ? 127 : 0);
     );
     await unlink(join(host.project, 'recovered'));
     recordImplementation = true;
-    await host.prompt(root.id, 'Record the implementation with flowguard_implement.');
+    await host.client.session.prompt({
+      sessionID: root.id,
+      text: 'Record the implementation with flowguard_implement.',
+    });
+    await vi.waitFor(
+      async () => {
+        const state = (await workflow(host, root.id)).state;
+        expect(state.phase).toBe('IMPL_VALIDATION');
+        expect(state.pendingSystemWork).toMatchObject({ kind: 'validation', attempt: 1 });
+        expect(
+          state.validationAttempts
+            .slice(3)
+            .map((attempt) => [attempt.scope, attempt.result.kind, attempt.result.exitCode]),
+          JSON.stringify(state.validationAttempts),
+        ).toEqual([
+          ['implementation', 'test', 0],
+          ['implementation', 'lint', 127],
+        ]);
+      },
+      { timeout: 30_000 },
+    );
+    // Hold the model turn open until the backoff expires so this turn's native
+    // success cannot start the retry while the test inspects the interrupted
+    // state and pending presentation.
+    await vi.waitFor(() => expect(responseHeld).toBe(true), { timeout: 10_000 });
     const implInterrupted = (await workflow(host, root.id)).state;
     expect(
       implInterrupted.phase,
@@ -208,7 +246,7 @@ process.exit(kind === 'lint' && !fs.existsSync('recovered') ? 127 : 0);
       () => expect(Date.now()).toBeGreaterThanOrEqual(Date.parse(implMarker.retryAfter!)),
       { timeout: 15_000 },
     );
-    await host.prompt(root.id, 'Complete the second ordinary native wakeup without tools.');
+    releaseHeldResponse();
     await vi.waitFor(
       async () => {
         const state = (await workflow(host, root.id)).state;

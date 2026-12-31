@@ -6,7 +6,15 @@
 
 import { describe, it, expect, vi, afterAll, beforeEach } from 'vitest';
 import * as path from 'node:path';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  readdirSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
@@ -16,7 +24,8 @@ import {
   isDirectCliExecution,
   main,
 } from './install.js';
-import type { CliResult, DoctorCheck } from './install-types.js';
+import { getUsage } from './install-output.js';
+import { PACKAGE_VERSION, type CliResult, type DoctorCheck } from './install-types.js';
 import { createMockTarball, setupCliTestEnvironment } from './install-test-helpers.test.js';
 
 const { hostLifecycleMock } = vi.hoisted(() => ({ hostLifecycleMock: vi.fn() }));
@@ -56,6 +65,22 @@ vi.mock('node:child_process', async (importOriginal) => {
 
 setupCliTestEnvironment();
 
+describe('cli/getUsage', () => {
+  it('separates a non-activating headless prompt from native /start activation', () => {
+    const usage = getUsage();
+    expect(usage).toContain(
+      'flowguard run --host opencode -- "Inspect the project without activating FlowGuard"',
+    );
+    expect(usage).not.toMatch(/flowguard run[^\n]*\/start/);
+    expect(usage).toContain('Headless prompt examples do not activate governance.');
+    expect(usage).toContain(
+      'Native OpenCode governance activation (inside an OpenCode session; not via flowguard run):',
+    );
+    expect(usage.split('\n').map((line) => line.trim())).toContain('/start team-ci');
+    expect(usage).not.toContain('/hydrate');
+  });
+});
+
 describe('cli/formatResult', () => {
   describe('HAPPY', () => {
     it('formats install result with summary lines', () => {
@@ -92,6 +117,62 @@ describe('cli/formatResult', () => {
       const output = formatResult(result);
       expect(output).toContain('[error]');
       expect(output).toContain('something broke');
+    });
+
+    it.each(['opencode', 'claude-code', 'codex'] as const)(
+      'preserves the selected %s host in fallback recovery commands',
+      (host) => {
+        const result: CliResult = {
+          target: '/tmp/test',
+          ops: [],
+          errors: ['something broke'],
+          errorDetails: [],
+          warnings: [],
+          notices: [],
+        };
+        const output = formatResult(result, { host, scope: 'repo' });
+        expect(output).toMatch(
+          new RegExp(
+            `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard doctor --host ${host} --install-scope repo → diagnose remaining issues`,
+          ),
+        );
+        expect(output).toMatch(
+          new RegExp(
+            `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard install --host ${host} --install-scope repo --core-tarball \\./flowguard-core-[^ ]+\\.tgz → real install with the original context`,
+          ),
+        );
+        expect(output).toContain('only the target artifact');
+        expect(output).not.toMatch(/flowguard install[^\n→(.]*--force/);
+        expect(output).toContain(
+          `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard uninstall --host ${host} --install-scope repo → remove FlowGuard completely`,
+        );
+      },
+    );
+
+    it('preserves detail-level host and scope without silently converting preview to mutation', () => {
+      const result: CliResult = {
+        target: '/tmp/test',
+        ops: [],
+        errors: ['pending transaction'],
+        errorDetails: [
+          {
+            code: 'TRANSACTION_RECOVERY_REQUIRED',
+            message: 'pending transaction',
+            recoveryContext: { host: 'codex', scope: 'global' },
+          },
+        ],
+        warnings: [],
+        notices: [],
+      };
+      const output = formatResult(result, { host: 'opencode', scope: 'repo', dryRun: true });
+      expect(output).toContain(
+        `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard install --host codex --install-scope global --core-tarball ./flowguard-core-${PACKAGE_VERSION()}.tgz`,
+      );
+      expect(output).toContain('separate mutating command');
+      expect(output).toContain('No mutation occurred');
+      expect(output).toContain('only the target artifact');
+      expect(output).toContain('--dry-run made no changes');
+      expect(output).not.toMatch(/flowguard install[^\n→(.]*--force/);
     });
   });
 
@@ -185,6 +266,7 @@ describe('cli/formatResult', () => {
 
 describe('cli/main', () => {
   beforeEach(() => {
+    hostLifecycleMock.mockClear();
     hostLifecycleMock.mockResolvedValue({
       status: 'no-service',
       notices: [],
@@ -202,6 +284,21 @@ describe('cli/main', () => {
       expect(hostLifecycleMock).toHaveBeenLastCalledWith(
         expect.objectContaining({ allowRestart: true, forceRestart: true }),
       );
+    });
+
+    it('dry-run preview succeeds without changing files or invoking the host lifecycle', async () => {
+      const tarball = await createMockTarball();
+      const code = await main([
+        'install',
+        '--install-scope',
+        'repo',
+        '--core-tarball',
+        tarball,
+        '--dry-run',
+      ]);
+      expect(code).toBe(0);
+      expect(hostLifecycleMock).not.toHaveBeenCalled();
+      expect(existsSync(path.join(process.cwd(), '.opencode'))).toBe(false);
     });
 
     it('keeps host restart explicitly disabled with --no-restart-host', async () => {
@@ -229,6 +326,27 @@ describe('cli/main', () => {
     it('returns 2 for unknown command', async () => {
       await expect(main(['deploy'])).resolves.toBe(2);
     });
+
+    it.each(['file', 'file+console'])(
+      'rejects dry-run with persistent log mode %s before logger initialization',
+      async (logMode) => {
+        const tarball = await createMockTarball();
+        mkdirSync(path.join(process.cwd(), '.opencode'), { recursive: true });
+        const code = await main([
+          'install',
+          '--install-scope',
+          'repo',
+          '--core-tarball',
+          tarball,
+          '--dry-run',
+          '--log-mode',
+          logMode,
+        ]);
+        expect(code).toBe(2);
+        expect(existsSync(path.join(process.cwd(), '.opencode', 'logs'))).toBe(false);
+        expect(readdirSync(path.join(process.cwd(), '.opencode'))).toEqual([]);
+      },
+    );
 
     it('returns 1 when install is called without --core-tarball', async () => {
       await expect(main(['install', '--install-scope', 'repo'])).resolves.toBe(1);

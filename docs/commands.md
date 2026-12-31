@@ -78,7 +78,7 @@ All other commands map directly after replacing command hyphens with underscores
 
 - Interactive chat sessions may ask one precise follow-up question when required inputs are missing.
 - Non-interactive/headless execution (`flowguard run`, `flowguard serve`, host CLI/API automation) does not rely on follow-up questions.
-- `flowguard run --host opencode|claude-code|codex` selects only the host execution process. Governance authority remains in FlowGuard MCP tools, hooks, state, policy, audit, and validated review evidence.
+- `npx --package ./flowguard-core-{version}.tgz flowguard run --host <host>` selects only the host execution process. Governance authority remains in FlowGuard MCP tools, hooks, state, policy, audit, and validated review evidence.
 - `flowguard serve` currently has verified native support only for OpenCode. Claude Code and Codex serve attempts fail closed with `HOST_SERVE_UNSUPPORTED`.
 - In headless mode, missing safety-critical input returns `BLOCKED` with required values and recovery guidance.
 
@@ -587,13 +587,20 @@ In addition to phase and evidence summary, status now surfaces:
   `flowguard_status({ reviewFeedback: true })`; reviewer-authored text is
   untrusted data and the projection never accepts or consumes findings.
 
-`verificationCandidates` are planner outputs only (never auto-executed by FlowGuard).
+`verificationCandidates` are discovery-derived planning outputs; they are not
+executed during discovery. VALIDATION automatically executes the session's
+effective `activeChecks` (the unique candidate kinds unless
+`config.profile.activeChecks` overrides them).
 
 ### /archive
 
-Archive a completed session as a `.tar.gz` file with integrity verification.
+Archive a terminal session as a `.tar.gz` file with integrity verification.
 
-**Phase:** COMPLETE
+**Eligible phases:** `COMPLETE`, `ARCH_COMPLETE`, `PEER_REVIEW_COMPLETE`, and
+`REJECTED`. Active phases block with `COMMAND_NOT_ALLOWED`; aborted sessions
+(`error.code === 'ABORTED'`) are preserved but block and are not exportable as
+a verifiable audit package. See [Archive](./archive.md).
+
 **Creates:**
 
 - `{workspace}/sessions/archive/{sessionId}.tar.gz`
@@ -626,11 +633,34 @@ and the source enum `ArchiveFindingCodeSchema` in `src/archive/types.ts`
 `audit_chain_invalid`, `timestamp_unanchored`, `tsa_verification_failed`, plus
 per-artifact binding codes).
 
-**Regulated mode:** In regulated mode, clean completion (`EVIDENCE_REVIEW → APPROVE → COMPLETE`) triggers
-synchronous archive creation + verification. The `regulatedArchiveStatus` field on session state tracks the lifecycle
+**Regulated mode:** In regulated mode, clean completion
+(`EVIDENCE_REVIEW → APPROVE → EXPORT_READY → EXPORT_MATERIALIZED → COMPLETE`)
+requires `/export` to materialize and persist the completion export evidence and
+then binds synchronous archive creation + verification to the completed session.
+Approval at `EVIDENCE_REVIEW` stops at `EXPORT_READY`; it does not trigger
+completion or the regulated archive lifecycle. The `regulatedArchiveStatus`
+field on session state tracks the lifecycle
 (`pending` → `created` → `verified` or `failed`). Checksum sidecar failure is fatal in regulated mode. Manual redacted sharing exports use `not_verifiable`, never `failed`, when raw evidence was intentionally excluded.
 
 **Note:** This is an operational export action. The original session is preserved.
+
+### `flowguard doctor` — Installation and readiness diagnostics
+
+Verifies the selected host/scope installation without mutating it. The report
+keeps installation/configuration checks separate from the host registration,
+capability, and trust projection; installed files never prove native plugin
+load or governance activation.
+
+```bash
+npx --package ./flowguard-core-{version}.tgz flowguard doctor --host opencode --install-scope repo
+npx --package ./flowguard-core-{version}.tgz flowguard doctor --host claude-code --install-scope repo --strict
+npx --package ./flowguard-core-{version}.tgz flowguard doctor --host codex --install-scope repo --strict
+```
+
+Default `doctor` exits `0` for `HEALTHY` or `HEALTHY_WITH_WARNINGS` and non-zero
+for `NOT_VERIFIED` or actionable failures. `--strict` is a CI exit criterion,
+not a new status: it fails on installation/configuration warnings while
+operational runtime/trust warnings remain explicitly `NOT_VERIFIED`.
 
 ### `flowguard inspect` — Session Compliance Reporting
 
@@ -650,30 +680,41 @@ report successful explicit calls, but cannot infer commands from outcomes.
 **Usage:**
 
 ```bash
-flowguard inspect                      # List all sessions in the workspace
-flowguard inspect --session <id>       # Full compliance report for one session
-flowguard inspect --session <id> --json # ComplianceSummary as JSON
-flowguard inspect --upgrade-check      # Read-only pre-upgrade preflight; exits 1 when the workspace is not upgrade-ready, not a git worktree, or not initialized
-flowguard inspect --upgrade-check --json # Upgrade preflight report as JSON
-flowguard inspect --session <id> --iso27001-mapping <file> # ISO/IEC 27001:2022 evidence-to-control companion report (Markdown; opt-in)
-flowguard inspect --session <id> --iso27001-mapping <file> --json --output <file> # JSON companion report, written once
+npx --package ./flowguard-core-{version}.tgz flowguard inspect                      # List all sessions in the workspace
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --session <id>       # Full compliance report for one session
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --session <id> --json # ComplianceSummary as JSON
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --upgrade-check      # Read-only pre-upgrade preflight; exits 1 when the workspace is not upgrade-ready, not a git worktree, or not initialized
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --upgrade-check --json # Upgrade preflight report as JSON
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --rollback-preflight --host opencode --install-scope repo --target-tarball <flowguard-core-*.tgz> --checksums-file <checksums.sha256> # Read-only rollback compatibility/policy preflight
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --rollback-preflight --host opencode --install-scope repo --target-tarball <flowguard-core-*.tgz> --checksums-file <checksums.sha256> --json # Structured rollback preflight report
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --session <id> --iso27001-mapping <file> # ISO/IEC 27001:2022 evidence-to-control companion report (Markdown; opt-in)
+npx --package ./flowguard-core-{version}.tgz flowguard inspect --session <id> --iso27001-mapping <file> --json --output <file> # JSON companion report, written once
 ```
 
 **Modes:**
 
-| Mode                     | Output                                                                                                                                                                                          |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| List (no args)           | Session ID, event count, phase progression, last event age                                                                                                                                      |
-| Single session           | Check-by-check pass/fail with statistics and chain integrity                                                                                                                                    |
-| `--json`                 | Direct `ComplianceSummary` object from `src/audit/summary.ts`                                                                                                                                   |
-| `--upgrade-check`        | Workspace-scoped hard-cut preflight (blockers and warnings); requires a resolvable, initialized workspace                                                                                       |
-| `--upgrade-check --json` | Structured preflight report for automation                                                                                                                                                      |
-| `--iso27001-mapping`     | Read-only evidence-to-control projection over the verified completion export (see [ISO/IEC 27001 mapping](./iso27001-evidence-mapping.md)); exits 2 when the package is missing or unverifiable |
+| Mode                     | Output                                                                                                                                                                                                                     |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| List (no args)           | Session ID, event count, phase progression, last event age                                                                                                                                                                 |
+| Single session           | Check-by-check pass/fail with statistics and chain integrity                                                                                                                                                               |
+| `--json`                 | Direct `ComplianceSummary` object from `src/audit/summary.ts`                                                                                                                                                              |
+| `--upgrade-check`        | Workspace-scoped hard-cut preflight (blockers and warnings); requires a resolvable, initialized workspace                                                                                                                  |
+| `--upgrade-check --json` | Structured preflight report for automation                                                                                                                                                                                 |
+| `--rollback-preflight`   | Verifies the target tarball against its own checksum-manifest entry, checks current configuration compatibility with the target artifact schema, and resolves effective policy with the target runtime resolver; read-only |
+| `--iso27001-mapping`     | Read-only evidence-to-control projection over the verified completion export (see [ISO/IEC 27001 mapping](./iso27001-evidence-mapping.md)); exits 2 when the package is missing or unverifiable                            |
 
 The `--upgrade-check` mode is part of the operator recovery path in
 [Upgrade and Rollback](./upgrade-rollback.md) (section "Operator recovery for
 incompatible persisted state"); a release that predates the flag does not
 support it.
+
+The `--rollback-preflight` mode requires explicit `--host`, `--install-scope`,
+and `--target-tarball`; `--checksums-file` defaults to `checksums.sha256` next
+to the target tarball. It is read-only and fails closed on missing, malformed,
+duplicate, or mismatched manifest entries, schema incompatibility, or an
+unavailable target runtime resolver. See
+[Upgrade and Rollback](./upgrade-rollback.md) for the documented rollback
+sequence.
 
 **Data sources (delegated, no duplicate logic):**
 
@@ -701,13 +742,13 @@ assurance and optional host transcripts; it never starts, hydrates, reconciles,
 unlocks, approves or repairs governance.
 
 ```bash
-flowguard debug-export --session <id>              # redacted snapshot with host history
-flowguard debug-export --session <id> --no-host    # FlowGuard state/audit only
-flowguard debug-export --session <id> --out <dir>  # explicit write-once directory
-flowguard debug-export --session <id> --raw        # explicit no-redaction consent
-flowguard debug-export --session <id> --max-file-bytes 8000000 --max-total-bytes 32000000
-flowguard debug-export --session <id> --max-discovery-nodes 250
-flowguard debug-export --session <id> --max-duration-ms 60000
+npx --package ./flowguard-core-{version}.tgz flowguard debug-export --session <id>              # redacted snapshot with host history
+npx --package ./flowguard-core-{version}.tgz flowguard debug-export --session <id> --no-host    # FlowGuard state/audit only
+npx --package ./flowguard-core-{version}.tgz flowguard debug-export --session <id> --out <dir>  # explicit write-once directory
+npx --package ./flowguard-core-{version}.tgz flowguard debug-export --session <id> --raw        # explicit no-redaction consent
+npx --package ./flowguard-core-{version}.tgz flowguard debug-export --session <id> --max-file-bytes 8000000 --max-total-bytes 32000000
+npx --package ./flowguard-core-{version}.tgz flowguard debug-export --session <id> --max-discovery-nodes 250
+npx --package ./flowguard-core-{version}.tgz flowguard debug-export --session <id> --max-duration-ms 60000
 ```
 
 The same operation is available as native `/debug-export` in OpenCode. It uses

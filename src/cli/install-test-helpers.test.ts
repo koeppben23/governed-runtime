@@ -74,8 +74,9 @@ export function repoArgs(overrides: Partial<CliArgs> = {}): CliArgs {
   return {
     action: 'install',
     installScope: 'repo',
-    scopeSource: 'default',
+    scopeSource: 'cli',
     policyMode: 'solo',
+    policyModeExplicit: true,
     force: false,
     ...overrides,
   };
@@ -85,8 +86,9 @@ export function globalArgs(overrides: Partial<CliArgs> = {}): CliArgs {
   return {
     action: 'install',
     installScope: 'global',
-    scopeSource: 'default',
+    scopeSource: 'cli',
     policyMode: 'solo',
+    policyModeExplicit: true,
     force: false,
     ...overrides,
   };

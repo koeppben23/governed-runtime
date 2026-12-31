@@ -1,17 +1,26 @@
-# Quick Start (OpenCode)
+# Quick Start (OpenCode Reference Integration)
 
-This Quick Start documents the `develop` command surface for OpenCode, the
-primary V2 host. It is bound to a development build, not to the published
-Technical Preview artifact. Authorized evaluators must use a FlowGuard build
-from the matching commit; for a published artifact, use the version-bound
-installation and compatibility documentation at that release tag. The V2 port
+This Quick Start documents the **`2.0.0-tp.4 – Technical Preview`** command
+surface for OpenCode, the official primary V2 synchronous reference
+integration. Official native end-to-end acceptance is scoped to OpenCode
+CLI/Server `2.2.5` on macOS arm64 (recorded reference environment: Node.js
+`22.22.2`, npm `10.9.7`). Claude Code and Codex are experimental integrations:
+their native end-to-end acceptance remains `NOT_VERIFIED` and they are not part
+of the official support scope. See [Host Support Scope](./support-model.md).
+Use the [version-bound v2.0.0-tp.4 guide](./release-v2.0.0-tp.4.md) for the
+release artifact. The earlier `v2.0.0-tp.3` artifact is historical and is **not
+recommended for new installations or rollback**; its
+[version-bound guide](./release-v2.0.0-tp.3.md) is retained for reference
+alongside [Documentation Channels](./documentation-channels.md). The V2 port
 and the native Desktop Workbench (#1207) are merged; remaining
 product/accessibility acceptance is tracked in #1196. Desktop
 commands and the read-only ComposerPill are documented in the
 [Desktop GUI Companion](./desktop.md); GUI evidence remains bound to its
 installed bundle hash. The bounded OpenCode 2.2.4 CLI/server parity matrix
 remains historical evidence (65/65 on Linux, macOS and Windows); see the
-[P0-00 evidence](./host-probes/opencode-v2/p0-00-inactive-parity.md).
+[P0-00 evidence](./host-probes/opencode-v2/p0-00-inactive-parity.md). Current
+native API baseline and CLI smoke candidate values are consolidated in
+[Native OpenCode Host Baseline](./native-host-baseline.md).
 R4 is a documented `NOT_SUPPORTED` trusted-plugin limitation: untrusted
 co-installed plugins are outside the supported V2 security boundary, and no
 receipt claims tool-result-byte attestation. Use this guide for evaluation, not
@@ -19,23 +28,188 @@ as a GA release claim.
 
 ## Prerequisites
 
-- Node.js 20+
-- OpenCode
+- Node.js `^22.19.0 || ^24.0.0` (22.19+ within 22.x, or 24.x; Node 20, 23, 25 and 26 are not supported)
+- npm 10.x or 11.x
+- OpenCode CLI/Server `2.2.5` on macOS arm64 for the official reference scope
+  (see [Host Support Scope](./support-model.md)); other
+  OpenCode versions and platforms are compatible-unverified
 - `git` (FlowGuard requires running inside a git worktree; missing git BLOCKs
   `/start`)
 
 ## Installation
 
-This guide targets the `develop` build, not the published Technical Preview
-artifact. Authorized evaluators must use a FlowGuard tarball and
-`checksums.sha256` from the matching build.
+This guide targets the current `2.0.0-tp.4` Technical Preview. Use a FlowGuard
+tarball and `checksums.sha256` from the matching build; for the release
+artifact, use the [version-bound v2.0.0-tp.4 guide](./release-v2.0.0-tp.4.md).
+The earlier `v2.0.0-tp.3` artifact is historical and **not recommended for new
+installations or rollback**; its
+[version-bound guide](./release-v2.0.0-tp.3.md) and
+[GitHub Releases](https://github.com/koeppben23/governed-runtime/releases) remain
+available for reference and existing installations.
 
-1. Obtain the FlowGuard tarball and `checksums.sha256` for that build.
-2. Follow the [Installation Guide](./installation.md) from the same commit.
-3. For a published release, use the installation and compatibility
-   documentation at that release tag on
-   [GitHub Releases](https://github.com/koeppben23/governed-runtime/releases);
-   later `develop` documentation does not describe the published artifact.
+### 1. Verify the artifact before its first execution
+
+All commands invoke FlowGuard through `npx` with the verified tarball
+(`--package <tarball>`); installation does not add the `flowguard` binary to
+PATH. Repository-scoped targets and relative artifact paths resolve against the
+current working directory. Change into the repository you want to govern first:
+
+```bash
+cd /path/to/your-repository
+```
+
+Download `flowguard-core-{version}.tgz` and `checksums.sha256` from the same
+approved build into that repository root (or note absolute paths for both files).
+The examples below use `./flowguard-core-{version}.tgz` and `./checksums.sha256`
+relative to the repository root. Verify the checksum **before the first `npx`
+execution**, because `npx` starts package code while resolving the local
+tarball:
+
+```bash
+TARBALL=./flowguard-core-{version}.tgz
+CHECKSUMS=./checksums.sha256
+EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
+test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
+```
+
+On macOS, replace `sha256sum "$TARBALL"` with `shasum -a 256 "$TARBALL"`.
+On Windows, compare `Get-FileHash .\flowguard-core-{version}.tgz -Algorithm SHA256`
+with the single well-formed manifest entry for that tarball and reject malformed
+or duplicate entries. Do not continue if verification fails. The installer
+re-checks the same checksum evidence before writing artifacts; pass
+`--checksums-file <path>` when the checksum file is not next to the tarball.
+
+### 2. Preview, install, and verify by host
+
+Choose the host deliberately. `--install-scope repo` is recommended for an
+isolated evaluation; use `--install-scope global` only for a deliberate
+user-wide installation. The same scope and `--host` selection must be reused for
+`doctor` and `uninstall`.
+
+```bash
+# OpenCode (repository scope; dry-run first is optional)
+npx --package ./flowguard-core-{version}.tgz flowguard install \
+  --host opencode --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz \
+  --checksums-file ./checksums.sha256 --no-restart-host --dry-run
+
+npx --package ./flowguard-core-{version}.tgz flowguard install \
+  --host opencode --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz \
+  --checksums-file ./checksums.sha256 --no-restart-host
+
+# Claude Code (experimental; native end-to-end acceptance NOT_VERIFIED)
+npx --package ./flowguard-core-{version}.tgz flowguard install \
+  --host claude-code --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz \
+  --checksums-file ./checksums.sha256
+
+# Codex (experimental; native end-to-end acceptance NOT_VERIFIED)
+npx --package ./flowguard-core-{version}.tgz flowguard install \
+  --host codex --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz \
+  --checksums-file ./checksums.sha256
+```
+
+Omit `--no-restart-host` for OpenCode when you want the installer to verify and
+restart the exact running service; installation never activates a governance
+session. Claude Code and Codex are experimental and require the host-specific
+load/trust steps in [Host Installation](./host-installation.md).
+
+### 3. Verify installation and readiness
+
+```bash
+npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+  --host opencode --install-scope repo
+npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+  --host claude-code --install-scope repo
+npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+  --host codex --install-scope repo
+
+# CI installation gate: fail on installation/configuration warnings
+npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+  --host opencode --install-scope repo --strict
+```
+
+The OpenCode path is the official supported path. The Claude Code and Codex
+commands above are experimental and their native end-to-end acceptance remains
+`NOT_VERIFIED`.
+
+`doctor` separates four readiness levels that are easy to confuse and prints
+them explicitly under `Readiness levels:`:
+
+- **Installed:** installed files, checksums, dependencies, and shipped
+  executable checks (`INSTALLED`, `INCOMPLETE`, or `NOT_VERIFIED`).
+- **Configured:** config validation, policy resolution, and configuration scope
+  (`CONFIGURED`, `CONFIGURED_WITH_WARNINGS`, `INVALID`, or `NOT_VERIFIED`).
+- **Native host loaded:** whether plugin/marketplace artifacts are configured;
+  `doctor` never reports a successful native load from file presence and keeps
+  this level `NOT_VERIFIED` unless a runtime probe proves it (`BLOCKED` when
+  required artifacts are missing or invalid).
+- **Operational readiness:** the running host actually loaded the plugin, the
+  required hooks/trust are active, and a session has been explicitly started
+  with `/start` or authorized `StartGovernance`. File installation alone never
+  proves this readiness; it remains `NOT_VERIFIED` or `BLOCKED`.
+
+A successful install therefore proves installation, not native host
+integration. An installed repository without a session is valid: do not start
+governance solely to clear a diagnostic. `doctor` repairs by printing a
+context-preserving recovery command; execute it only when its reported
+condition applies, then rerun `doctor` and verify all four readiness levels.
+
+Default `doctor` exits 0 for `HEALTHY` or `HEALTHY_WITH_WARNINGS`; `--strict`
+requires every installation/configuration check to pass and fails on
+installation/configuration warnings. Operational runtime/trust warnings remain
+explicitly `NOT_VERIFIED` and do not fail the strict installation gate. Both
+modes exit non-zero for `NOT_VERIFIED` status or any `missing`, `modified`,
+`unmanaged`, `version_mismatch`, or `error` check.
+
+### 4. Upgrade, recover, and uninstall
+
+Run these commands from the target repository root for repository scope, keep
+the referenced tarball/checksum files there (or use absolute paths), and use the
+same `--host` (`opencode`, `claude-code`, or `codex`) and `--install-scope`
+(`repo` or `global`) selected for installation.
+
+- **Upgrade:** download and manually verify the new tarball, then reinstall with
+  the same host/scope and `--force`; existing policy is preserved unless you
+  explicitly authorize a change. See
+  [Upgrade and Rollback](./upgrade-rollback.md).
+
+  ```bash
+  npx --package ./flowguard-core-{new}.tgz flowguard install \
+    --host <host> --install-scope <repo|global> \
+    --core-tarball ./flowguard-core-{new}.tgz \
+    --checksums-file ./checksums.sha256 --force
+  ```
+
+- **Recover:** read the doctor check detail and recovery plan. Repair the
+  reported condition, then rerun `doctor`; a real reinstall/repair using the
+  verified `{version}` artifact uses:
+
+  ```bash
+  npx --package ./flowguard-core-{version}.tgz flowguard install \
+    --host <host> --install-scope <repo|global> \
+    --core-tarball ./flowguard-core-{version}.tgz \
+    --checksums-file ./checksums.sha256 --force
+
+  npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+    --host <host> --install-scope <repo|global>
+  ```
+
+  Invalid `flowguard.json` is never migrated: follow
+  [Manual Configuration Recovery](./configuration.md#breaking-change-manual-configuration-recovery).
+
+- **Uninstall:** use the same host and scope:
+
+  ```bash
+  npx --package ./flowguard-core-{version}.tgz flowguard uninstall \
+    --host <host> --install-scope <repo|global>
+  ```
+
+  See [Host Installation](./host-installation.md) and
+  [Installation](./installation.md#uninstall).
 
 ## Start a Session
 

@@ -167,7 +167,18 @@ async function cleanupRollbackArtifacts(tx: DependencyTransaction): Promise<void
 
 // ─── Recovery ───────────────────────────────────────────────────────────
 
-export async function recoverOrAbort(configTargetDir: string): Promise<void> {
+export type TransactionRecoveryInspection =
+  | { readonly required: false }
+  | {
+      readonly required: true;
+      readonly journal: DependencyTransaction;
+      readonly journalPath: string;
+    };
+
+/** Read-only inspection of pending journal/orphan state; never mutates. */
+export async function inspectTransactionRecovery(
+  configTargetDir: string,
+): Promise<TransactionRecoveryInspection> {
   const journals = await findJournals(configTargetDir);
   if (journals.length > 1)
     throw fail(
@@ -181,7 +192,7 @@ export async function recoverOrAbort(configTargetDir: string): Promise<void> {
         'TRANSACTION_ORPHANED_ARTIFACTS',
         `Orphaned artifacts without journal:\n${orphans.map((p) => `  ${p}`).join('\n')}`,
       );
-    return;
+    return { required: false };
   }
 
   const journalPath = journals[0];
@@ -200,6 +211,15 @@ export async function recoverOrAbort(configTargetDir: string): Promise<void> {
       { cause: err },
     );
   }
+  // Validate that a supported recovery action exists without applying it.
+  recoveryActionForPhase(journal.phase);
+  return { required: true, journal, journalPath };
+}
+
+export async function recoverOrAbort(configTargetDir: string): Promise<void> {
+  const inspection = await inspectTransactionRecovery(configTargetDir);
+  if (!inspection.required) return;
+  const { journal } = inspection;
 
   switch (recoveryActionForPhase(journal.phase)) {
     case 'cleanup-rolled-back':

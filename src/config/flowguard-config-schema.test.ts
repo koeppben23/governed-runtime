@@ -15,7 +15,12 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { FlowGuardConfigSchema, DEFAULT_CONFIG, type FlowGuardConfig } from './flowguard-config.js';
+import {
+  FlowGuardConfigSchema,
+  DEFAULT_CONFIG,
+  formatFlowGuardConfigIssues,
+  type FlowGuardConfig,
+} from './flowguard-config.js';
 import { benchmarkSync, PERF_BUDGETS } from '../test-policy.js';
 import { HOST_IDS } from '../shared/hosts.js';
 
@@ -869,16 +874,67 @@ describe('FlowGuardConfigSchema', () => {
 
   // ── EDGE ───────────────────────────────────────────────────────────────
 
-  it('strips unknown properties (Zod default strip behavior)', () => {
+  it.each([
+    ['top-level typo', { schemaVersion: 'v1', polciy: { defaultMode: 'regulated' } }],
+    ['logging typo', { schemaVersion: 'v1', logging: { levle: 'debug' } }],
+    ['rate-limit typo', { schemaVersion: 'v1', logging: { rateLimit: { enabledd: true } } }],
+    ['otlp typo', { schemaVersion: 'v1', logging: { otlp: { endpointd: 'https://x' } } }],
+    ['telemetry typo', { schemaVersion: 'v1', humanProjectionTelemetry: { enable: true } }],
+    ['policy budget typo', { schemaVersion: 'v1', policy: { reviewBudget: { plna: 2 } } }],
+    [
+      'policy discovery health typo',
+      { schemaVersion: 'v1', policy: { discoveryHealth: { enforce: 'required' } } },
+    ],
+    [
+      'policy validation evidence typo',
+      { schemaVersion: 'v1', policy: { validationEvidence: { allowNoCommand: true } } },
+    ],
+    ['profile typo', { schemaVersion: 'v1', profile: { activeCheck: ['lint'] } }],
+    ['host typo', { schemaVersion: 'v1', host: { defaultHOST: 'opencode' } }],
+    ['archive typo', { schemaVersion: 'v1', archive: { redacton: {} } }],
+    ['archive redaction typo', { schemaVersion: 'v1', archive: { redaction: { allowRaw: true } } }],
+    [
+      'nested identity claim mapping typo',
+      {
+        schemaVersion: 'v1',
+        policy: {
+          identityProvider: {
+            mode: 'static',
+            issuer: 'https://issuer.example.com',
+            audience: ['flowguard'],
+            claimMapping: { subjectClam: 'sub' },
+            signingKeys: [
+              {
+                kind: 'pem',
+                kid: 'key-1',
+                alg: 'RS256',
+                pem: '-----BEGIN PUBLIC KEY-----\nTEST\n-----END PUBLIC KEY-----',
+              },
+            ],
+          },
+        },
+      },
+    ],
+  ])('rejects unknown governance configuration keys (%s)', (_label, input) => {
+    const result = FlowGuardConfigSchema.safeParse(input);
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.error.issues).toContainEqual(
+      expect.objectContaining({ code: 'unrecognized_keys' }),
+    );
+  });
+
+  it('formats validation issues with exact config paths and unknown keys', () => {
     const result = FlowGuardConfigSchema.safeParse({
       schemaVersion: 'v1',
-      unknownField: 'should be stripped',
-      logging: { level: 'warn', extra: true },
+      polciy: { defaultMode: 'regulated' },
+      policy: { validationEvidence: { allowNoCommand: true } },
     });
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect((result.data as Record<string, unknown>)['unknownField']).toBeUndefined();
-    }
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    const formatted = formatFlowGuardConfigIssues(result.error);
+    expect(formatted).toContain("<root>: unrecognized key(s): 'polciy'");
+    expect(formatted).toContain("policy.validationEvidence: unrecognized key(s): 'allowNoCommand'");
   });
 
   it('defaults the reviewer execution deadline and bounds it', () => {
@@ -968,6 +1024,15 @@ describe('FlowGuardConfigSchema boundaries', () => {
     expect(result.data!.logging.otlp.allowInsecure).toBe(false);
     expect(result.data!.logging.rateLimit.summaryIntervalMs).toBe(60_000);
     expect(result.data!.logging.mode).toBe('file');
+  });
+
+  it('applies nested object defaults when logging is provided without nested sections', () => {
+    const result = parse({ schemaVersion: 'v1', logging: {} });
+
+    expect(result.success).toBe(true);
+    expect(result.data!.logging.rateLimit.enabled).toBe(false);
+    expect(result.data!.logging.otlp.enabled).toBe(false);
+    expect(result.data!.logging.otlp.allowInsecure).toBe(false);
   });
 
   it('bounds logging.retentionDays to 1..90 with a 7-day default', () => {

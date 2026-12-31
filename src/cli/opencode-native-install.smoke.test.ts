@@ -147,9 +147,10 @@ describe.skipIf(!LIVE)('packed native V2 installation and lifecycle', () => {
     for (const [file, body] of Object.entries(COMMANDS)) {
       expect(await readFile(join(target, 'commands', file), 'utf8')).toBe(body);
     }
-    expect(Host.resolve({ directory: join(target, 'plugins/flowguard') }).gui).toMatch(
-      /gui-experimental\.cjs$/,
-    );
+    expect(Host.resolve({ directory: join(target, 'plugins/flowguard') }).gui).toEqual({
+      format: 'legacy-cjs',
+      file: expect.stringMatching(/gui-experimental\.cjs$/),
+    });
     expect(existsSync(join(target, 'tools/flowguard.ts'))).toBe(false);
     expect(existsSync(join(target, 'plugins/flowguard-audit.ts'))).toBe(false);
     expect(await readFile(join(project, 'opencode.jsonc'), 'utf8')).toBe(customer);

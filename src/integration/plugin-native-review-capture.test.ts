@@ -787,13 +787,11 @@ describe('native capture composition with durable evidence', () => {
     h.runtime.log.info.mockImplementationOnce(() => {
       throw new Error('injected projection failure');
     });
-    await expect(h.reviewer.capture(h.root, h.event as never)).rejects.toThrow(
-      'injected projection',
-    );
+    await expect(h.reviewer.capture(h.root, h.event)).rejects.toThrow('injected projection');
     const state = (await readState(h.seeded.sessDir))!;
     expect(state.reviewAssurance!.obligations[0]!.status).toBe('fulfilled');
     expect(resolveReviewContinuation(state.reviewAssurance, 'plan').kind).toBe('awaiting_verdict');
-    await expect(h.reviewer.capture(h.root, h.event as never)).rejects.toHaveProperty(
+    await expect(h.reviewer.capture(h.root, h.event)).rejects.toHaveProperty(
       'code',
       'REVIEWER_EXECUTION_OUTCOME_UNKNOWN',
     );
@@ -808,9 +806,7 @@ describe('native capture composition with durable evidence', () => {
     h.runtime.log.info.mockImplementationOnce(() => {
       throw new Error('injected projection failure');
     });
-    await expect(h.reviewer.capture(h.root, h.event as never)).rejects.toThrow(
-      'injected projection',
-    );
+    await expect(h.reviewer.capture(h.root, h.event)).rejects.toThrow('injected projection');
     const committed = (await readState(h.seeded.sessDir))!;
     const invocation = committed.reviewAssurance!.invocations[0]!;
     expect(invocation).toMatchObject({ transportVersion: 6, consumedByObligationId: null });

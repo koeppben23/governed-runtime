@@ -107,3 +107,42 @@ describe('native API updater workflow changelog step', () => {
     },
   );
 });
+
+describe('native API workflow PERF split', () => {
+  const root = resolve(import.meta.dirname, '../..');
+  type Step = { name: string; run?: string; env?: Record<string, string | number> };
+  type Workflow = { jobs: Record<string, { steps: Step[] }> };
+
+  const update = parse(
+    readFileSync(join(root, '.github/workflows/opencode-sdk-update.yml'), 'utf8'),
+  ) as Workflow;
+  const compat = parse(
+    readFileSync(join(root, '.github/workflows/sdk-compat.yml'), 'utf8'),
+  ) as Workflow;
+  const ci = parse(readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8')) as Workflow;
+
+  it('keeps the update integration suite free of load-sensitive PERF timing', () => {
+    const steps = update.jobs.update!.steps;
+    expect(steps.find((step) => step.name === 'Integration tests')?.run).toBe(
+      'npm run test:integration:no-perf',
+    );
+    const perf = steps.find((step) => step.name === 'Integration PERF tests');
+    expect(perf?.run).toBe('npm run test:integration:perf');
+    expect(String(perf?.env?.FLOWGUARD_PERF)).toBe('1');
+  });
+
+  it('keeps the scheduled compatibility suite free of load-sensitive PERF timing', () => {
+    const integration = compat.jobs.compat!.steps.find(
+      (step) => step.name === 'Integration tests against latest',
+    );
+    expect(integration?.run).toBe('npm run test:integration:no-perf');
+  });
+
+  it('keeps the dedicated integration-perf gate authoritative', () => {
+    const perf = ci.jobs.integration_perf!.steps.find(
+      (step) => step.name === 'Run integration PERF tests',
+    );
+    expect(perf?.run).toContain('npm run test:integration:perf');
+    expect(String(perf?.env?.FLOWGUARD_PERF)).toBe('1');
+  });
+});

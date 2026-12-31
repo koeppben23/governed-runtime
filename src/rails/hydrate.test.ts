@@ -25,6 +25,7 @@ import {
   makeState,
 } from '../fixtures.js';
 import { getPolicyPreset } from '../config/policy.js';
+import { defaultProfileRegistry } from '../config/profile.js';
 import { hashText } from '../shared/hashing.js';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -316,6 +317,30 @@ describe('hydrate rail unit tests', () => {
       const result2 = hydrateNew(minimalInput({ profile: { profileId: 'baseline' } }));
       const state2 = expectOk(result2);
       expect(state2.activeChecks).not.toContain('extra');
+    });
+
+    it('registered custom profile contributes guidance but not its declared activeChecks', () => {
+      defaultProfileRegistry.register({
+        id: 'custom-profile-check-selection-test',
+        name: 'Custom Profile',
+        activeChecks: ['profile_declared_check'],
+        instructions: 'Custom profile guidance.',
+      });
+      const candidates = [
+        { kind: 'test', candidateId: 'vc_test', command: 'vitest run' },
+        { kind: 'lint', candidateId: 'vc_lint', command: 'eslint .' },
+      ];
+      const result = hydrateNew(
+        minimalInput({
+          session: { verificationCandidates: candidates as never },
+          profile: { profileId: 'custom-profile-check-selection-test' },
+        }),
+      );
+      const state = expectOk(result);
+      expect(state.activeProfile?.id).toBe('custom-profile-check-selection-test');
+      expect(state.activeProfile?.ruleContent).toContain('Custom profile guidance.');
+      expect(state.activeChecks).toEqual(['test', 'lint']);
+      expect(state.activeChecks).not.toContain('profile_declared_check');
     });
   });
 

@@ -9,11 +9,9 @@
  */
 
 import { existsSync } from 'node:fs';
-import { copyFile, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { globalConfigPath } from '../adapters/persistence.js';
-import { readConfig, writeGlobalConfig, writeRepoConfig } from '../adapters/persistence-config.js';
-import { DEFAULT_CONFIG, FlowGuardConfigSchema } from '../config/flowguard-config.js';
 import { getAdapterLogger } from '../logging/adapter-logger.js';
 import {
   claudeCodePluginSnapshotPaths,
@@ -27,7 +25,6 @@ import {
   resolveCodexMarketplacePath,
   resolveCodexPluginRoot,
 } from './codex-plugin-install.js';
-import { CliInstallError } from './errors.js';
 import { InstallError, pushError } from './install-helpers.js';
 import {
   computeMandatesDigest,
@@ -38,16 +35,20 @@ import {
 import { verifyTarballChecksum } from './install-helpers-integrity.js';
 import { snapshotForRollback } from './install-helpers-rollback.js';
 import {
+  buildInstallCommand,
+  recoveryContextFromArgs,
+  runningInstallerSourceNote,
+  usesRunningInstallerPlaceholder,
+} from './install-recovery-command.js';
+import {
   FLOWGUARD_TARBALL_PATTERN,
   PACKAGE_VERSION,
   type CliArgs,
-  type CliError,
-  type CliNotice,
-  type FileOp,
+  type InstallContext,
   type InstallErrorCode,
   type InstallPlatform,
 } from './install-types.js';
-import { mergePackageJson, parseExistingFlowGuardConfig } from './install-json.js';
+import { findPreState, type SnapshotResult } from './install-config.js';
 import type { RollbackEntry } from './install-helpers-rollback.js';
 import type { InstallMutationSink } from './install-mutation-types.js';
 import {
@@ -69,17 +70,6 @@ import {
 
 // ─── Install context ─────────────────────────────────────────────────────────
 
-export interface InstallContext {
-  installPlatform: InstallPlatform;
-  target: string;
-  ops: FileOp[];
-  errors: string[];
-  errorDetails: CliError[];
-  warnings: string[];
-  notices: CliNotice[];
-  args: CliArgs;
-}
-
 export function initInstallContext(args: CliArgs): InstallContext {
   const installPlatform = args.installPlatform ?? 'opencode';
   const target = resolveTarget(args.installScope, installPlatform);
@@ -97,11 +87,15 @@ export function initInstallContext(args: CliArgs): InstallContext {
 
 // ─── Step: Tarball validation ────────────────────────────────────────────────
 
+export type TarballIntegrityStatus = 'verified' | 'unverified' | 'skipped';
+
 export interface ValidatedTarball {
   valid: true;
   path: string;
   name: string;
   version: string;
+  /** Truthful outcome of this invocation's tarball integrity handling. */
+  integrity: TarballIntegrityStatus;
 }
 
 function failTarball(ctx: InstallContext, code: InstallErrorCode, msg: string): null {
@@ -109,17 +103,25 @@ function failTarball(ctx: InstallContext, code: InstallErrorCode, msg: string): 
   return null;
 }
 
+function missingCoreTarballMessage(ctx: InstallContext): string {
+  const context = recoveryContextFromArgs(ctx.args);
+  const command = buildInstallCommand(context);
+  const sourceNote = usesRunningInstallerPlaceholder(context)
+    ? `\n${runningInstallerSourceNote()}`
+    : '';
+  return (
+    `ERROR: --core-tarball is required.\n` +
+    (command !== null ? `Usage: ${command}\n` : '') +
+    `Provide the matching flowguard-core-${PACKAGE_VERSION()}.tgz artifact.` +
+    sourceNote
+  );
+}
+
 export async function validateTarball(ctx: InstallContext): Promise<ValidatedTarball | null> {
   const { args } = ctx;
 
   if (!args.coreTarball) {
-    return failTarball(
-      ctx,
-      'MISSING_CORE_TARBALL',
-      `ERROR: --core-tarball is required.\n` +
-        `Usage: npx --package ./flowguard-core-${PACKAGE_VERSION()}.tgz flowguard install --core-tarball ./flowguard-core-${PACKAGE_VERSION()}.tgz\n` +
-        `Download from: https://github.com/koeppben23/governed-runtime/releases`,
-    );
+    return failTarball(ctx, 'MISSING_CORE_TARBALL', missingCoreTarballMessage(ctx));
   }
 
   const tarballPath = resolve(args.coreTarball);
@@ -151,6 +153,23 @@ export async function validateTarball(ctx: InstallContext): Promise<ValidatedTar
     );
   }
 
+  const integrity = await handleTarballIntegrity(ctx, tarballPath);
+  if (integrity === null) return null;
+
+  return {
+    valid: true,
+    path: tarballPath,
+    name: tarballName,
+    version: tarballVersion,
+    integrity,
+  };
+}
+
+async function handleTarballIntegrity(
+  ctx: InstallContext,
+  tarballPath: string,
+): Promise<TarballIntegrityStatus | null> {
+  const { args } = ctx;
   if (args.checksumsFile && args.allowUnverifiedTarball) {
     return failTarball(
       ctx,
@@ -169,19 +188,20 @@ export async function validateTarball(ctx: InstallContext): Promise<ValidatedTar
       tarballPath,
       reason: 'explicit_opt_out',
     });
-  } else {
-    const checksumsPath = args.checksumsFile ?? join(dirname(tarballPath), 'checksums.sha256');
-    try {
-      await verifyTarballChecksum(tarballPath, checksumsPath);
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
-      getAdapterLogger().error('cli', 'tarball verification failed', { tarballPath, reason });
-      const code = err instanceof InstallError ? err.code : 'TARBALL_INTEGRITY_FAILED';
-      return failTarball(ctx, code, `ERROR: Tarball integrity check failed: ${reason}`);
-    }
+    return 'skipped';
   }
 
-  return { valid: true, path: tarballPath, name: tarballName, version: tarballVersion };
+  const checksumsPath = args.checksumsFile ?? join(dirname(tarballPath), 'checksums.sha256');
+  try {
+    await verifyTarballChecksum(tarballPath, checksumsPath);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    getAdapterLogger().error('cli', 'tarball verification failed', { tarballPath, reason });
+    const code = err instanceof InstallError ? err.code : 'TARBALL_INTEGRITY_FAILED';
+    failTarball(ctx, code, `ERROR: Tarball integrity check failed: ${reason}`);
+    return null;
+  }
+  return 'verified';
 }
 
 // ─── Step: Rollback snapshot ─────────────────────────────────────────────────
@@ -214,24 +234,6 @@ async function buildDirectorySnapshots(
 
   entries.push(await snapshotForRollback(join(configTargetDir, 'node_modules'), 'directory'));
   return entries;
-}
-
-export interface SnapshotResult {
-  preStateEntries: RollbackEntry[];
-  vendorTarballPath: string;
-  mandatesPath: string;
-  configTargetDir: string;
-  pkgPath: string;
-  cfgPath: string;
-  reviewerPath: string;
-  mutationJournal: MutationJournal;
-}
-
-function findPreState(entries: RollbackEntry[], path: string): RollbackEntry {
-  const entry = entries.find((e) => e.path === path);
-  if (!entry)
-    throw new CliInstallError('PRE_STATE_ENTRY_MISSING', `Pre-state entry not found: ${path}`);
-  return entry;
 }
 
 export function resolveConfigTargetDir(ctx: InstallContext): string {
@@ -441,129 +443,6 @@ export async function writeArtifacts(
 }
 
 // ─── Step: Write config files (package.json, opencode.json, flowguard.json) ──
-
-export async function writeConfigFiles(
-  ctx: InstallContext,
-  snapshot: SnapshotResult,
-): Promise<void> {
-  const { installPlatform, args } = ctx;
-  const journal = snapshot.mutationJournal;
-
-  const pkgOp = await mergePackageJson(snapshot.pkgPath, PACKAGE_VERSION());
-  ctx.ops.push(pkgOp);
-  if (pkgOp.action !== 'skipped') {
-    journal.record(findPreState(snapshot.preStateEntries, snapshot.pkgPath));
-  }
-
-  if (installPlatform !== 'opencode') {
-    await writeNonOpencodeConfig(ctx, snapshot);
-  } else if (!existsSync(snapshot.cfgPath)) {
-    await writeNewOpencodeConfig(ctx, snapshot);
-  } else if (args.force) {
-    await mergeExistingOpencodeConfig(ctx, snapshot);
-  }
-}
-
-async function writeNonOpencodeConfig(
-  ctx: InstallContext,
-  snapshot: SnapshotResult,
-): Promise<void> {
-  const config = {
-    ...DEFAULT_CONFIG,
-    policy: { ...DEFAULT_CONFIG.policy, defaultMode: ctx.args.policyMode },
-  };
-  await ensureDirTracked(dirname(snapshot.cfgPath), snapshot.mutationJournal);
-  try {
-    await writeFile(snapshot.cfgPath, JSON.stringify(config, null, 2) + '\n', {
-      encoding: 'utf-8',
-      flag: 'wx',
-    });
-  } catch (err) {
-    if (!(err instanceof Error && 'code' in err && err.code === 'EEXIST')) throw err;
-    // The pre-install guard normally rejects an existing config before any
-    // write; reaching EEXIST here means the file appeared concurrently (TOCTOU)
-    // or the path is a dangling symlink. Never skip silently.
-    if (!ctx.args.force) {
-      throw new CliInstallError(
-        'NON_OPENCODE_CONFIG_EXISTS',
-        `FlowGuard config already exists at ${snapshot.cfgPath}; rerun with --force to update it or uninstall first.`,
-      );
-    }
-    const existing = parseExistingFlowGuardConfig(
-      await readFile(snapshot.cfgPath, 'utf-8'),
-      snapshot.cfgPath,
-    );
-    const priorPolicy = existing['policy'];
-    const policy =
-      typeof priorPolicy === 'object' && priorPolicy !== null
-        ? { ...(priorPolicy as Record<string, unknown>), defaultMode: ctx.args.policyMode }
-        : { defaultMode: ctx.args.policyMode };
-    const updated = { ...existing, policy };
-    const validated = FlowGuardConfigSchema.safeParse(updated);
-    if (!validated.success) {
-      const issue = validated.error.issues[0];
-      const detail = issue
-        ? `${issue.path.join('.') || '<root>'}: ${issue.message}`
-        : 'unknown shape';
-      throw new CliInstallError(
-        'NON_OPENCODE_CONFIG_INVALID',
-        `Updated FlowGuard config for ${snapshot.cfgPath} would be invalid (${detail}).`,
-      );
-    }
-    await writeFile(snapshot.cfgPath, JSON.stringify(updated, null, 2) + '\n', 'utf-8');
-    ctx.ops.push({
-      path: snapshot.cfgPath,
-      action: 'merged',
-      reason: 'policy mode updated via --force',
-    });
-    snapshot.mutationJournal.record(findPreState(snapshot.preStateEntries, snapshot.cfgPath));
-    return;
-  }
-  ctx.ops.push({ path: snapshot.cfgPath, action: 'written' });
-  snapshot.mutationJournal.record(findPreState(snapshot.preStateEntries, snapshot.cfgPath));
-}
-
-async function writeNewOpencodeConfig(
-  ctx: InstallContext,
-  snapshot: SnapshotResult,
-): Promise<void> {
-  const config = {
-    ...DEFAULT_CONFIG,
-    policy: { ...DEFAULT_CONFIG.policy, defaultMode: ctx.args.policyMode },
-  };
-  if (ctx.args.installScope === 'global') {
-    await writeGlobalConfig(config);
-  } else {
-    await writeRepoConfig(resolve('.'), config);
-  }
-  if (!existsSync(snapshot.cfgPath)) {
-    throw new InstallError(
-      'TARBALL_CHECKSUMS_UNREADABLE',
-      `CONFIG_WRITE_FAILED: config is required but missing at ${snapshot.cfgPath}`,
-    );
-  }
-  ctx.ops.push({ path: snapshot.cfgPath, action: 'written' });
-  snapshot.mutationJournal.record(findPreState(snapshot.preStateEntries, snapshot.cfgPath));
-}
-
-async function mergeExistingOpencodeConfig(
-  ctx: InstallContext,
-  snapshot: SnapshotResult,
-): Promise<void> {
-  const existing = await readConfig(ctx.args.installScope === 'repo' ? resolve('.') : undefined);
-  existing.policy.defaultMode = ctx.args.policyMode;
-  if (ctx.args.installScope === 'global') {
-    await writeGlobalConfig(existing);
-  } else {
-    await writeRepoConfig(resolve('.'), existing);
-  }
-  ctx.ops.push({
-    path: snapshot.cfgPath,
-    action: 'merged',
-    reason: 'policy mode updated via --force',
-  });
-  snapshot.mutationJournal.record(findPreState(snapshot.preStateEntries, snapshot.cfgPath));
-}
 
 // ─── Step: Post-install notices ──────────────────────────────────────────────
 

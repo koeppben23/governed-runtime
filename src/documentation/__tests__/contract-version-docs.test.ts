@@ -170,16 +170,15 @@ describe('developer contract version documentation', () => {
       const sections = changelog.split(/\n## /);
       const releaseSection = sections.find((candidate) => candidate.startsWith('[2.0.0-tp.2]'));
       const currentReleaseSection = sections.find((candidate) =>
-        candidate.startsWith('[2.0.0-tp.3]'),
+        candidate.startsWith('[2.0.0-tp.4]'),
       );
-      const unreleasedSection = sections.find((candidate) => candidate.startsWith('[Unreleased]'));
       expect(releaseSection, '2.0.0-tp.2 section').toBeDefined();
-      expect(currentReleaseSection, '2.0.0-tp.3 section').toBeDefined();
-      expect(unreleasedSection, 'Unreleased section').toBeDefined();
+      expect(currentReleaseSection, '2.0.0-tp.4 section').toBeDefined();
 
       const entries = releaseSection!.split(/\n(?=- )/);
-      const currentReleaseEntries = currentReleaseSection!.split(/\n(?=- )/);
-      const currentEntries = unreleasedSection!.split(/\n(?=- )/);
+      const currentEntries = sections
+        .filter((candidate) => candidate.startsWith('[') && !candidate.startsWith('[Unreleased]'))
+        .flatMap((candidate) => candidate.split(/\n(?=- )/));
       const historicalHardCuts = [
         'state schema v6',
         '`v7`',
@@ -198,10 +197,10 @@ describe('developer contract version documentation', () => {
           `2.0.0-tp.2 lacks a BREAKING hard-cut entry for ${version} with the rejection contract`,
         ).toBeDefined();
       }
-      // The current cut is unreleased until its release section is cut; once
-      // the release section exists it must already carry the BREAKING entry.
+      // The current cut is unreleased until its release section is cut; it must
+      // already be documented as a BREAKING entry with the rejection contract.
       const currentVersion = `session state ${CURRENT_SESSION_STATE_SCHEMA_VERSION}`;
-      const currentEntry = [...currentEntries, ...currentReleaseEntries, ...entries].find(
+      const currentEntry = [...currentEntries, ...entries].find(
         (candidate) =>
           candidate.startsWith('- **BREAKING') &&
           candidate.includes(currentVersion) &&

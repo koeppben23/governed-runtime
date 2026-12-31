@@ -16,14 +16,14 @@ This guide covers the preparation (on an internet-connected machine) and the ins
 
 ### Internet-Connected Machine (Preparation)
 
-- Node.js 20+
-- npm
+- Node.js `^22.19.0 || ^24.0.0` (22.19+ within 22.x, or 24.x; Node 20, 23, 25 and 26 are not supported)
+- npm 10.x or 11.x
 - Access to GitHub Releases
 
 ### Air-Gapped Target Machine
 
-- Node.js 20+
-- npm
+- Node.js `^22.19.0 || ^24.0.0` (22.19+ within 22.x, or 24.x; Node 20, 23, 25 and 26 are not supported)
+- npm 10.x or 11.x
 - OpenCode (already installed)
 - A file transfer mechanism (USB drive, internal artifact repository, etc.)
 
@@ -44,7 +44,11 @@ Download the checksums file:
 Verify the release tarball checksum before transferring to the air-gapped machine:
 
 ```bash
-sha256sum -c checksums.sha256
+TARBALL=./flowguard-core-{version}.tgz
+CHECKSUMS=./checksums.sha256
+EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
+test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
 ```
 
 Expected output:
@@ -71,7 +75,11 @@ Transfer the following files to the target machine using your approved transfer 
 On the air-gapped machine, verify the checksum again to confirm the transfer was clean:
 
 ```bash
-sha256sum -c checksums.sha256
+TARBALL=./flowguard-core-{version}.tgz
+CHECKSUMS=./checksums.sha256
+EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
+test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
 ```
 
 ---
@@ -81,13 +89,16 @@ sha256sum -c checksums.sha256
 The approved local tarball is the authoritative package source. No global installation is required.
 
 ```bash
-# Install FlowGuard tools into your OpenCode environment
-# Use the local path to the transferred tarball
+# Run from the target repository root; relative target and artifact paths resolve here.
+# Use the local path to the transferred tarball.
 npx --package ./flowguard-core-{version}.tgz flowguard install \
-  --core-tarball ./flowguard-core-{version}.tgz
+  --host opencode --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz \
+  --checksums-file ./checksums.sha256 --no-restart-host
 
 # Verify the installation
-npx --package ./flowguard-core-{version}.tgz flowguard doctor
+npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+  --host opencode --install-scope repo --strict
 ```
 
 **Important:** The `--core-tarball` argument is required and must point to the locally available release artifact.
@@ -96,19 +107,26 @@ verifies it by default and fails closed if the checksum file is missing or the
 hash does not match. Use `--checksums-file <path>` only when the checksum file is
 stored elsewhere.
 
-Expected `doctor` output:
+Expected `doctor` output (strict installation gate):
 
 ```
-  [ok] ~/.config/opencode/flowguard-mandates.md
-  [ok] ~/.config/opencode/plugins/flowguard/index.ts
-  [ok] ~/.config/opencode/commands/hydrate.md
-  ... (installed command files)
-  [ok] ~/.config/opencode/commands/archive.md
-  [ok] ~/.config/opencode/package.json
-  [warn] Native V2 runtime load, INACTIVE parity, operator UI and reviewer assurance NOT_VERIFIED
-  [ok] flowguard.json — config valid (defaults only)
-
-  N/N checks passed
+  Installation and configuration checks:
+    [ok] ~/.config/opencode/flowguard-mandates.md
+    [ok] ~/.config/opencode/plugins/flowguard/index.ts
+    [ok] ~/.config/opencode/commands/hydrate.md
+    ... (installed command files)
+    [ok] ~/.config/opencode/commands/archive.md
+    [ok] ~/.config/opencode/package.json
+    [ok] flowguard.json — config valid (defaults only)
+  Host registration, capabilities, and trust projection:
+    [NOTE] ... configured / NOT_VERIFIED_NATIVE_LOAD / NOT_VERIFIED_RUNTIME
+  Operational readiness checks:
+    [warn] Native V2 runtime load, INACTIVE parity, operator UI and reviewer assurance NOT_VERIFIED
+  Status: HEALTHY_WITH_WARNINGS
+  M/N actionable checks passed
+  Strict CI mode: installation/configuration checks must pass; operational readiness warnings remain NOT_VERIFIED.
+  Strict CI gate: PASS
+  Readiness: installation/configuration checks do not prove native host registration, plugin load, or governance activation.
 ```
 
 ### Repository-Scoped Installation
@@ -118,7 +136,9 @@ To install FlowGuard into a specific repository instead of globally:
 ```bash
 cd /path/to/your/repo
 npx --package ./flowguard-core-{version}.tgz flowguard install \
-  --core-tarball ./flowguard-core-{version}.tgz --install-scope repo --policy-mode regulated
+  --host opencode --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz \
+  --checksums-file ./checksums.sha256 --policy-mode regulated --no-restart-host
 ```
 
 This writes FlowGuard artifacts to `.opencode/` within the repository.
@@ -144,7 +164,8 @@ where outbound access or local listeners are prohibited**:
 
 ```bash
 # Verify local installation and configuration
-npx --package ./flowguard-core-{version}.tgz flowguard doctor
+npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+  --host opencode --install-scope repo --strict
 ```
 
 All checks should pass without network access when local artifacts are present and
@@ -156,8 +177,8 @@ network-dependent features are disabled.
 
 1. Download the new release tarball and checksums on the internet-connected machine.
 2. Transfer, verify, and install following Steps 2-5 above.
-3. Re-run `npx --package ./flowguard-core-{version}.tgz flowguard install --core-tarball ./flowguard-core-{version}.tgz --force` with the matching `checksums.sha256` next to the tarball to update all managed artifacts.
-4. Re-run `npx --package ./flowguard-core-{version}.tgz flowguard doctor` to verify the upgrade.
+3. From the target repository root, re-run `npx --package ./flowguard-core-{new}.tgz flowguard install --host opencode --install-scope repo --core-tarball ./flowguard-core-{new}.tgz --checksums-file ./checksums.sha256 --force` with the matching `checksums.sha256` next to the tarball to update all managed artifacts.
+4. Re-run `npx --package ./flowguard-core-{new}.tgz flowguard doctor --host opencode --install-scope repo --strict` to verify the upgrade.
 
 The `--force` flag ensures all thin wrappers and managed artifacts are overwritten with the new version.
 
@@ -169,19 +190,19 @@ The `--force` flag ensures all thin wrappers and managed artifacts are overwritt
 
 ```
 ERROR: --core-tarball is required.
-Usage: npx --package ./flowguard-core-{version}.tgz flowguard install --core-tarball ./flowguard-core-{version}.tgz
+Usage: npx --package ./flowguard-core-{version}.tgz flowguard install --host opencode --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --checksums-file ./checksums.sha256
 Download from: https://github.com/koeppben23/governed-runtime/releases
 ```
 
 Ensure you have downloaded `flowguard-core-{version}.tgz` and provide the correct path.
 
-### `flowguard doctor` reports `MISSING` files
+### Doctor reports `MISSING` files
 
-Run `npx --package ./flowguard-core-{version}.tgz flowguard install --core-tarball ./flowguard-core-{version}.tgz` with the release `checksums.sha256` next to the tarball (or with `--force` if upgrading). Doctor only checks — it does not create files.
+Run `npx --package ./flowguard-core-{version}.tgz flowguard install --host opencode --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --checksums-file ./checksums.sha256 --no-restart-host` from the target repository root with the release `checksums.sha256` next to the tarball (or with `--force` if upgrading). Doctor only checks — it does not create files.
 
-### `flowguard doctor` reports `VERSION` mismatch
+### Doctor reports `VERSION` mismatch
 
-The installed `flowguard-mandates.md` was written by a different FlowGuard version. Run `npx --package ./flowguard-core-{version}.tgz flowguard install --core-tarball ./flowguard-core-{version}.tgz` to update it.
+The installed `flowguard-mandates.md` was written by a different FlowGuard version. Run `npx --package ./flowguard-core-{version}.tgz flowguard install --host opencode --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --checksums-file ./checksums.sha256 --no-restart-host` from the target repository root to update it.
 
 ### Permission errors on `~/.config/opencode/`
 
@@ -213,5 +234,5 @@ chmod 755 ~/.config/opencode/
 
 ---
 
-FlowGuard Version: 2.0.0-tp.3
+FlowGuard Version: 2.0.0-tp.4
 _Last Updated: 2026-04-15_

@@ -56,9 +56,7 @@ describe('host finding identity', () => {
     const minted = mintHostFindingIds(original);
     expect(minted.blockingIssues[0]!.message).toBe('missing evidence');
     expect(minted.blockingIssues[0]!.relation).toEqual(original.blockingIssues[0]!.relation);
-    expect(hashFindings(minted as unknown as Record<string, unknown>)).toBe(
-      hashFindings(original as unknown as Record<string, unknown>),
-    );
+    expect(hashFindings(minted)).toBe(hashFindings(original));
   });
 
   it('assigns distinct identities to distinct findings', () => {

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { AUDIT_EXCEPTIONS, evaluateAudit } from '../security-audit.mjs';
 
-const allowed = AUDIT_EXCEPTIONS[0]!;
+const allowed = AUDIT_EXCEPTIONS[0] as {
+  id: string;
+  url: string;
+  expiresOn: string;
+  reason: string;
+};
 const now = new Date('2026-11-17T00:00:00Z');
 const options = { now, exceptions: [allowed] };
 
@@ -180,4 +185,55 @@ describe('security audit exception gate', () => {
       });
     },
   );
+
+  it('applies a grouped package exception only when every advisory URL is listed', () => {
+    const grouped = AUDIT_EXCEPTIONS.find((entry) => entry.id === 'tar-node20-advisories');
+    if (!grouped?.urls) throw new TypeError('missing tar-node20-advisories exception');
+    const via = grouped.urls.map((url) => ({
+      severity: 'high',
+      url,
+      title: 'node-tar advisory',
+      range: '*',
+    }));
+
+    expect(
+      evaluateAudit(
+        { vulnerabilities: { tar: { severity: 'high', via } } },
+        { now, exceptions: [grouped] },
+      ),
+    ).toMatchObject({
+      ok: true,
+      code: 'AUDIT_EXCEPTION_APPLIED',
+      exception: { id: 'tar-node20-advisories' },
+    });
+
+    expect(
+      evaluateAudit(
+        {
+          vulnerabilities: {
+            tar: {
+              severity: 'high',
+              via: [
+                ...via,
+                {
+                  severity: 'high',
+                  url: 'https://github.com/advisories/GHSA-outside-exception',
+                  title: 'outside',
+                  range: '*',
+                },
+              ],
+            },
+          },
+        },
+        { now, exceptions: [grouped] },
+      ),
+    ).toMatchObject({ ok: false, code: 'AUDIT_UNEXCEPTED_ADVISORY' });
+
+    expect(
+      evaluateAudit(
+        { vulnerabilities: { other: { severity: 'high', via } } },
+        { now, exceptions: [grouped] },
+      ),
+    ).toMatchObject({ ok: false, code: 'AUDIT_UNEXCEPTED_ADVISORY' });
+  });
 });

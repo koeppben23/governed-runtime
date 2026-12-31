@@ -43,6 +43,28 @@ describe('README positioning contract', () => {
     }
   });
 
+  it('offers direct user and contributor entry points before detailed sections', () => {
+    const path = section('Choose your path');
+    expect(README.indexOf('## Choose your path')).toBeLessThan(
+      README.indexOf('## Green checks are not enough'),
+    );
+    for (const target of [
+      'docs/release-v2.0.0-tp.4.md',
+      'docs/release-v2.0.0-tp.3.md',
+      'docs/installation.md',
+      'docs/quick-start.md',
+      'docs/development/index.md',
+      'docs/development/first-change.md',
+      'CONTRIBUTING.md',
+    ]) {
+      expect(path, `Choose your path must link ${target}`).toContain(`](./${target})`);
+      expect(existsSync(join(REPO_ROOT, target)), `${target} must exist`).toBe(true);
+    }
+    expect(path).toContain('2.0.0-tp.4 – Technical Preview');
+    expect(path).toContain('not recommended');
+    expect(path).not.toContain('```');
+  });
+
   it('leads with the reference result and keeps the release boundary explicit', () => {
     const evidence = section('Green checks are not enough');
     expect(evidence).toContain('Java reference demonstration');
@@ -200,8 +222,8 @@ describe('README positioning contract', () => {
       'opencode run',
       'offline-capable',
       'jwksUri',
-      'Released Technical Preview',
-      'Current Development Snapshot',
+      'Current Technical Preview',
+      'Last Published Artifact',
       'Installed Host Acceptance',
       'Production Readiness',
       `**Version:** ${VERSION}`,

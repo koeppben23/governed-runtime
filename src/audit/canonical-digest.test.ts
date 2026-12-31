@@ -49,9 +49,7 @@ describe('canonicalEventDigest', () => {
   it('chainHash does not affect canonical digest', () => {
     const base = buildEvent('TICKET', 'PLAN', 'PLAN_READY');
     const withChainHash = { ...base, chainHash: 'abc123' };
-    expect(computeCanonicalEventDigest(base)).toBe(
-      computeCanonicalEventDigest(withChainHash as Omit<ChainedAuditEvent, 'chainHash'>),
-    );
+    expect(computeCanonicalEventDigest(base)).toBe(computeCanonicalEventDigest(withChainHash));
   });
 
   it('prevHash does not affect canonical digest', () => {

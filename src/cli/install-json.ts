@@ -73,29 +73,59 @@ export function vendorDependency(version: string): string {
   return `file:./vendor/flowguard-core-${version}.tgz`;
 }
 
+export type PackageJsonMutationPlan =
+  | { readonly kind: 'write' }
+  | { readonly kind: 'merge'; readonly parsed: Record<string, unknown> }
+  | { readonly kind: 'replace-malformed'; readonly originalContent: string };
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Shared planning authority for dry-run preview and actual package.json mutation. */
+function planPackageJsonWrite(existing: string | null): PackageJsonMutationPlan {
+  if (existing === null) return { kind: 'write' };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(existing);
+  } catch {
+    return { kind: 'replace-malformed', originalContent: existing };
+  }
+  if (!isPlainObject(parsed)) {
+    return { kind: 'replace-malformed', originalContent: existing };
+  }
+  if ('dependencies' in parsed && !isPlainObject(parsed['dependencies'])) {
+    return { kind: 'replace-malformed', originalContent: existing };
+  }
+  return { kind: 'merge', parsed };
+}
+
+export async function planPackageJsonMutation(filePath: string): Promise<PackageJsonMutationPlan> {
+  return planPackageJsonWrite(await safeRead(filePath));
+}
+
 export async function mergePackageJson(filePath: string, version: string): Promise<FileOp> {
-  const existing = await safeRead(filePath);
-  if (!existing) {
+  const plan = await planPackageJsonMutation(filePath);
+  if (plan.kind === 'write') {
     await ensureDir(dirname(filePath));
     await writeFile(filePath, PACKAGE_JSON_TEMPLATE(version), 'utf-8');
     return { path: filePath, action: 'written' };
   }
-  let parsed: Record<string, unknown>;
-  try {
-    parsed = JSON.parse(existing) as Record<string, unknown>;
-  } catch {
-    const backupPath = await createMalformedJsonBackup(filePath, existing);
-    getAdapterLogger().warn('cli', 'Package.json malformed, creating backup and overwriting', {
-      filePath,
-      backupPath,
-    });
+  if (plan.kind === 'replace-malformed') {
+    const backupPath = await createMalformedJsonBackup(filePath, plan.originalContent);
+    getAdapterLogger().warn(
+      'cli',
+      'Package.json malformed or invalid, creating backup and overwriting',
+      { filePath, backupPath },
+    );
     await writeFile(filePath, PACKAGE_JSON_TEMPLATE(version), 'utf-8');
     return {
       path: filePath,
       action: 'written',
-      reason: `existing file was malformed JSON (backup: ${backupPath})`,
+      reason: `existing package.json was malformed or invalid (backup: ${backupPath})`,
     };
   }
+  const parsed = plan.parsed;
   const deps = (parsed['dependencies'] ?? {}) as Record<string, string>;
   deps['@flowguard/core'] = vendorDependency(version);
   if (!deps['zod']) deps['zod'] = '^4.0.0';

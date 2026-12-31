@@ -1,12 +1,32 @@
 # FlowGuard Documentation
 
 Welcome to the FlowGuard documentation. FlowGuard is a host-aware, deterministic,
-fail-closed workflow engine for AI-assisted software delivery. OpenCode currently
-provides the strongest synchronous enforcement path; Claude Code and Codex are
-supported through MCP, hooks, and native packaging with hook-gated,
-platform-limited guarantees.
+fail-closed workflow engine for AI-assisted software delivery. OpenCode is the
+official primary reference integration, with recorded native end-to-end
+acceptance scoped to OpenCode CLI/Server `2.2.5` on macOS arm64. Claude Code and
+Codex are experimental integrations using MCP, hooks, and native packaging;
+their native end-to-end acceptance remains `NOT_VERIFIED` and they are not part
+of the official supported scope. See the
+[Support Model](./support-model.md).
 
 ## Getting Started
+
+### [Documentation Channels: Release vs Develop](./documentation-channels.md)
+
+Choose the documentation that matches a published release artifact or a
+`develop` snapshot, and understand the version boundary between them.
+
+### [Release Guide: v2.0.0-tp.4](./release-v2.0.0-tp.4.md)
+
+Version-bound installation, verification, reinstall, and uninstall steps for
+the current `v2.0.0-tp.4 – Technical Preview` artifact. The historical
+[v2.0.0-tp.3 guide](./release-v2.0.0-tp.3.md) remains for existing installations
+and is not recommended for new installations or rollback.
+
+### [Native OpenCode Host Baseline](./native-host-baseline.md)
+
+Canonical summary of the native API package baseline, native CLI smoke candidate,
+and retained historical host baseline.
 
 ### [Installation](./installation.md)
 
@@ -14,7 +34,9 @@ Learn how to install and configure FlowGuard.
 
 ### [Quick Start](./quick-start.md)
 
-Follow the first governed OpenCode session walkthrough.
+Verify the artifact, install for the officially supported OpenCode reference
+integration, check readiness with `doctor`, and follow the first governed
+OpenCode session walkthrough.
 
 ## User Guide
 
@@ -122,6 +144,10 @@ Canonical developer workflow for debugging FlowGuard across Vitest, CLI, MCP and
 ### [Developer Architecture Map](./development/architecture-map.md)
 
 Where a change belongs, which authority owns it, and which architecture tests and checks must be updated.
+
+### [Contributor Extension Points](./development/extension-points.md)
+
+Public versus internal extension boundaries, owning authorities, and required verification for contributors.
 
 ### [Your First Change](./development/first-change.md)
 

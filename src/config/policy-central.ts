@@ -6,12 +6,14 @@
 import { readFile as fsReadFile } from 'node:fs/promises';
 import * as nodePath from 'node:path';
 import { getAdapterLogger } from '../logging/adapter-logger.js';
+import { compareActorAssurance } from '../shared/actor-assurance.js';
 import type {
   CentralMinimumMode,
   CentralPolicyBundle,
   CentralPolicyEvidence,
-  PolicyMode,
+  FlowGuardPolicy,
 } from './policy-types.js';
+import { getPolicyPreset } from './policy-presets.js';
 import { PolicyConfigurationError } from './policy-errors.js';
 
 function normalizeCentralMinimumMode(mode: unknown): CentralMinimumMode {
@@ -74,10 +76,132 @@ function parseCentralPolicyBundle(raw: string): CentralPolicyBundle {
   };
 }
 
-export function modeStrength(mode: PolicyMode | CentralMinimumMode): number {
-  if (mode === 'solo') return 1;
-  if (mode === 'team' || mode === 'team-ci') return 2;
-  return 3;
+export type PolicyProtectionClassification = 'stronger' | 'equal' | 'weaker' | 'incomparable';
+
+const ENFORCEMENT_STRENGTH: Readonly<Record<string, number>> = {
+  off: 0,
+  advisory: 1,
+  required: 2,
+};
+
+const ACTION_STRENGTH: Readonly<Record<string, number>> = {
+  allow: 0,
+  warn: 1,
+  block: 2,
+};
+
+const TIMESTAMP_MODE_STRENGTH: Readonly<Record<string, number>> = {
+  local_only: 0,
+  ntp_check: 1,
+  tsa_critical: 2,
+};
+
+function boolStrength(enabled: boolean): number {
+  return enabled ? 1 : 0;
+}
+
+function invertedBoolStrength(enabled: boolean): number {
+  return enabled ? 0 : 1;
+}
+
+function lookupStrength(table: Readonly<Record<string, number>>, key: string): number {
+  return table[key] ?? 0;
+}
+
+const PROTECTION_DIMENSIONS = [
+  'human_gates',
+  'self_approval',
+  'actor_assurance',
+  'identity_provider_mode',
+  'risk_classification',
+  'validation_evidence_enforcement',
+  'validation_evidence_allow_no_commands',
+  'discovery_health_enforcement',
+  'discovery_health_on_degraded',
+  'discovery_health_on_drift',
+  'audit_chain_hash',
+  'audit_emit_transitions',
+  'audit_emit_tool_calls',
+  'timestamp_assurance_enabled',
+  'timestamp_assurance_mode',
+  'timestamp_assurance_strict',
+  'allow_reduced_ceremony',
+] as const;
+
+export type PolicyProtectionDimension = (typeof PROTECTION_DIMENSIONS)[number];
+
+function protectionVector(policy: FlowGuardPolicy): Record<PolicyProtectionDimension, number> {
+  const assurance = policy.audit.timestampAssurance;
+  return {
+    human_gates: boolStrength(policy.requireHumanGates),
+    self_approval: invertedBoolStrength(policy.allowSelfApproval),
+    actor_assurance: compareActorAssurance(policy.minimumActorAssuranceForApproval, 'best_effort'),
+    identity_provider_mode: boolStrength(policy.identityProviderMode === 'required'),
+    risk_classification: boolStrength(policy.enforceRiskClassification),
+    validation_evidence_enforcement: lookupStrength(
+      ENFORCEMENT_STRENGTH,
+      policy.validationEvidence.enforcement,
+    ),
+    validation_evidence_allow_no_commands: invertedBoolStrength(
+      policy.validationEvidence.allowNoCommands,
+    ),
+    discovery_health_enforcement: lookupStrength(
+      ENFORCEMENT_STRENGTH,
+      policy.discoveryHealth.enforcement,
+    ),
+    discovery_health_on_degraded: lookupStrength(
+      ACTION_STRENGTH,
+      policy.discoveryHealth.onDegraded,
+    ),
+    discovery_health_on_drift: lookupStrength(ACTION_STRENGTH, policy.discoveryHealth.onDrift),
+    audit_chain_hash: boolStrength(policy.audit.enableChainHash),
+    audit_emit_transitions: boolStrength(policy.audit.emitTransitions),
+    audit_emit_tool_calls: boolStrength(policy.audit.emitToolCalls),
+    timestamp_assurance_enabled: boolStrength(assurance.enabled),
+    timestamp_assurance_mode: lookupStrength(TIMESTAMP_MODE_STRENGTH, assurance.mode),
+    timestamp_assurance_strict: boolStrength(assurance.strict),
+    allow_reduced_ceremony: invertedBoolStrength(policy.allowReducedCeremony),
+  };
+}
+
+/**
+ * Compare effective protection of two resolved policy objects.
+ *
+ * This is a partial order over canonical protection dimensions. A candidate
+ * that improves one dimension while weakening another is intentionally
+ * classified as `incomparable`; callers must treat that conservatively as a
+ * potential downgrade. Mode names are not used.
+ */
+export function classifyPolicyProtectionChange(
+  from: FlowGuardPolicy,
+  to: FlowGuardPolicy,
+): PolicyProtectionClassification {
+  const before = protectionVector(from);
+  const after = protectionVector(to);
+  let stronger = false;
+  let weaker = false;
+  for (const dimension of PROTECTION_DIMENSIONS) {
+    if (after[dimension] > before[dimension]) stronger = true;
+    if (after[dimension] < before[dimension]) weaker = true;
+  }
+  if (stronger && weaker) return 'incomparable';
+  if (stronger) return 'stronger';
+  if (weaker) return 'weaker';
+  return 'equal';
+}
+
+/**
+ * Return the effective protection dimensions that fall below the canonical
+ * preset for a central minimum mode. An empty list means the policy satisfies
+ * every central requirement; there is no mode-name shortcut or implicit waiver.
+ */
+export function centralMinimumViolations(
+  policy: FlowGuardPolicy,
+  minimumMode: CentralMinimumMode,
+): readonly PolicyProtectionDimension[] {
+  const minimum = protectionVector(getPolicyPreset(minimumMode));
+  const candidate = protectionVector(policy);
+  return PROTECTION_DIMENSIONS.filter((dimension) => candidate[dimension] < minimum[dimension]);
 }
 
 function centralPathHint(absolutePath: string): string {
@@ -125,7 +249,7 @@ export async function loadCentralPolicyEvidence(
 
 /** Validate an existing session mode against optional central minimum (P29). */
 export async function validateExistingPolicyAgainstCentral(opts: {
-  existingMode: PolicyMode;
+  existingPolicy: FlowGuardPolicy;
   centralPolicyPath?: string;
   digestFn: (text: string) => string;
   readFileFn?: (path: string) => Promise<string>;
@@ -139,11 +263,13 @@ export async function validateExistingPolicyAgainstCentral(opts: {
     opts.digestFn,
     opts.readFileFn,
   );
+  const violations = centralMinimumViolations(opts.existingPolicy, centralEvidence.minimumMode);
 
-  if (modeStrength(opts.existingMode) < modeStrength(centralEvidence.minimumMode)) {
+  if (violations.length > 0) {
     throw new PolicyConfigurationError(
       'EXISTING_POLICY_WEAKER_THAN_CENTRAL',
-      `Existing session policy mode '${opts.existingMode}' is weaker than centrally required minimum '${centralEvidence.minimumMode}'`,
+      `Existing session policy '${opts.existingPolicy.mode}' is weaker than central minimum '${centralEvidence.minimumMode}' ` +
+        `(${violations.join(', ')})`,
     );
   }
 

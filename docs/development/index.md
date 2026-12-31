@@ -5,10 +5,13 @@ reading for a first contribution. Everything else on this page is reference.
 
 ## First local run
 
-Target: a fresh clone should reach a passing local check and test in under 15
-minutes. The measured acceptance is recorded in
-[Onboarding Acceptance](./onboarding-acceptance.md); until that record exists,
-the 15-minute target is not a guarantee.
+Target: a fresh clone with the documented reference toolchain and an empty npm
+cache should complete every prescribed first-run check (`npm ci`,
+`npm run check`, and `npm test`) in at most 10 minutes, followed by the complete
+exemplary first contribution in [Your First Change](./first-change.md). The
+current Linux x64 and macOS arm64 measurements are recorded in
+[Onboarding Acceptance](./onboarding-acceptance.md); they are environment-bound
+evidence, not a guarantee for every machine or network.
 
 1. Clone the repository and enter it.
 2. Select the pinned Node version from `.node-version`. With `nvm`:
@@ -37,9 +40,11 @@ regardless of this short path; see [AGENTS.md](../../AGENTS.md#verification).
 | Document                                                              | Owns                                                                         |
 | --------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | [Developer Architecture Map](./architecture-map.md)                   | Change-type checklists, exact authorities, placement/zone/mutation procedure |
+| [Contributor Extension Points](./extension-points.md)                 | Public versus internal extension boundaries and contribution paths           |
 | [Development and Debugging](./debugging.md)                           | Local setup, debugging, dogfood installation, isolated playgrounds           |
 | [Validation Progress Transport](./validation-progress-transport.md)   | Candidate-host probe evidence, lifecycle counterexample and feature gate     |
 | [Following a State-Changing Operation](./state-changing-operation.md) | Persisted workflow tracing and evidence                                      |
+| [Usability Acceptance Matrix](./usability-acceptance.md)              | PR 2 counterprobes and executable evidence mapping                           |
 | [Testing Strategy](../testing-strategy.md)                            | Test layers and the executable verification surface                          |
 | [CONTRIBUTING.md](../../CONTRIBUTING.md)                              | Branch naming, PR process, commit and verification contracts                 |
 
