@@ -1225,6 +1225,9 @@ last read` without a click, while a completion in another session left the
 
 ### Fixed
 
+- Require a root `tsconfig.json` for the inferred TypeScript check so JavaScript
+  packages shipping declarations keep their native checks. Explicit typecheck
+  scripts retain precedence and failing checks still block validation.
 - Stabilize the native OpenCode validation-resume smoke test by holding the
   implementation turn's final model response until after inspecting the
   interrupted state and waiting for the persisted retry backoff. This prevents
