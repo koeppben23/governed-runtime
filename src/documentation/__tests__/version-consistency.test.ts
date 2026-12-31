@@ -38,19 +38,31 @@ function readFile(relativePath: string): string {
 // ─── Tests ──────────────────────────────────────────────────────────────────────
 
 describe('documentation/version-consistency', () => {
-  describe('HAPPY — package.json', () => {
+  describe('HAPPY — package.json and package-lock.json', () => {
     it('package.json version matches VERSION', () => {
       const pkg = JSON.parse(readFile('package.json')) as { version: string };
       expect(pkg.version).toBe(version);
     });
+
+    it('package-lock root package versions match VERSION', () => {
+      const lock = JSON.parse(readFile('package-lock.json')) as {
+        version: string;
+        packages: Record<string, { version?: string; name?: string }>;
+      };
+      expect(lock.version).toBe(version);
+      expect(lock.packages['']?.name).toBe('@flowguard/core');
+      expect(lock.packages['']?.version).toBe(version);
+    });
   });
 
   describe('HAPPY — PRODUCT_ONE_PAGER.md', () => {
-    it('Current snapshot line matches VERSION', () => {
+    it('Current Technical Preview line matches VERSION', () => {
       const content = readFile('PRODUCT_ONE_PAGER.md');
-      const match = content.match(/Current snapshot: ([*\w]*?)([\d.]+(?:-[a-zA-Z0-9.]+)?)/);
-      expect(match, 'PRODUCT_ONE_PAGER.md must contain "Current snapshot: {version}"').toBeTruthy();
-      expect(match![2]).toBe(version);
+      expect(content).toContain(
+        `**Current Technical Preview:** **${version} – Technical Preview**`,
+      );
+      expect(content).toContain('Previous published artifact:');
+      expect(content).toContain('2.0.0-tp.3');
     });
   });
 
@@ -80,26 +92,31 @@ describe('documentation/version-consistency', () => {
   });
 
   describe('HAPPY — README.md', () => {
-    it('README contains current VERSION or placeholder', () => {
+    it('README declares the current Technical Preview version', () => {
       const content = readFile('README.md');
-      const hasVersion = content.includes(version);
-      const hasPlaceholder = content.includes('{version}');
-      if (!hasVersion && !hasPlaceholder) {
-        // Check for version marker
-        const match = content.match(/FlowGuard Version: ([\d.]+(?:-[a-zA-Z0-9.]+)?)/);
-        expect(match, 'README must contain version or {version} placeholder').toBeTruthy();
-      }
+      expect(content).toContain(`**Version:** ${version} – Technical Preview`);
+      expect(content).toContain(`**${version} – Technical Preview**`);
+      expect(content).not.toContain('(develop snapshot)');
+      expect(content).not.toContain('Current Development Snapshot');
     });
 
-    it('README references correct tarball version', () => {
+    it('README references the current release tarball and guide', () => {
       const content = readFile('README.md');
-      const hasTarball = content.includes('flowguard-core-');
-      if (hasTarball && !content.includes('{version}')) {
-        expect(
-          content.includes(`flowguard-core-${version}.tgz`),
-          `README must reference flowguard-core-${version}.tgz when tarball is mentioned`,
-        ).toBe(true);
-      }
+      expect(content).toContain(`flowguard-core-${version}.tgz`);
+      expect(content).toContain(`docs/release-v${version}.md`);
+      expect(content).toContain('release-v2.0.0-tp.3.md');
+      expect(content).toContain('v2.0.0-tp.3');
+    });
+  });
+
+  describe('HAPPY — historical release metadata remains intact', () => {
+    it('keeps the historical v2.0.0-tp.3 guide and changelog', () => {
+      const guide = readFile('docs/release-v2.0.0-tp.3.md');
+      expect(guide).toContain('flowguard-core-2.0.0-tp.3.tgz');
+      expect(guide).toContain('published 2026-11-26');
+      const changelog = readFile('CHANGELOG.md');
+      expect(changelog).toContain('## [2.0.0-tp.4] - 2026-12-31');
+      expect(changelog).toContain('## [2.0.0-tp.3] - 2026-11-25');
     });
   });
 

@@ -939,5 +939,5 @@ as valid review evidence; no obsolete snapshot is normalized into acceptance.
 
 ---
 
-FlowGuard Version: 2.0.0-tp.2
+FlowGuard Version: 2.0.0-tp.4
 _Last Updated: 2026-04-24_

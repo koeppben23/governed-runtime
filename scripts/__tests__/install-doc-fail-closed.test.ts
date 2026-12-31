@@ -74,7 +74,7 @@ const powershellBlocks = executableBlocks.filter((block) =>
   ['powershell', 'pwsh', 'ps1'].includes(block.language),
 );
 
-const README_TARBALL = 'flowguard-core-2.0.0-tp.3.tgz';
+const README_TARBALL = 'flowguard-core-2.0.0-tp.4.tgz';
 const NEW_TARBALL = 'flowguard-core-{new}.tgz';
 const OLD_TARBALL = 'flowguard-core-{old}.tgz';
 const CURRENT_TARBALL = 'flowguard-core-{current}.tgz';
@@ -398,7 +398,7 @@ function isolatedManifestCases(target: string): Array<{
 }
 
 const readmeBash = bashBlocks.find(
-  (block) => block.file === 'README.md' && block.body.includes('flowguard-core-2.0.0-tp.3.tgz'),
+  (block) => block.file === 'README.md' && block.body.includes('flowguard-core-2.0.0-tp.4.tgz'),
 );
 const rollbackBash = bashBlocks.find(
   (block) =>
@@ -429,7 +429,7 @@ const verifyPowershell = powershellBlocks.find(
     block.body.includes('Compare-Object $beforePolicy $afterPolicy'),
 );
 const readmePowershell = powershellBlocks.find(
-  (block) => block.file === 'README.md' && block.body.includes('flowguard-core-2.0.0-tp.3.tgz'),
+  (block) => block.file === 'README.md' && block.body.includes('flowguard-core-2.0.0-tp.4.tgz'),
 );
 
 describe('install documentation trust boundary', () => {
@@ -438,6 +438,7 @@ describe('install documentation trust boundary', () => {
       'docs/quick-start.md',
       'docs/installation.md',
       'docs/release-v2.0.0-tp.3.md',
+      'docs/release-v2.0.0-tp.4.md',
     ]) {
       const content = readFileSync(join(ROOT, file), 'utf8');
       expect(content, file).toMatch(/before (the first|its first)[^\n]*npx/i);

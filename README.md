@@ -12,12 +12,13 @@ gates in AI coding host environments.
 ## Choose your path
 
 - **Use FlowGuard:** start with [Installation](./docs/installation.md) and
-  [Quick Start](./docs/quick-start.md) for a matching `develop` build. The
-  published artifact
+  [Quick Start](./docs/quick-start.md). The current release is
+  **`2.0.0-tp.4 – Technical Preview`**; use the version-bound
+  [v2.0.0-tp.4 artifact guide](./docs/release-v2.0.0-tp.4.md). The predecessor
   [v2.0.0-tp.3](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3)
-  remains available as a historical, version-bound
-  [artifact guide](./docs/release-v2.0.0-tp.3.md), but is **not recommended**
-  for new installations or rollback.
+  is historical and is **not recommended** for new installations or rollback;
+  its [artifact guide](./docs/release-v2.0.0-tp.3.md) remains available for
+  reference.
 - **Contribute to FlowGuard:** start with the
   [Development Guide](./docs/development/index.md), then
   [Your First Change](./docs/development/first-change.md) and
@@ -229,27 +230,27 @@ subagent attestation, and the `/review` evidence model.
 
 ## Current Release Status
 
-> **Version:** 2.0.0-tp.2 | TypeScript | Host-aware | OpenCode synchronous enforcement path (develop snapshot)
+> **Version:** 2.0.0-tp.4 – Technical Preview | TypeScript | Host-aware | OpenCode synchronous enforcement path
 
-| Status                           | Meaning                                                                                                                                                                                                                                                                                                                                         |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Released Technical Preview**   | [`2.0.0-tp.3`](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3), published 2026-11-26 as a GitHub Release artifact. Later `develop` changes are not part of that artifact.                                                                                                                                              |
-| **Current Development Snapshot** | The `develop` branch contains changes after the published artifact and is not a new release. Its `VERSION`/`package.json` metadata is `2.0.0-tp.2`; that is snapshot metadata, not the published release version.                                                                                                                               |
-| **Installed Host Acceptance**    | Official supported scope: OpenCode CLI/Server `2.2.5` on macOS arm64 (reference Node.js `22.22.2`). Claude Code and Codex are experimental; native end-to-end acceptance is `NOT_VERIFIED`. Other OpenCode versions/platforms are compatible-unverified. Tracked in #1196 and host-probe records; command availability alone is not acceptance. |
-| **Production Readiness**         | Not complete. The published artifact is a technical preview, not a GA release.                                                                                                                                                                                                                                                                  |
+| Status                        | Meaning                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Current Technical Preview** | **2.0.0-tp.4 – Technical Preview** — prepared from `develop`; the immutable artifact is published through GitHub Releases only after the protected tag workflow completes.                                                                                                                                                                      |
+| **Last Published Artifact**   | [`2.0.0-tp.3`](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3) (2026-11-26) is historical and **not recommended** for new installations or rollback.                                                                                                                                                                   |
+| **Installed Host Acceptance** | Official supported scope: OpenCode CLI/Server `2.2.5` on macOS arm64 (reference Node.js `22.22.2`). Claude Code and Codex are experimental; native end-to-end acceptance is `NOT_VERIFIED`. Other OpenCode versions/platforms are compatible-unverified. Tracked in #1196 and host-probe records; command availability alone is not acceptance. |
+| **Production Readiness**      | Not complete. This is a Technical Preview, not a GA release.                                                                                                                                                                                                                                                                                    |
 
-> **Published predecessor (historical):** [`v2.0.0-tp.3`](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3)
-> was published on 2026-11-26 as a GitHub Release artifact. The `develop`
-> snapshot remains `2.0.0-tp.2` until the next release cut synchronizes the
-> version metadata. The release remains a prerelease, so GitHub's
-> `/releases/latest` link stays on the last non-prerelease release
-> (`v1.2.0-tp.2`); use the direct release link above. `v2.0.0-tp.3` is **not
-> recommended as an installation or rollback target**; use a matching
-> `develop` build for evaluation or the corrected successor once published.
-> For executable steps bound to that historical artifact, use the
-> [v2.0.0-tp.3 version-bound installation guide](./docs/release-v2.0.0-tp.3.md).
-> See [Documentation Channels](./docs/documentation-channels.md) for the release
-> vs `develop` documentation boundary.
+> **Release preparation:** `v2.0.0-tp.4` is the current Technical Preview version
+> documented by this release branch. It has no published artifact until the
+> protected tag workflow completes; until then the last published artifact
+> remains `v2.0.0-tp.3`, which is historical and **not recommended** for new
+> installations or rollback. The published release remains a prerelease, so
+> GitHub's `/releases/latest` link stays on the last non-prerelease release
+> (`v1.2.0-tp.2`). Use the
+> [v2.0.0-tp.4 version-bound guide](./docs/release-v2.0.0-tp.4.md) for the
+> current release and the
+> [v2.0.0-tp.3 historical guide](./docs/release-v2.0.0-tp.3.md) only for
+> existing installations. See [Documentation Channels](./docs/documentation-channels.md)
+> for the release vs `develop` documentation boundary.
 
 > **OpenCode V2 status:** the V2-only port (#1169/#1190) and the native Desktop
 > Workbench (#1207) are merged on `develop`. Remaining #1196 product and
@@ -300,49 +301,40 @@ See the [Host Support Scope](./docs/support-model.md).
 ### Installation
 
 FlowGuard has two separate installation entry paths. Choose the path that
-matches the artifact you are using; the unreleased `develop` safety behavior is
-not part of the published `v2.0.0-tp.3` artifact.
+matches the artifact you are using.
 
-#### Path A — Published release artifact (`v2.0.0-tp.3`)
+#### Path A — Technical Preview release artifact (`2.0.0-tp.4`)
 
-> **Not recommended for new installations or rollback.** This historical
-> artifact contains older dependency versions and is retained for reference and
-> existing-installation guidance. Use a matching `develop` build for evaluation
-> or the corrected successor release once published.
-
-The published predecessor is
-[`v2.0.0-tp.3`](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3),
-distributed via GitHub Releases as `flowguard-core-2.0.0-tp.3.tgz` with
-`checksums.sha256`. Follow
-the [version-bound installation guide for v2.0.0-tp.3](./docs/release-v2.0.0-tp.3.md)
+The current Technical Preview version is **`2.0.0-tp.4 – Technical Preview`**.
+The artifact and checksums are published through GitHub Releases by the
+protected tag workflow. Follow the
+[version-bound installation guide for v2.0.0-tp.4](./docs/release-v2.0.0-tp.4.md)
 for the complete checksum-first procedure for that exact artifact. Keep the
 tarball and `checksums.sha256` in the same directory (or pass absolute paths);
 missing or mismatched checksum evidence blocks installation.
 
-The published `v2.0.0-tp.3` artifact does **not** include the unreleased
-`develop` safety changes: it rejects `--dry-run`, `doctor --strict`, and
-`--allow-policy-downgrade`, does not require an explicit `--install-scope`, and
-its `--force` reinstall overwrites `policy.defaultMode` with the CLI value
-(default `team`) instead of preserving the existing policy. Do not rely on
-those Wave 1/2B guarantees with this artifact; pass the existing policy mode
-explicitly (and back up `flowguard.json`) if reinstalling with `--force`.
+The earlier `v2.0.0-tp.3` artifact is historical and is **not recommended for
+new installations or rollback**. It contains older security-relevant dependency
+versions and predates the current safety changes; its
+[version-bound guide](./docs/release-v2.0.0-tp.3.md) remains available only for
+reference and existing installations.
 
 ```bash
-TARBALL=./flowguard-core-2.0.0-tp.3.tgz
+TARBALL=./flowguard-core-2.0.0-tp.4.tgz
 CHECKSUMS=./checksums.sha256
 EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
 ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
 test "$ACTUAL_SHA256" = "$EXPECTED_SHA256" &&
-npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard install \
+npx --package ./flowguard-core-2.0.0-tp.4.tgz flowguard install \
   --host opencode --install-scope repo \
-  --core-tarball ./flowguard-core-2.0.0-tp.3.tgz \
+  --core-tarball ./flowguard-core-2.0.0-tp.4.tgz \
   --checksums-file ./checksums.sha256 --no-restart-host
 ```
 
 On Windows PowerShell, the same fail-closed sequence is:
 
 ```powershell
-$TARBALL = '.\flowguard-core-2.0.0-tp.3.tgz'
+$TARBALL = '.\flowguard-core-2.0.0-tp.4.tgz'
 $lines = @(Get-Content .\checksums.sha256 | Where-Object { $_.Trim().Length -gt 0 })
 $entries = @($lines | ForEach-Object {
   if ($_ -match '^([0-9a-fA-F]{64})\s+\*?(.+)$') {
@@ -358,9 +350,9 @@ if ($target.Count -ne 1) {
 $expected = $target[0].Hash
 $actual = (Get-FileHash $TARBALL -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($actual -eq $expected) {
-  npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard install `
+  npx --package ./flowguard-core-2.0.0-tp.4.tgz flowguard install `
     --host opencode --install-scope repo `
-    --core-tarball ./flowguard-core-2.0.0-tp.3.tgz `
+    --core-tarball ./flowguard-core-2.0.0-tp.4.tgz `
     --checksums-file ./checksums.sha256 --no-restart-host
 } else {
   throw 'Checksum verification failed'
@@ -368,22 +360,21 @@ if ($actual -eq $expected) {
 ```
 
 Use the same `--host` and `--install-scope` for verification:
-`npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard doctor --host opencode --install-scope repo`.
+`npx --package ./flowguard-core-2.0.0-tp.4.tgz flowguard doctor --host opencode --install-scope repo`.
 The full guide also covers prerequisites, verification status, reinstall, and
 uninstall for this artifact. The published tag is immutable; the version-bound
 guide is a documentation supplement on `develop` and is not rewritten by the
 version generator.
 
-#### Path B — Develop snapshot (unreleased, not `v2.0.0-tp.3`)
+#### Path B — Local build from the matching commit
 
 Use [Installation](./docs/installation.md) and
-[Quick Start](./docs/quick-start.md) only with a FlowGuard build from the
-matching `develop` commit (tarball name `flowguard-core-{version}.tgz` and its
-matching `checksums.sha256`). Those documents describe the unreleased `develop`
-command surface, including `--dry-run`, `doctor --strict`, the mandatory
-`--install-scope`, policy-preserving `--force`, and
-`--allow-policy-downgrade`. Those behaviors were added after `v2.0.0-tp.3` was
-published and do not apply to that artifact.
+[Quick Start](./docs/quick-start.md) with a FlowGuard build from the matching
+commit (tarball name `flowguard-core-{version}.tgz` and its matching
+`checksums.sha256`). These commands include `--dry-run`, `doctor --strict`, the
+mandatory `--install-scope`, policy-preserving `--force`, and
+`--allow-policy-downgrade`. The version-bound `v2.0.0-tp.4` guide above is the
+artifact-specific contract for the current release.
 
 `flowguard` is invoked through `npx --package <tarball>` and is not added to
 PATH by installation. For repository scope, change into the target repository
@@ -394,8 +385,8 @@ the current working directory.
 host registration and operational readiness: installed files do not prove that
 the host loaded the plugin or that governance was activated. See
 [docs/installation.md](./docs/installation.md) and
-[docs/host-installation.md](./docs/host-installation.md) for develop-snapshot
-host-specific install, upgrade, recovery, and uninstall commands.
+[docs/host-installation.md](./docs/host-installation.md) for host-specific
+install, upgrade, recovery, and uninstall commands.
 
 ### Developer / Dogfood Install from Source
 

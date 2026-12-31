@@ -187,5 +187,5 @@ development setup, code style, testing requirements, and the PR process.
 
 ---
 
-FlowGuard Version: 2.0.0-tp.2
+FlowGuard Version: 2.0.0-tp.4
 _Last Updated: 2026-12-31_

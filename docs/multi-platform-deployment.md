@@ -388,7 +388,7 @@ via the environment setup script.
 
 ```bash
 # In your Codex cloud environment setup:
-FLOWGUARD_VERSION=2.0.0-tp.3 bash scripts/codex-cloud-setup.sh
+FLOWGUARD_VERSION=2.0.0-tp.4 bash scripts/codex-cloud-setup.sh
 ```
 
 The script downloads `flowguard-core-${FLOWGUARD_VERSION}.tgz` and
@@ -411,7 +411,7 @@ evidence stops setup before `npm install` or the FlowGuard CLI runs.
 
 | Variable                      | Default                       | Description                                                                                                                                                                                                                |
 | ----------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FLOWGUARD_VERSION`           | (required if no tarball)      | Release version to install (e.g. `2.0.0-tp.3`)                                                                                                                                                                             |
+| `FLOWGUARD_VERSION`           | (required if no tarball)      | Release version to install (e.g. `2.0.0-tp.4`)                                                                                                                                                                             |
 | `FLOWGUARD_TARBALL`           | (unset)                       | Local path or HTTPS URL to a pre-staged tarball named `flowguard-core-<version>.tgz`; if `FLOWGUARD_VERSION` is also set the versions must match; requires matching checksum evidence and package version before execution |
 | `FLOWGUARD_CHECKSUMS`         | (unset)                       | Local path or HTTPS URL to the checksum manifest. Local tarballs default to a sibling `checksums.sha256`; URL/pre-staged tarballs require this or an adjacent HTTPS manifest URL                                           |
 | `FLOWGUARD_REPO`              | `koeppben23/governed-runtime` | GitHub repo to download from                                                                                                                                                                                               |

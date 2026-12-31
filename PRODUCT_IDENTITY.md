@@ -406,8 +406,9 @@ This gives operators and compliance stakeholders a concrete vocabulary for syste
 
 ## Product Facts
 
-- **Version:** 2.0.0-tp.2
-- **Released Technical Preview:** 2.0.0-tp.3 (2026-11-26; not the `develop` snapshot)
+- **Version:** 2.0.0-tp.4 – Technical Preview
+- **Current Technical Preview:** 2.0.0-tp.4 (prepared from `develop`; publication follows the protected tag workflow)
+- **Previous Published Technical Preview:** 2.0.0-tp.3 (2026-11-26; historical, not recommended for new installations or rollback)
 - **Language:** TypeScript (100%, zero-bridge architecture)
 - **Distribution:** Pre-built proprietary release artifact (`flowguard-core-{version}.tgz`) via GitHub Releases
 - **Release Integrity:** SHA-256 checksums + CycloneDX SBOM + GitHub provenance attestation
@@ -440,7 +441,7 @@ The AI Engineering FlowGuard Platform makes AI-assisted software delivery usable
 
 ---
 
-**Version:** 2.0.0-tp.2
+**Version:** 2.0.0-tp.4
 _Architecture: TypeScript, host-aware, OpenCode synchronous path, Zero-Bridge_
 _Distribution: Pre-built proprietary artifact (GitHub Releases)_
 _Last Updated: 2026-04-27_

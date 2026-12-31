@@ -25,34 +25,26 @@ function readJson<T>(relativePath: string): T {
 }
 
 describe('semantic documentation consistency', () => {
-  it('keeps release status consistent across README and product one-pager without conflating the develop snapshot', () => {
+  it('keeps release status consistent across README and product one-pager for the current Technical Preview', () => {
     const version = read('VERSION').trim();
     const readme = read('README.md');
     const onePager = read('PRODUCT_ONE_PAGER.md');
     const identity = read('PRODUCT_IDENTITY.md');
 
-    const readmeRelease = readme.match(
-      /\|\s*\*\*Released Technical Preview\*\*\s*\|\s*\[`([^`]+)`\]\(([^)]+)\),?\s*published\s+([0-9-]+)/,
-    );
-    expect(readmeRelease, 'README release status row').not.toBeNull();
-    const onePagerRelease = onePager.match(
-      /\*\*Released Technical Preview:\*\*\s*\[([^\]]+)\]\(([^)]+)\)\s*\(([0-9-]+)\)/,
-    );
-    expect(onePagerRelease, 'PRODUCT_ONE_PAGER release status').not.toBeNull();
+    expect(version).toBe('2.0.0-tp.4');
+    expect(readme).toContain(`**Version:** ${version} – Technical Preview`);
+    expect(readme).toContain(`**Current Technical Preview**`);
+    expect(readme).toContain(`**${version} – Technical Preview**`);
+    expect(readme).toContain('not recommended');
+    expect(readme).not.toContain('(develop snapshot)');
+    expect(readme).not.toContain('Current Development Snapshot');
 
-    const [, readmeVersion, readmeUrl, readmeDate] = readmeRelease!;
-    const [, onePagerVersion, onePagerUrl, onePagerDate] = onePagerRelease!;
-    expect(onePagerVersion).toBe(readmeVersion);
-    expect(onePagerDate).toBe(readmeDate);
-    expect(readmeUrl).toContain(`/releases/tag/v${readmeVersion}`);
-    expect(onePagerUrl).toContain(`/releases/tag/v${onePagerVersion}`);
-
-    expect(readme).toContain(`**Version:** ${version}`);
-    expect(readme).toContain('(develop snapshot)');
-    expect(onePager).toContain(`**Current snapshot: ${version}**`);
-    expect(onePager).toContain('not the published artifact');
-    expect(identity).toContain(`- **Released Technical Preview:** ${readmeVersion}`);
-    expect(identity).toContain(`- **Version:** ${version}`);
+    expect(onePager).toContain(`**Current Technical Preview:** **${version} – Technical Preview**`);
+    expect(onePager).toContain('Previous published artifact:');
+    expect(onePager).toContain('2.0.0-tp.3');
+    expect(identity).toContain(`- **Current Technical Preview:** ${version}`);
+    expect(identity).toContain(`- **Version:** ${version} – Technical Preview`);
+    expect(identity).toContain('Previous Published Technical Preview:** 2.0.0-tp.3');
 
     for (const path of ['README.md', 'docs/index.md', 'docs/release-policy.md']) {
       expect(read(path), `${path} must link the documentation channel guide`).toContain(
@@ -65,38 +57,78 @@ describe('semantic documentation consistency', () => {
     expect(channels).toContain('GitHub Releases');
     expect(channels).toContain('`VERSION`');
     expect(channels).toContain('is not the contract for any published');
+    expect(channels).toContain('release-v2.0.0-tp.4.md');
     expect(channels).toContain('release-v2.0.0-tp.3.md');
   });
 
-  it('separates published v2.0.0-tp.3 guidance from unreleased develop safety behavior', () => {
+  it('separates current v2.0.0-tp.4 guidance, historical v2.0.0-tp.3 guidance, and local builds', () => {
     const readme = read('README.md');
     const publishedStart = readme.indexOf(
-      '#### Path A — Published release artifact (`v2.0.0-tp.3`)',
+      '#### Path A — Technical Preview release artifact (`2.0.0-tp.4`)',
     );
-    const developStart = readme.indexOf('#### Path B — Develop snapshot');
+    const localStart = readme.indexOf('#### Path B — Local build from the matching commit');
     const nextSection = readme.indexOf('### Developer / Dogfood Install from Source');
     expect(publishedStart).toBeGreaterThan(-1);
-    expect(developStart).toBeGreaterThan(publishedStart);
-    expect(nextSection).toBeGreaterThan(developStart);
+    expect(localStart).toBeGreaterThan(publishedStart);
+    expect(nextSection).toBeGreaterThan(localStart);
 
-    const published = readme.slice(publishedStart, developStart).replace(/\s+/g, ' ');
-    const develop = readme.slice(developStart, nextSection).replace(/\s+/g, ' ');
-    expect(published).toContain('release-v2.0.0-tp.3.md');
-    expect(published).toContain('flowguard-core-2.0.0-tp.3.tgz');
+    const published = readme.slice(publishedStart, localStart).replace(/\s+/g, ' ');
+    const local = readme.slice(localStart, nextSection).replace(/\s+/g, ' ');
+    expect(published).toContain('release-v2.0.0-tp.4.md');
+    expect(published).toContain('flowguard-core-2.0.0-tp.4.tgz');
     expect(published).toContain('checksums.sha256');
     expect(published).toContain('same directory');
-    expect(published).toMatch(/does \*\*not\*\* include the unreleased `develop` safety changes/);
-    expect(published).toContain('--dry-run');
-    expect(published).toContain('doctor --strict');
-    expect(published).toContain('--allow-policy-downgrade');
-    expect(published).toMatch(/`--force` reinstall overwrites `policy\.defaultMode`/);
-    expect(develop).toContain('not `v2.0.0-tp.3`');
-    expect(develop).toContain('unreleased `develop` command surface');
-    expect(develop).toContain('--dry-run');
-    expect(develop).toContain('doctor --strict');
-    expect(develop).toContain('policy-preserving `--force`');
-    expect(develop).toContain('--allow-policy-downgrade');
-    expect(develop).toContain('do not apply to that artifact');
+    expect(published).toContain('v2.0.0-tp.3');
+    expect(published).toContain('not recommended');
+    expect(local).toContain('matching commit');
+    expect(local).toContain('--dry-run');
+    expect(local).toContain('doctor --strict');
+    expect(local).toContain('policy-preserving `--force`');
+    expect(local).toContain('--allow-policy-downgrade');
+    expect(local).toContain('v2.0.0-tp.4');
+
+    const currentGuide = read('docs/release-v2.0.0-tp.4.md');
+    expect(currentGuide).toContain(
+      'https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.4',
+    );
+    expect(currentGuide).toContain('flowguard-core-2.0.0-tp.4.tgz');
+    expect(currentGuide).toContain('EXPECTED_SHA256');
+    expect(currentGuide).toContain('ACTUAL_SHA256');
+    expect(currentGuide.indexOf('EXPECTED_SHA256')).toBeLessThan(
+      currentGuide.indexOf('npx --package ./flowguard-core-2.0.0-tp.4.tgz'),
+    );
+    expect(currentGuide).toContain('OpenCode CLI/Server `2.2.5` on macOS arm64');
+    expect(currentGuide).toContain('Node.js `22.22.2` is the recorded reference environment');
+    expect(currentGuide).toContain('`cross-spawn` `7.1.2`');
+    expect(currentGuide).toContain('2027-01-15');
+    expect(currentGuide).toContain('not a vulnerability-free');
+    expect(currentGuide).toContain('R2 remains');
+    expect(currentGuide).toContain('R4 remains');
+    expect(currentGuide).toContain('`/hydrate` only reloads an already authorized');
+    expect(currentGuide).toContain('cannot activate');
+    const currentCommands = [...currentGuide.matchAll(/```bash\n([\s\S]*?)```/g)]
+      .map((match) => match[1] ?? '')
+      .join('\n');
+    expect(currentCommands).toContain(
+      'npx --package ./flowguard-core-2.0.0-tp.4.tgz flowguard install',
+    );
+    expect(currentCommands).toContain(
+      'npx --package ./flowguard-core-2.0.0-tp.4.tgz flowguard doctor',
+    );
+    expect(currentCommands).toContain(
+      'npx --package ./flowguard-core-2.0.0-tp.4.tgz flowguard uninstall',
+    );
+    expect(currentCommands).toContain(
+      'npx --package ./flowguard-core-2.0.0-tp.4.tgz flowguard inspect\n',
+    );
+    expect(currentCommands).toContain('flowguard inspect --session "$SESSION_ID"');
+    expect(currentCommands).not.toContain('/hydrate');
+    expect(currentGuide).toContain("SESSION_ID='paste-session-id-from-the-list'");
+    const currentAllCodeBlocks = [...currentGuide.matchAll(/```[^\n]*\n([\s\S]*?)```/g)]
+      .map((match) => match[1] ?? '')
+      .join('\n');
+    expect(currentAllCodeBlocks).toContain('/start');
+    expect(currentAllCodeBlocks).not.toContain('/hydrate');
 
     const guide = read('docs/release-v2.0.0-tp.3.md');
     const normalizedGuide = guide.replace(/\s+/g, ' ');
@@ -125,9 +157,6 @@ describe('semantic documentation consistency', () => {
     expect(normalizedGuide).toContain(
       'runtime compatibility with this artifact is not independently verified',
     );
-    for (const option of ['--dry-run', '--strict', '--allow-policy-downgrade']) {
-      expect(normalizedGuide).toContain(option);
-    }
     const executableCommands = [...guide.matchAll(/```bash\n([\s\S]*?)```/g)]
       .map((match) => match[1] ?? '')
       .join('\n');
@@ -143,14 +172,6 @@ describe('semantic documentation consistency', () => {
     expect(executableCommands).toContain(
       'npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard uninstall',
     );
-    const allCodeBlocks = [...guide.matchAll(/```[^\n]*\n([\s\S]*?)```/g)]
-      .map((match) => match[1] ?? '')
-      .join('\n');
-    for (const unsupported of ['--dry-run', '--strict', '--allow-policy-downgrade']) {
-      expect(allCodeBlocks, `release guide code blocks must not use ${unsupported}`).not.toContain(
-        unsupported,
-      );
-    }
     expect(normalizedGuide).toContain(
       '### 4. Activate Governance and Complete the First Governed Workflow',
     );
@@ -159,29 +180,18 @@ describe('semantic documentation consistency', () => {
     );
     expect(normalizedGuide).toContain('`/hydrate` only reloads an already authorized session');
     expect(normalizedGuide).toContain('cannot activate');
-    expect(allCodeBlocks).toContain('/start');
-    expect(allCodeBlocks).not.toContain('/hydrate');
     expect(normalizedGuide).toContain('/status');
-    expect(normalizedGuide).toContain(
-      '/task Add a short README note explaining how to run the test suite',
-    );
     expect(executableCommands).toContain(
       'npx --package ./flowguard-core-2.0.0-tp.3.tgz flowguard inspect\n',
     );
     expect(executableCommands).toContain('flowguard inspect --session "$SESSION_ID"');
-    expect(executableCommands).not.toMatch(/--[a-z-]+\s+</);
-    expect(normalizedGuide).toContain('SESSION ID');
-    expect(normalizedGuide).toContain(
-      'For native OpenCode sessions, this is the persisted OpenCode host-session ID, not the internal FlowGuard session UUID.',
-    );
-    expect(normalizedGuide).not.toContain('not the OpenCode host-session ID');
-    expect(normalizedGuide).toContain("SESSION_ID='paste-session-id-from-the-list'");
 
     const installation = read('docs/installation.md').replace(/\s+/g, ' ');
-    expect(installation).toContain('built from the same `develop` commit');
+    expect(installation).toContain('built from the matching commit');
     expect(installation).toContain(
-      'Do not download the published `v2.0.0-tp.3` artifact from GitHub Releases for these develop instructions',
+      'The current `v2.0.0-tp.4` artifact is documented in the [version-bound release guide](./release-v2.0.0-tp.4.md)',
     );
+    expect(installation).toContain('historical `v2.0.0-tp.3` artifact');
     expect(installation).toContain(
       'GitHub Releases hosts only published, version-bound release artifacts',
     );
@@ -190,7 +200,11 @@ describe('semantic documentation consistency', () => {
     );
 
     for (const path of ['docs/installation.md', 'docs/quick-start.md', 'docs/index.md']) {
-      expect(read(path), `${path} must link the version-bound release guide`).toContain(
+      const content = read(path);
+      expect(content, `${path} must link the current release guide`).toContain(
+        'release-v2.0.0-tp.4.md',
+      );
+      expect(content, `${path} must retain the historical release guide`).toContain(
         'release-v2.0.0-tp.3.md',
       );
     }
@@ -218,7 +232,7 @@ describe('semantic documentation consistency', () => {
     expect(read('docs/delivery-scope.md')).not.toContain('FlowGuard 1.2.0');
     const multiPlatform = read('docs/multi-platform-deployment.md');
     expect(multiPlatform).not.toContain('1.2.0-tp.1');
-    expect(multiPlatform).toContain('FLOWGUARD_VERSION=2.0.0-tp.3');
+    expect(multiPlatform).toContain('FLOWGUARD_VERSION=2.0.0-tp.4');
     expect(read('PRODUCT_ONE_PAGER.md')).not.toContain('releases/tag/v2.0.0-tp.2');
   });
 

@@ -1,16 +1,15 @@
 # Quick Start (OpenCode Reference Integration)
 
-This Quick Start documents the `develop` command surface for OpenCode, the
-official primary V2 synchronous reference integration. Official native
-end-to-end acceptance is scoped to OpenCode CLI/Server `2.2.5` on macOS arm64
-(recorded reference environment: Node.js `22.22.2`, npm `10.9.7`). Claude Code
-and Codex are experimental integrations: their native end-to-end acceptance
-remains `NOT_VERIFIED` and they are not part of the official support scope. See
-[Host Support Scope](./support-model.md). This guide is bound to a development
-build, not to the published Technical Preview artifact. Authorized evaluators
-must use a FlowGuard build from the matching commit. The published artifact
-`v2.0.0-tp.3` is historical and is **not recommended for new installations or
-rollback**; its
+This Quick Start documents the **`2.0.0-tp.4 – Technical Preview`** command
+surface for OpenCode, the official primary V2 synchronous reference
+integration. Official native end-to-end acceptance is scoped to OpenCode
+CLI/Server `2.2.5` on macOS arm64 (recorded reference environment: Node.js
+`22.22.2`, npm `10.9.7`). Claude Code and Codex are experimental integrations:
+their native end-to-end acceptance remains `NOT_VERIFIED` and they are not part
+of the official support scope. See [Host Support Scope](./support-model.md).
+Use the [version-bound v2.0.0-tp.4 guide](./release-v2.0.0-tp.4.md) for the
+release artifact. The earlier `v2.0.0-tp.3` artifact is historical and is **not
+recommended for new installations or rollback**; its
 [version-bound guide](./release-v2.0.0-tp.3.md) is retained for reference
 alongside [Documentation Channels](./documentation-channels.md). The V2 port
 and the native Desktop Workbench (#1207) are merged; remaining
@@ -39,14 +38,14 @@ as a GA release claim.
 
 ## Installation
 
-This guide targets the `develop` build, not the published Technical Preview
-artifact. Authorized evaluators must use a FlowGuard tarball and
-`checksums.sha256` from the matching build. The published `v2.0.0-tp.3` artifact
-is historical and **not recommended for new installations or rollback**; its
+This guide targets the current `2.0.0-tp.4` Technical Preview. Use a FlowGuard
+tarball and `checksums.sha256` from the matching build; for the release
+artifact, use the [version-bound v2.0.0-tp.4 guide](./release-v2.0.0-tp.4.md).
+The earlier `v2.0.0-tp.3` artifact is historical and **not recommended for new
+installations or rollback**; its
 [version-bound guide](./release-v2.0.0-tp.3.md) and
 [GitHub Releases](https://github.com/koeppben23/governed-runtime/releases) remain
-available for reference and existing installations. Later `develop`
-documentation does not describe the published artifact.
+available for reference and existing installations.
 
 ### 1. Verify the artifact before its first execution
 
