@@ -6,12 +6,13 @@ end-to-end acceptance is scoped to OpenCode CLI/Server `2.2.5` on macOS arm64
 (recorded reference environment: Node.js `22.22.2`, npm `10.9.7`). Claude Code
 and Codex are experimental integrations: their native end-to-end acceptance
 remains `NOT_VERIFIED` and they are not part of the official support scope. See
-[Host Support Scope](./support-model.md). This guide is bound
-to a development build, not to the published Technical Preview artifact. Authorized evaluators must use a FlowGuard build
-from the matching commit; for a published artifact, use its version-bound
-installation guide (for the current release,
-[FlowGuard v2.0.0-tp.3](./release-v2.0.0-tp.3.md)) and
-[Documentation Channels](./documentation-channels.md). The V2 port
+[Host Support Scope](./support-model.md). This guide is bound to a development
+build, not to the published Technical Preview artifact. Authorized evaluators
+must use a FlowGuard build from the matching commit. The published artifact
+`v2.0.0-tp.3` is historical and is **not recommended for new installations or
+rollback**; its
+[version-bound guide](./release-v2.0.0-tp.3.md) is retained for reference
+alongside [Documentation Channels](./documentation-channels.md). The V2 port
 and the native Desktop Workbench (#1207) are merged; remaining
 product/accessibility acceptance is tracked in #1196. Desktop
 commands and the read-only ComposerPill are documented in the
@@ -40,11 +41,12 @@ as a GA release claim.
 
 This guide targets the `develop` build, not the published Technical Preview
 artifact. Authorized evaluators must use a FlowGuard tarball and
-`checksums.sha256` from the matching build. For a published release, use its
-version-bound installation guide (for the current release,
-[FlowGuard v2.0.0-tp.3](./release-v2.0.0-tp.3.md)) and
-[GitHub Releases](https://github.com/koeppben23/governed-runtime/releases);
-later `develop` documentation does not describe the published artifact.
+`checksums.sha256` from the matching build. The published `v2.0.0-tp.3` artifact
+is historical and **not recommended for new installations or rollback**; its
+[version-bound guide](./release-v2.0.0-tp.3.md) and
+[GitHub Releases](https://github.com/koeppben23/governed-runtime/releases) remain
+available for reference and existing installations. Later `develop`
+documentation does not describe the published artifact.
 
 ### 1. Verify the artifact before its first execution
 

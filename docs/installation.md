@@ -6,8 +6,11 @@ snapshot and its command surface; it does not document the published
 `v2.0.0-tp.3` artifact. Release publication is tag-driven (`v*`), and a
 `develop` snapshot has no matching published release tarball.
 
-For the published `v2.0.0-tp.3` artifact, use the
-[version-bound v2.0.0-tp.3 installation guide](./release-v2.0.0-tp.3.md); the
+The published `v2.0.0-tp.3` artifact is historical and **not recommended for
+new installations or rollback**. It contains older security-relevant dependency
+versions; use a matching `develop` build for evaluation or the corrected
+successor release once published. For reference and existing installations, use
+the [version-bound v2.0.0-tp.3 installation guide](./release-v2.0.0-tp.3.md); the
 later `develop` options and safety guarantees on this page do not apply to that
 artifact. See [Documentation Channels](./documentation-channels.md) for the
 boundary.
@@ -50,13 +53,13 @@ Use the `flowguard-core-{version}.tgz` tarball and its matching
 `checksums.sha256` built from the same `develop` commit; see
 [Dogfood installation from source](./development/debugging.md#10-dogfood-installation-from-source).
 Do not download the published `v2.0.0-tp.3` artifact from GitHub Releases for
-these develop instructions: that artifact predates the `develop` surface
-described here (including `--dry-run`, `doctor --strict`, and mandatory
-`--install-scope`). GitHub Releases hosts only published, version-bound release
-artifacts; follow the
-[version-bound v2.0.0-tp.3 installation guide](./release-v2.0.0-tp.3.md) for
-that published artifact. Keep the matching tarball and `checksums.sha256` in the
-target repository root (or note absolute paths).
+these develop instructions: that historical artifact is not recommended for
+new installations or rollback, and it predates the `develop` surface described
+here (including `--dry-run`, `doctor --strict`, and mandatory `--install-scope`).
+GitHub Releases hosts only published, version-bound release artifacts; the
+[version-bound v2.0.0-tp.3 installation guide](./release-v2.0.0-tp.3.md) remains
+available for reference and existing installations. Keep the matching tarball
+and `checksums.sha256` in the target repository root (or note absolute paths).
 
 The installer verifies the tarball by default. Keep `checksums.sha256` next to
 the tarball, or pass its location with `--checksums-file`. Missing or mismatched
