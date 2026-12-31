@@ -9,8 +9,8 @@ different surfaces and must not be mixed.
 Use the version-bound release guide, the matching release tag, and the GitHub
 Releases page when operating, evaluating, or auditing a published artifact:
 
-- For the current `v2.0.0-tp.4 – Technical Preview` release, use the
-  [version-bound v2.0.0-tp.4 guide](./release-v2.0.0-tp.4.md). The immutable
+- For the current `v2.0.0-tp.5 – Technical Preview` release, use the
+  [version-bound v2.0.0-tp.5 guide](./release-v2.0.0-tp.5.md). The immutable
   artifact is published by the protected tag workflow. The earlier `v2.0.0-tp.3`
   artifact is historical and not recommended for new installations or rollback;
   its [version-bound guide](./release-v2.0.0-tp.3.md) remains only for reference
@@ -46,7 +46,7 @@ artifact.
 
 | Situation                                               | Use                                                                                                                                                                       |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Operating a release artifact                            | Its version-bound release guide (current: [v2.0.0-tp.4](./release-v2.0.0-tp.4.md); historical: [v2.0.0-tp.3](./release-v2.0.0-tp.3.md)), release tag, and GitHub Releases |
+| Operating a release artifact                            | Its version-bound release guide (current: [v2.0.0-tp.5](./release-v2.0.0-tp.5.md); historical: [v2.0.0-tp.3](./release-v2.0.0-tp.3.md)), release tag, and GitHub Releases |
 | Checking which Technical Preview is currently published | [README Current Release Status](../README.md#current-release-status)                                                                                                      |
 | Evaluating a build from a specific `develop` commit     | Documentation at that commit and the matching build identifier                                                                                                            |
 | Contributing or preparing a release                     | [Development Guide](./development/index.md), [Release Policy](./release-policy.md)                                                                                        |

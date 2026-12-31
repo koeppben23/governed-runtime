@@ -16,10 +16,10 @@ of the official supported scope. See the
 Choose the documentation that matches a published release artifact or a
 `develop` snapshot, and understand the version boundary between them.
 
-### [Release Guide: v2.0.0-tp.4](./release-v2.0.0-tp.4.md)
+### [Release Guide: v2.0.0-tp.5](./release-v2.0.0-tp.5.md)
 
 Version-bound installation, verification, reinstall, and uninstall steps for
-the current `v2.0.0-tp.4 – Technical Preview` artifact. The historical
+the current `v2.0.0-tp.5 – Technical Preview` artifact. The historical
 [v2.0.0-tp.3 guide](./release-v2.0.0-tp.3.md) remains for existing installations
 and is not recommended for new installations or rollback.
 

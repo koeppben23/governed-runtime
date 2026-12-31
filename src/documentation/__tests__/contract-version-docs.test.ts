@@ -170,10 +170,10 @@ describe('developer contract version documentation', () => {
       const sections = changelog.split(/\n## /);
       const releaseSection = sections.find((candidate) => candidate.startsWith('[2.0.0-tp.2]'));
       const currentReleaseSection = sections.find((candidate) =>
-        candidate.startsWith('[2.0.0-tp.4]'),
+        candidate.startsWith('[2.0.0-tp.5]'),
       );
       expect(releaseSection, '2.0.0-tp.2 section').toBeDefined();
-      expect(currentReleaseSection, '2.0.0-tp.4 section').toBeDefined();
+      expect(currentReleaseSection, '2.0.0-tp.5 section').toBeDefined();
 
       const entries = releaseSection!.split(/\n(?=- )/);
       const currentEntries = sections
