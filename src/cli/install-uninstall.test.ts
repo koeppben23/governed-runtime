@@ -492,6 +492,45 @@ describe('cli/uninstall', () => {
       expect(await findBackupFor(file)).toBeNull();
     });
 
+    it.each([
+      ['source path', { source: { source: 'local', path: './customer/plugin' } }],
+      ['source kind', { source: { source: 'git', path: './.agents/plugins/flowguard' } }],
+      [
+        'installation policy',
+        { policy: { installation: 'DISABLED', authentication: 'ON_INSTALL' } },
+      ],
+      [
+        'authentication policy',
+        { policy: { installation: 'AVAILABLE', authentication: 'ON_USE' } },
+      ],
+      ['category', { category: 'Other' }],
+    ])(
+      'removes only the canonical Codex registration while preserving a same-name variant: %s',
+      async (_, override) => {
+        const file = path.join(tmpDir, '.agents', 'plugins', 'marketplace.json');
+        const foreign = { ...CODEX_MARKETPLACE_ENTRY_REPO, ...override };
+        const original =
+          JSON.stringify(
+            { name: 'local-dev', plugins: [CODEX_MARKETPLACE_ENTRY_REPO, foreign] },
+            null,
+            2,
+          ) + '\n';
+        await fs.mkdir(path.dirname(file), { recursive: true });
+        await fs.writeFile(file, original);
+
+        const result = await uninstall(repoArgs({ action: 'uninstall', installPlatform: 'codex' }));
+
+        expect(result.errors).toEqual([]);
+        expect(JSON.parse(await fs.readFile(file, 'utf8'))).toEqual({
+          name: 'local-dev',
+          plugins: [foreign],
+        });
+        const backup = await findBackupFor(file);
+        expect(backup).not.toBeNull();
+        expect(await fs.readFile(backup!, 'utf8')).toBe(original);
+      },
+    );
+
     it('removes Codex plugin tree and only the FlowGuard marketplace entry', async () => {
       const customer = path.join(tmpDir, 'plugins', 'flowguard', 'index.js');
       await fs.mkdir(path.dirname(customer), { recursive: true });
