@@ -493,6 +493,7 @@ describe('cli/uninstall', () => {
     });
 
     it.each([
+      ['name', { name: 'customer' }],
       ['source path', { source: { source: 'local', path: './customer/plugin' } }],
       ['source kind', { source: { source: 'git', path: './.agents/plugins/flowguard' } }],
       [
