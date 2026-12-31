@@ -87,6 +87,13 @@ as `verificationCandidates` in `flowguard_status`; VALIDATION automatically
 executes the session's effective `activeChecks`. `/check` remains available as
 a compatibility surface to execute them explicitly.
 
+An explicit `package.json` `typecheck` script takes precedence. For detected
+TypeScript, FlowGuard proposes the package manager's `tsc --noEmit` fallback
+only when `tsconfig.json` is present at the repository root. Declaration files
+alone do not establish this contract. For a nested or named configuration,
+provide a root `typecheck` script that selects it. A failing check still blocks
+validation.
+
 Refer to [`docs/configuration.md#profileactivechecks`](./configuration.md#profileactivechecks)
 for overriding active checks at the config level.
 

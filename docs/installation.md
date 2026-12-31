@@ -32,7 +32,7 @@ All commands invoke FlowGuard through `npx` with the verified tarball
 (`--package <tarball>`); installation does not add the `flowguard` binary to
 PATH. For repository scope, change
 into the target repository root first: relative target paths (`.opencode/`,
-`.claude/`, `plugins/flowguard/`) and relative artifact paths resolve against
+`.claude/`, `.agents/plugins/flowguard/`) and relative artifact paths resolve against
 the current working directory. Keep the tarball and `checksums.sha256` in that
 directory or pass absolute paths.
 
@@ -98,11 +98,11 @@ operator has verified the artifact through another controlled channel.
 Before installing, choose the host platform. Enforcement and activation guarantees
 differ per host.
 
-| Host        | Enforcement   | Global Target                 | Repo Target            | Activation                                                              | Key Limitation                    |
-| ----------- | ------------- | ----------------------------- | ---------------------- | ----------------------------------------------------------------------- | --------------------------------- |
-| OpenCode V2 | `synchronous` | `~/.config/opencode/`         | `./.opencode/`         | Installer verifies/restarts the running host; not governance activation | Installed acceptance NOT_VERIFIED |
-| Claude Code | `hook_gated`  | `~/.claude/`                  | `./.claude/`           | Restart Claude                                                          | Hook timeout = tool proceeds      |
-| Codex       | `hook_gated`  | `~/.codex/plugins/flowguard/` | `./plugins/flowguard/` | Restart Codex                                                           | `NOT_VERIFIED_NATIVE_LOAD`        |
+| Host        | Enforcement   | Global Target                 | Repo Target                    | Activation                                                              | Key Limitation                    |
+| ----------- | ------------- | ----------------------------- | ------------------------------ | ----------------------------------------------------------------------- | --------------------------------- |
+| OpenCode V2 | `synchronous` | `~/.config/opencode/`         | `./.opencode/`                 | Installer verifies/restarts the running host; not governance activation | Installed acceptance NOT_VERIFIED |
+| Claude Code | `hook_gated`  | `~/.claude/`                  | `./.claude/`                   | Restart Claude                                                          | Hook timeout = tool proceeds      |
+| Codex       | `hook_gated`  | `~/.codex/plugins/flowguard/` | `./.agents/plugins/flowguard/` | Restart Codex                                                           | `NOT_VERIFIED_NATIVE_LOAD`        |
 
 OpenCode provides the strongest enforcement path through its synchronous plugin.
 Claude Code and Codex are supported through MCP, hooks, and native packaging with

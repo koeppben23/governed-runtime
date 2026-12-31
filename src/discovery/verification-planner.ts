@@ -552,7 +552,11 @@ function addNonAssertionFallbacks(
   addMavenBuildFallback(byKind, blockedKinds, ctx, ids);
   addGradleTestFallback(byKind, blockedKinds, ids);
   addEslintLintFallback(byKind, ids, packageManager);
-  addTypeScriptTypecheckFallback(byKind, ids, packageManager);
+  // Bare tsc runs at the repository root. Declarations alone do not define a
+  // project; a present but invalid config must still reach the compiler.
+  if (ctx.rootFiles.has('tsconfig.json')) {
+    addTypeScriptTypecheckFallback(byKind, ids, packageManager);
+  }
 }
 
 function fallbackCommand(packageManager: PackageManager, command: string): string {

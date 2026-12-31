@@ -19,6 +19,7 @@ import { hashText } from '../shared/hashing.js';
 import { HOST_IDS } from '../shared/hosts.js';
 import {
   CLAUDE_REVIEWER_AGENT,
+  CODEX_PLUGIN_NAME,
   CODEX_REVIEWER_SUBAGENT,
   REVIEWER_AGENT_FILENAME,
   REVIEWER_AGENT,
@@ -53,6 +54,11 @@ import type {
 
 // ---- Path Resolution ----
 
+export function codexMarketplaceSourcePath(scope: InstallScope): string {
+  const directory = scope === 'global' ? '.codex' : '.agents';
+  return `./${directory}/plugins/${CODEX_PLUGIN_NAME}`;
+}
+
 export function resolveTarget(
   scope: InstallScope,
   platform: InstallPlatform = 'opencode',
@@ -61,11 +67,11 @@ export function resolveTarget(
   if (scope === 'global') {
     if (platform === 'claude-code')
       return process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
-    if (platform === 'codex') return join(homedir(), '.codex', 'plugins', 'flowguard');
+    if (platform === 'codex') return resolve(homedir(), codexMarketplaceSourcePath(scope));
     return process.env.OPENCODE_CONFIG_DIR || join(homedir(), '.config', 'opencode');
   }
   if (platform === 'claude-code') return resolve(worktreeRoot, '.claude');
-  if (platform === 'codex') return resolve(worktreeRoot, 'plugins', 'flowguard');
+  if (platform === 'codex') return resolve(worktreeRoot, codexMarketplaceSourcePath(scope));
   return resolve(worktreeRoot, '.opencode');
 }
 

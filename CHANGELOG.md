@@ -1225,6 +1225,12 @@ last read` without a click, while a completion in another session left the
 
 ### Fixed
 
+- Place the Codex repository plugin under `.agents/plugins/flowguard/` beside
+  its marketplace so generated JavaScript stays out of the project's visible
+  `plugins/` tree. Global installation paths are unchanged.
+- Require a root `tsconfig.json` for the inferred TypeScript check so JavaScript
+  packages shipping declarations keep their native checks. Explicit typecheck
+  scripts retain precedence and failing checks still block validation.
 - Stabilize the native OpenCode validation-resume smoke test by holding the
   implementation turn's final model response until after inspecting the
   interrupted state and waiting for the persisted retry backoff. This prevents

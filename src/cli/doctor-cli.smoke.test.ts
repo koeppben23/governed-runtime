@@ -130,7 +130,7 @@ describe('cli/main doctor exit code (build-dependent, #423)', () => {
                   : path.join(tmpDir, '.claude')
                 : scope === 'global'
                   ? path.join(home, '.codex', 'plugins', 'flowguard')
-                  : path.join(tmpDir, 'plugins', 'flowguard');
+                  : path.join(tmpDir, '.agents', 'plugins', 'flowguard');
           const configPath = path.join(target, 'flowguard.json');
           await fs.rm(configPath, { force: true });
           for (const strict of [false, true]) {

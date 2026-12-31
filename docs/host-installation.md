@@ -66,9 +66,17 @@ npx --package ./flowguard-core-{version}.tgz flowguard install \
 ```
 
 Repository scope writes `.agents/plugins/marketplace.json` and
-`plugins/flowguard/`. Global scope writes `~/.agents/plugins/marketplace.json`
+`.agents/plugins/flowguard/`. Global scope writes `~/.agents/plugins/marketplace.json`
 and `~/.codex/plugins/flowguard/`. The FlowGuard-owned marketplace entry uses a
-local, repository-relative plugin path.
+local path relative to the marketplace root. For a repository this is
+`./.agents/plugins/flowguard`. FlowGuard leaves the project's lint settings,
+scripts and ignore rules unchanged. Tools that explicitly scan hidden directories
+may still see the plugin.
+
+If your repository already has a FlowGuard installation at `plugins/flowguard/`,
+uninstall it with the original installer before installing this layout. Check
+for preserved customer files and rerun the project baseline. The new installer
+does not own that directory.
 
 Codex hook enforcement additionally requires native trust configuration outside
 the installer:

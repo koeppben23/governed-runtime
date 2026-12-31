@@ -29,7 +29,7 @@ describe('verification planner — mutation coverage', () => {
           { kind: 'buildTool', id: 'yarn', evidence: 'yarn.lock' },
           { kind: 'language', id: 'typescript', evidence: 'tsconfig.json' },
         ]),
-        allFiles: ['yarn.lock', 'package.json'],
+        allFiles: ['yarn.lock', 'package.json', 'tsconfig.json'],
       });
       expect(candidates[0]!.candidate.command).toBe('yarn tsc --noEmit');
     });
@@ -39,7 +39,7 @@ describe('verification planner — mutation coverage', () => {
         detectedStack: makeDetectedStack([
           { kind: 'language', id: 'typescript', evidence: 'tsconfig.json' },
         ]),
-        allFiles: ['pnpm-lock.yaml', 'package.json'],
+        allFiles: ['pnpm-lock.yaml', 'package.json', 'tsconfig.json'],
       });
       expect(candidates[0]!.candidate.command).toBe('pnpm tsc --noEmit');
     });
@@ -49,7 +49,7 @@ describe('verification planner — mutation coverage', () => {
         detectedStack: makeDetectedStack([
           { kind: 'language', id: 'typescript', evidence: 'tsconfig.json' },
         ]),
-        allFiles: ['yarn.lock', 'package.json'],
+        allFiles: ['yarn.lock', 'package.json', 'tsconfig.json'],
       });
       expect(candidates[0]!.candidate.command).toBe('yarn tsc --noEmit');
     });
@@ -60,7 +60,7 @@ describe('verification planner — mutation coverage', () => {
           detectedStack: makeDetectedStack([
             { kind: 'language', id: 'typescript', evidence: 'tsconfig.json' },
           ]),
-          allFiles: [lock, 'package.json'],
+          allFiles: [lock, 'package.json', 'tsconfig.json'],
         });
         expect(candidates[0]!.candidate.command).toBe('bunx tsc --noEmit');
       }
@@ -72,7 +72,7 @@ describe('verification planner — mutation coverage', () => {
           { kind: 'tool', id: 'yarn', evidence: 'yarn.lock' },
           { kind: 'language', id: 'typescript', evidence: 'tsconfig.json' },
         ]),
-        allFiles: ['package.json'],
+        allFiles: ['package.json', 'tsconfig.json'],
       });
       expect(candidates[0]!.candidate.command).toBe('npx tsc --noEmit');
     });
@@ -84,7 +84,7 @@ describe('verification planner — mutation coverage', () => {
         detectedStack: makeDetectedStack([
           { kind: 'language', id: 'typescript', evidence: 'tsconfig.json' },
         ]),
-        allFiles: ['sub/pnpm-lock.yaml', 'win\\yarn.lock', 'package.json'],
+        allFiles: ['sub/pnpm-lock.yaml', 'win\\yarn.lock', 'package.json', 'tsconfig.json'],
       });
       expect(candidates[0]!.candidate.command).toBe('npx tsc --noEmit');
     });
@@ -212,6 +212,60 @@ describe('verification planner — mutation coverage', () => {
         expect(candidates.map((c) => c.candidate.kind)).toEqual(['lint']);
         expect(candidates[0]!.candidate.source).toBe(`detectedStack:${kind}:eslint`);
       }
+    });
+
+    it.each([
+      ['JavaScript', ['index.js']],
+      ['JavaScript with declarations', ['index.js', 'index.d.ts']],
+      ['mixed sources without a root project', ['index.js', 'src/main.ts', 'src/tsconfig.json']],
+      ['named config only', ['index.js', 'index.ts', 'tsconfig.build.json']],
+    ] as const)(
+      'keeps the native test without inventing a root typecheck: %s',
+      async (_, files) => {
+        const candidates = await plan({
+          detectedStack: makeDetectedStack([
+            { kind: 'language', id: 'javascript', evidence: 'index.js' },
+            ...files
+              .filter((f) => f.endsWith('.ts'))
+              .map((evidence) => ({
+                kind: 'language' as const,
+                id: 'typescript',
+                evidence,
+              })),
+          ]),
+          allFiles: ['package.json', ...files],
+          readFile: makeReadFile({ 'package.json': '{"scripts":{"test":"xo && ava"}}' }),
+        });
+        expect(candidates.map(({ candidate }) => candidate.kind)).toEqual(['test']);
+      },
+    );
+
+    it.each([
+      { evidence: 'index.d.ts', config: [] },
+      { evidence: 'index.ts', config: ['tsconfig.json'] },
+    ])('honors the explicit typecheck script with $evidence', async ({ evidence, config }) => {
+      const candidates = await plan({
+        detectedStack: makeDetectedStack([{ kind: 'language', id: 'typescript', evidence }]),
+        allFiles: ['package.json', 'index.js', evidence, ...config],
+        readFile: makeReadFile({
+          'package.json': '{"scripts":{"typecheck":"tsc -p custom.json"}}',
+        }),
+      });
+      expect(candidates.map(({ candidate }) => candidate.source)).toEqual([
+        'package.json:scripts.typecheck',
+      ]);
+    });
+
+    it('keeps a mixed project typecheck even if its root config is invalid', async () => {
+      const candidates = await plan({
+        detectedStack: makeDetectedStack([
+          { kind: 'language', id: 'javascript', evidence: 'index.js' },
+          { kind: 'language', id: 'typescript', evidence: 'index.ts' },
+        ]),
+        allFiles: ['index.js', 'index.ts', 'tsconfig.json'],
+        readFile: makeReadFile({ 'tsconfig.json': '{invalid' }),
+      });
+      expect(candidates.map(({ candidate }) => candidate.command)).toEqual(['npx tsc --noEmit']);
     });
 
     it('adds the TypeScript fallback for language and tool detections', async () => {

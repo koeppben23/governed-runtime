@@ -18,7 +18,7 @@ import {
 
 const REGISTERED_ENTRY = {
   name: 'flowguard',
-  source: { source: 'local', path: './plugins/flowguard' },
+  source: { source: 'local', path: './.agents/plugins/flowguard' },
   policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' },
   category: 'Productivity',
 };

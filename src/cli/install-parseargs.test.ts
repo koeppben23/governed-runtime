@@ -472,7 +472,7 @@ describe('cli/resolveTarget', () => {
 
     it('repo resolves platform-specific roots for Claude and Codex', () => {
       expect(resolveTarget('repo', 'claude-code')).toBe(path.resolve('.claude'));
-      expect(resolveTarget('repo', 'codex')).toBe(path.resolve('plugins', 'flowguard'));
+      expect(resolveTarget('repo', 'codex')).toBe(path.resolve('.agents', 'plugins', 'flowguard'));
     });
   });
 
