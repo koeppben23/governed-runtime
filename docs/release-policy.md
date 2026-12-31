@@ -27,8 +27,9 @@ Documentation follows the release boundary: published release artifacts use
 their version-bound release guide and release tag, while `develop`
 documentation describes the post-release development snapshot. See
 [Documentation Channels](./documentation-channels.md) for the selection guide;
-the current published artifact guide is
-[FlowGuard v2.0.0-tp.3](./release-v2.0.0-tp.3.md).
+the published historical artifact guide is
+[FlowGuard v2.0.0-tp.3](./release-v2.0.0-tp.3.md), which is not recommended for
+new installations or rollback.
 
 ---
 

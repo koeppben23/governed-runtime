@@ -6,8 +6,11 @@ snapshot and its command surface; it does not document the published
 `v2.0.0-tp.3` artifact. Release publication is tag-driven (`v*`), and a
 `develop` snapshot has no matching published release tarball.
 
-For the published `v2.0.0-tp.3` artifact, use the
-[version-bound v2.0.0-tp.3 installation guide](./release-v2.0.0-tp.3.md); the
+The published `v2.0.0-tp.3` artifact is historical and **not recommended for
+new installations or rollback**. It contains older security-relevant dependency
+versions; use a matching `develop` build for evaluation or the corrected
+successor release once published. For reference and existing installations, use
+the [version-bound v2.0.0-tp.3 installation guide](./release-v2.0.0-tp.3.md); the
 later `develop` options and safety guarantees on this page do not apply to that
 artifact. See [Documentation Channels](./documentation-channels.md) for the
 boundary.
@@ -16,14 +19,18 @@ boundary.
 
 - Node.js `^22.19.0 || ^24.0.0` (22.19+ within 22.x, or 24.x; Node 20, 23, 25 and 26 are not supported)
 - npm 10.x or 11.x
-- OpenCode V2 (native API package baseline and native CLI smoke candidate are
-  pinned in `.sdk-baselines/opencode/`; see
-  [Native OpenCode Host Baseline](./native-host-baseline.md); complete product
-  acceptance remains NO-GO)
+- OpenCode V2 for the official reference scope: OpenCode CLI/Server `2.2.5` on
+  macOS arm64 (recorded reference environment: Node.js `22.22.2`, npm `10.9.7`).
+  The native API package baseline and native CLI candidate are pinned in
+  `.sdk-baselines/opencode/`; see the
+  [Host Support Scope](./support-model.md) and
+  [Native OpenCode Host Baseline](./native-host-baseline.md). Other OpenCode
+  versions and platforms are compatible-unverified unless separately recorded.
 
 Choose the installation path that matches your use case: the host plugin
-installation below installs FlowGuard for OpenCode, Claude Code, or Codex; to
-embed `@flowguard/core` in your own Node.js/TypeScript program, use
+installation below installs FlowGuard for OpenCode or the experimental Claude
+Code and Codex integrations; to embed `@flowguard/core` in your own
+Node.js/TypeScript program, use
 [Programmatic / Library Integration](#programmatic--library-integration).
 
 ## Installation Steps
@@ -46,13 +53,13 @@ Use the `flowguard-core-{version}.tgz` tarball and its matching
 `checksums.sha256` built from the same `develop` commit; see
 [Dogfood installation from source](./development/debugging.md#10-dogfood-installation-from-source).
 Do not download the published `v2.0.0-tp.3` artifact from GitHub Releases for
-these develop instructions: that artifact predates the `develop` surface
-described here (including `--dry-run`, `doctor --strict`, and mandatory
-`--install-scope`). GitHub Releases hosts only published, version-bound release
-artifacts; follow the
-[version-bound v2.0.0-tp.3 installation guide](./release-v2.0.0-tp.3.md) for
-that published artifact. Keep the matching tarball and `checksums.sha256` in the
-target repository root (or note absolute paths).
+these develop instructions: that historical artifact is not recommended for
+new installations or rollback, and it predates the `develop` surface described
+here (including `--dry-run`, `doctor --strict`, and mandatory `--install-scope`).
+GitHub Releases hosts only published, version-bound release artifacts; the
+[version-bound v2.0.0-tp.3 installation guide](./release-v2.0.0-tp.3.md) remains
+available for reference and existing installations. Keep the matching tarball
+and `checksums.sha256` in the target repository root (or note absolute paths).
 
 The installer verifies the tarball by default. Keep `checksums.sha256` next to
 the tarball, or pass its location with `--checksums-file`. Missing or mismatched
@@ -98,15 +105,24 @@ operator has verified the artifact through another controlled channel.
 Before installing, choose the host platform. Enforcement and activation guarantees
 differ per host.
 
-| Host        | Enforcement   | Global Target                 | Repo Target                    | Activation                                                              | Key Limitation                    |
-| ----------- | ------------- | ----------------------------- | ------------------------------ | ----------------------------------------------------------------------- | --------------------------------- |
-| OpenCode V2 | `synchronous` | `~/.config/opencode/`         | `./.opencode/`                 | Installer verifies/restarts the running host; not governance activation | Installed acceptance NOT_VERIFIED |
-| Claude Code | `hook_gated`  | `~/.claude/`                  | `./.claude/`                   | Restart Claude                                                          | Hook timeout = tool proceeds      |
-| Codex       | `hook_gated`  | `~/.codex/plugins/flowguard/` | `./.agents/plugins/flowguard/` | Restart Codex                                                           | `NOT_VERIFIED_NATIVE_LOAD`        |
+| Host        | Enforcement   | Global Target                 | Repo Target                    | Activation                                                              | Key Limitation                                                                 |
+| ----------- | ------------- | ----------------------------- | ------------------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| OpenCode V2 | `synchronous` | `~/.config/opencode/`         | `./.opencode/`                 | Installer verifies/restarts the running host; not governance activation | Accepted scope: CLI `2.2.5` on macOS arm64; Desktop/other platforms unverified |
+| Claude Code | `hook_gated`  | `~/.claude/`                  | `./.claude/`                   | Restart Claude                                                          | Experimental; native end-to-end `NOT_VERIFIED`; Hook timeout = tool proceeds   |
+| Codex       | `hook_gated`  | `~/.codex/plugins/flowguard/` | `./.agents/plugins/flowguard/` | Restart Codex                                                           | Experimental; `NOT_VERIFIED_NATIVE_LOAD`; native end-to-end `NOT_VERIFIED`     |
 
-OpenCode provides the strongest enforcement path through its synchronous plugin.
-Claude Code and Codex are supported through MCP, hooks, and native packaging with
-hook-gated, platform-limited guarantees. See
+OpenCode provides the strongest enforcement path through its synchronous plugin
+and is the official primary reference integration. Its recorded native
+end-to-end acceptance is bound to OpenCode CLI/Server `2.2.5` on macOS arm64
+(reference environment Node.js `22.22.2`, npm `10.9.7`). Other OpenCode versions,
+OpenCode Desktop, and other operating systems or architectures are
+`compatible-unverified` for that claim unless separately recorded.
+
+Claude Code and Codex are experimental integrations: installer, doctor, packaging
+and validation surfaces exist through MCP, hooks, and native packaging, but
+native end-to-end governance acceptance remains `NOT_VERIFIED`. They are not part
+of the official supported scope. See the
+[Host Support Scope](./support-model.md) and
 [Platform Limitations](./platform-limitations.md) for details.
 
 The native V2 installer is an implementation checkpoint, not a support
@@ -228,10 +244,12 @@ npx --package ./flowguard-core-{version}.tgz flowguard install \
 npx --package ./flowguard-core-{version}.tgz flowguard doctor --host opencode --install-scope repo
 ```
 
-### 2b. Initialize Claude Code Or Codex Plugin
+### 2b. Initialize Experimental Claude Code Or Codex Plugin
 
-For detailed Claude Code and Codex installation, activation, trust, verification,
-and uninstall guidance, see [Host Installation](./host-installation.md).
+Claude Code and Codex are experimental and not part of the official supported
+scope. For detailed installation, activation, trust, verification, and uninstall
+guidance, see [Host Installation](./host-installation.md). Native end-to-end
+governance acceptance for both hosts remains `NOT_VERIFIED`.
 
 ### 3. Verify Installation
 
@@ -295,7 +313,7 @@ The trust report surfaces:
 - Approval primitive as FlowGuard `/review-decision` / `flowguard_decision` with validated obligation-bound `ReviewFindings`.
 - Receipt-preservation fields, explicitly marking values not preserved by host transport instead of fabricating them.
 
-For Codex, `doctor --host codex` also reports `NOT_VERIFIED_NATIVE_LOAD`, requires `[features].plugin_hooks = true`, reminds operators to review `/hooks` trust prompts, and calls out that `PreToolUse` is a guardrail for `Bash` and `apply_patch`, not a complete security boundary.
+For Codex, `doctor --host codex` also reports `NOT_VERIFIED_NATIVE_LOAD`, requires `[features].plugin_hooks = true`, reminds operators to review `/hooks` trust prompts, and calls out that `PreToolUse` is a guardrail for `Bash` and `apply_patch`, not a complete security boundary. Codex remains an experimental integration with native end-to-end acceptance `NOT_VERIFIED`.
 
 Expected output (truncated):
 
@@ -571,7 +589,7 @@ complete OpenCode, Claude Code, Codex, wrapper, and ACP guidance is in
 ### Non-Interactive Mode (opencode run)
 
 Use the [central headless guide](./distribution-model.md#headless-operation)
-for the supported host CLI commands and their fail-closed input behavior.
+for the host CLI commands and their fail-closed input behavior.
 
 ### HTTP API Mode (opencode serve)
 

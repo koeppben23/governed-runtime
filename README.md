@@ -7,14 +7,17 @@ Host-aware governance runtime for AI-assisted software delivery.
 AI coding agents can generate code. That alone does not show what was reviewed,
 which checks passed, or who approved the change. FlowGuard makes those steps
 explicit through deterministic workflows, policy-bound decisions, and evidence
-gates in supported host environments.
+gates in AI coding host environments.
 
 ## Choose your path
 
-- **Use FlowGuard:** start with the
-  [v2.0.0-tp.3 version-bound guide](./docs/release-v2.0.0-tp.3.md) for the
-  published artifact, or [Installation](./docs/installation.md) and
-  [Quick Start](./docs/quick-start.md) for a matching `develop` build.
+- **Use FlowGuard:** start with [Installation](./docs/installation.md) and
+  [Quick Start](./docs/quick-start.md) for a matching `develop` build. The
+  published artifact
+  [v2.0.0-tp.3](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3)
+  remains available as a historical, version-bound
+  [artifact guide](./docs/release-v2.0.0-tp.3.md), but is **not recommended**
+  for new installations or rollback.
 - **Contribute to FlowGuard:** start with the
   [Development Guide](./docs/development/index.md), then
   [Your First Change](./docs/development/first-change.md) and
@@ -228,20 +231,22 @@ subagent attestation, and the `/review` evidence model.
 
 > **Version:** 2.0.0-tp.2 | TypeScript | Host-aware | OpenCode synchronous enforcement path (develop snapshot)
 
-| Status                           | Meaning                                                                                                                                                                                                           |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Released Technical Preview**   | [`2.0.0-tp.3`](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3), published 2026-11-26 as a GitHub Release artifact. Later `develop` changes are not part of that artifact.                |
-| **Current Development Snapshot** | The `develop` branch contains changes after the published artifact and is not a new release. Its `VERSION`/`package.json` metadata is `2.0.0-tp.2`; that is snapshot metadata, not the published release version. |
-| **Installed Host Acceptance**    | Version- and host-bound capabilities only; tracked in #1196 and the host-probe records. Command availability alone is not acceptance.                                                                             |
-| **Production Readiness**         | Not complete. The published artifact is a technical preview, not a GA release.                                                                                                                                    |
+| Status                           | Meaning                                                                                                                                                                                                                                                                                                                                         |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Released Technical Preview**   | [`2.0.0-tp.3`](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3), published 2026-11-26 as a GitHub Release artifact. Later `develop` changes are not part of that artifact.                                                                                                                                              |
+| **Current Development Snapshot** | The `develop` branch contains changes after the published artifact and is not a new release. Its `VERSION`/`package.json` metadata is `2.0.0-tp.2`; that is snapshot metadata, not the published release version.                                                                                                                               |
+| **Installed Host Acceptance**    | Official supported scope: OpenCode CLI/Server `2.2.5` on macOS arm64 (reference Node.js `22.22.2`). Claude Code and Codex are experimental; native end-to-end acceptance is `NOT_VERIFIED`. Other OpenCode versions/platforms are compatible-unverified. Tracked in #1196 and host-probe records; command availability alone is not acceptance. |
+| **Production Readiness**         | Not complete. The published artifact is a technical preview, not a GA release.                                                                                                                                                                                                                                                                  |
 
-> **Current Technical Preview:** [`v2.0.0-tp.3`](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3)
+> **Published predecessor (historical):** [`v2.0.0-tp.3`](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3)
 > was published on 2026-11-26 as a GitHub Release artifact. The `develop`
 > snapshot remains `2.0.0-tp.2` until the next release cut synchronizes the
 > version metadata. The release remains a prerelease, so GitHub's
 > `/releases/latest` link stays on the last non-prerelease release
-> (`v1.2.0-tp.2`); use the direct release link above. For executable steps
-> bound to that published artifact, use the
+> (`v1.2.0-tp.2`); use the direct release link above. `v2.0.0-tp.3` is **not
+> recommended as an installation or rollback target**; use a matching
+> `develop` build for evaluation or the corrected successor once published.
+> For executable steps bound to that historical artifact, use the
 > [v2.0.0-tp.3 version-bound installation guide](./docs/release-v2.0.0-tp.3.md).
 > See [Documentation Channels](./docs/documentation-channels.md) for the release
 > vs `develop` documentation boundary.
@@ -260,11 +265,14 @@ paths; human approvals remain policy-dependent. See
 [ADR-010](./docs/decisions/010-host-neutral-opt-in-governance.md), amendment of 2026-11-02.
 
 FlowGuard provides deterministic workflow control, evidence gates, audit trails,
-and policy-bound decisions around supported AI-assisted engineering hosts.
-OpenCode currently provides the strongest enforcement path through its
-synchronous plugin; Claude Code and Codex are supported through MCP, hooks, and
-native packaging with hook-gated, platform-limited guarantees. Claude Code and
-Codex are technical previews.
+and policy-bound decisions around AI-assisted engineering hosts. OpenCode is the
+official primary reference integration and provides the strongest enforcement
+path through its synchronous plugin, with recorded native end-to-end acceptance
+scoped to OpenCode CLI/Server `2.2.5` on macOS arm64. Claude Code and Codex are
+experimental integrations with MCP, hooks, and native packaging and
+hook-gated, platform-limited guarantees; their native end-to-end acceptance
+remains `NOT_VERIFIED` and they are not part of the official supported scope.
+See the [Host Support Scope](./docs/support-model.md).
 
 ### Enforcement boundaries
 
@@ -297,7 +305,12 @@ not part of the published `v2.0.0-tp.3` artifact.
 
 #### Path A — Published release artifact (`v2.0.0-tp.3`)
 
-The current published Technical Preview is
+> **Not recommended for new installations or rollback.** This historical
+> artifact contains older dependency versions and is retained for reference and
+> existing-installation guidance. Use a matching `develop` build for evaluation
+> or the corrected successor release once published.
+
+The published predecessor is
 [`v2.0.0-tp.3`](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3),
 distributed via GitHub Releases as `flowguard-core-2.0.0-tp.3.tgz` with
 `checksums.sha256`. Follow

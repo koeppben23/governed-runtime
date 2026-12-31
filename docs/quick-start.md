@@ -1,13 +1,18 @@
-# Quick Start (Supported Hosts)
+# Quick Start (OpenCode Reference Integration)
 
-This Quick Start documents the `develop` command surface for supported hosts,
-with OpenCode as the primary V2 synchronous host and Claude Code and Codex as
-hook-gated hosts. It is bound to a development build, not to the published
-Technical Preview artifact. Authorized evaluators must use a FlowGuard build
-from the matching commit; for a published artifact, use its version-bound
-installation guide (for the current release,
-[FlowGuard v2.0.0-tp.3](./release-v2.0.0-tp.3.md)) and
-[Documentation Channels](./documentation-channels.md). The V2 port
+This Quick Start documents the `develop` command surface for OpenCode, the
+official primary V2 synchronous reference integration. Official native
+end-to-end acceptance is scoped to OpenCode CLI/Server `2.2.5` on macOS arm64
+(recorded reference environment: Node.js `22.22.2`, npm `10.9.7`). Claude Code
+and Codex are experimental integrations: their native end-to-end acceptance
+remains `NOT_VERIFIED` and they are not part of the official support scope. See
+[Host Support Scope](./support-model.md). This guide is bound to a development
+build, not to the published Technical Preview artifact. Authorized evaluators
+must use a FlowGuard build from the matching commit. The published artifact
+`v2.0.0-tp.3` is historical and is **not recommended for new installations or
+rollback**; its
+[version-bound guide](./release-v2.0.0-tp.3.md) is retained for reference
+alongside [Documentation Channels](./documentation-channels.md). The V2 port
 and the native Desktop Workbench (#1207) are merged; remaining
 product/accessibility acceptance is tracked in #1196. Desktop
 commands and the read-only ComposerPill are documented in the
@@ -26,7 +31,9 @@ as a GA release claim.
 
 - Node.js `^22.19.0 || ^24.0.0` (22.19+ within 22.x, or 24.x; Node 20, 23, 25 and 26 are not supported)
 - npm 10.x or 11.x
-- OpenCode
+- OpenCode CLI/Server `2.2.5` on macOS arm64 for the official reference scope
+  (see [Host Support Scope](./support-model.md)); other
+  OpenCode versions and platforms are compatible-unverified
 - `git` (FlowGuard requires running inside a git worktree; missing git BLOCKs
   `/start`)
 
@@ -34,11 +41,12 @@ as a GA release claim.
 
 This guide targets the `develop` build, not the published Technical Preview
 artifact. Authorized evaluators must use a FlowGuard tarball and
-`checksums.sha256` from the matching build. For a published release, use its
-version-bound installation guide (for the current release,
-[FlowGuard v2.0.0-tp.3](./release-v2.0.0-tp.3.md)) and
-[GitHub Releases](https://github.com/koeppben23/governed-runtime/releases);
-later `develop` documentation does not describe the published artifact.
+`checksums.sha256` from the matching build. The published `v2.0.0-tp.3` artifact
+is historical and **not recommended for new installations or rollback**; its
+[version-bound guide](./release-v2.0.0-tp.3.md) and
+[GitHub Releases](https://github.com/koeppben23/governed-runtime/releases) remain
+available for reference and existing installations. Later `develop`
+documentation does not describe the published artifact.
 
 ### 1. Verify the artifact before its first execution
 
@@ -92,13 +100,13 @@ npx --package ./flowguard-core-{version}.tgz flowguard install \
   --core-tarball ./flowguard-core-{version}.tgz \
   --checksums-file ./checksums.sha256 --no-restart-host
 
-# Claude Code
+# Claude Code (experimental; native end-to-end acceptance NOT_VERIFIED)
 npx --package ./flowguard-core-{version}.tgz flowguard install \
   --host claude-code --install-scope repo \
   --core-tarball ./flowguard-core-{version}.tgz \
   --checksums-file ./checksums.sha256
 
-# Codex
+# Codex (experimental; native end-to-end acceptance NOT_VERIFIED)
 npx --package ./flowguard-core-{version}.tgz flowguard install \
   --host codex --install-scope repo \
   --core-tarball ./flowguard-core-{version}.tgz \
@@ -107,8 +115,8 @@ npx --package ./flowguard-core-{version}.tgz flowguard install \
 
 Omit `--no-restart-host` for OpenCode when you want the installer to verify and
 restart the exact running service; installation never activates a governance
-session. Claude Code and Codex require the host-specific load/trust steps in
-[Host Installation](./host-installation.md).
+session. Claude Code and Codex are experimental and require the host-specific
+load/trust steps in [Host Installation](./host-installation.md).
 
 ### 3. Verify installation and readiness
 
@@ -124,6 +132,10 @@ npx --package ./flowguard-core-{version}.tgz flowguard doctor \
 npx --package ./flowguard-core-{version}.tgz flowguard doctor \
   --host opencode --install-scope repo --strict
 ```
+
+The OpenCode path is the official supported path. The Claude Code and Codex
+commands above are experimental and their native end-to-end acceptance remains
+`NOT_VERIFIED`.
 
 `doctor` separates four readiness levels that are easy to confuse and prints
 them explicitly under `Readiness levels:`:

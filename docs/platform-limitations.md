@@ -1,6 +1,6 @@
 # Platform Limitations
 
-FlowGuard's governance model was designed for in-process enforcement within the OpenCode plugin SDK. When running on out-of-process hook platforms (Claude Code, Codex), certain architectural gaps exist due to fundamental platform constraints.
+FlowGuard's governance model was designed for in-process enforcement within the OpenCode plugin SDK. OpenCode is the official primary reference integration, with recorded native end-to-end acceptance scoped to OpenCode CLI/Server `2.2.5` on macOS arm64 (see [Host Support Scope](./support-model.md)). When running on out-of-process hook platforms (Claude Code, Codex), certain architectural gaps exist due to fundamental platform constraints. Claude Code and Codex are experimental integrations; native end-to-end governance acceptance remains `NOT_VERIFIED` and they are not part of the official supported scope.
 
 This document enumerates each gap with its impact assessment, mitigation strategy, and residual risk classification.
 
@@ -47,9 +47,11 @@ The 2026-11-06 operator decision accepts this as a documented host limitation
 under the trusted-plugin operating model; untrusted co-installed plugins are
 outside the supported V2 security boundary. This is not a `PASS` and no receipt
 claims tool-result-byte attestation. CLI/server parity does not certify Desktop
-or the full ACTIVE workflow. The [current contract gates](./host-probes/opencode-v2/phase0-contract-gates.md)
-own these acceptance boundaries and link the retained counterexamples; no
-supported ACTIVE V2 release follows from the enforcement-level label.
+or the full ACTIVE workflow. The [historical contract gates](./host-probes/opencode-v2/phase0-contract-gates.md)
+retain the dated decisions and counterexamples. The current accepted reference
+scope and its limits are defined in
+[Host Support Scope](./support-model.md), and neither that
+scope nor a label replaces missing host/OS evidence.
 
 ---
 

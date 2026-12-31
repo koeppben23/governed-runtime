@@ -14,23 +14,42 @@ Contractual support is not generally available as a public self-service offering
 
 ---
 
+## Host Support Scope
+
+FlowGuard's official support scope is deliberately narrow. It distinguishes the
+accepted reference integration from experimental host packaging and must not be
+read as support for every host version or operating system.
+
+| Host integration | Status                                     | Accepted scope                                                                                               | Support boundary                                                                                                                                                                                                                                                                                              |
+| ---------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **OpenCode**     | **Official primary reference integration** | OpenCode CLI/Server `2.2.5` on macOS arm64 (recorded reference environment: Node.js `22.22.2`, npm `10.9.7`) | Native governed workflow, independent review, human gates, audit chain and verified export are recorded for this scope. Other OpenCode CLI versions, OpenCode Desktop, and other operating systems or architectures are `compatible-unverified` for this claim unless an explicit evidence record extends it. |
+| **Claude Code**  | **Experimental**                           | Installer, doctor, packaging and validation surfaces only                                                    | Native end-to-end governance acceptance remains `NOT_VERIFIED`; no official supported scope is claimed.                                                                                                                                                                                                       |
+| **Codex**        | **Experimental**                           | Installer, doctor, packaging and validation surfaces only                                                    | Native end-to-end governance acceptance remains `NOT_VERIFIED`; no official supported scope is claimed.                                                                                                                                                                                                       |
+
+The API package declaration baseline and CI compatibility jobs are not installed
+host acceptance. See [Native OpenCode Host Baseline](./native-host-baseline.md)
+and [Platform Limitations](./platform-limitations.md).
+
+---
+
 ## Responsibility Matrix
 
-| Area                     | Responsible Party       | Description                                                   |
-| ------------------------ | ----------------------- | ------------------------------------------------------------- |
-| FlowGuard source code    | **Maintainer**          | V2 development, releases, and best-effort security triage     |
-| Installation and CLI     | **Maintainer**          | Installer, doctor, upgrade path                               |
-| Documentation            | **Maintainer**          | Accuracy of docs, guides, and references                      |
-| Security vulnerabilities | **Maintainer**          | Triage and coordinated disclosure; remediation is best-effort |
-| OpenCode integration     | **Maintainer**          | Tool bindings, plugin, command prompts                        |
-| OpenCode runtime         | **OpenCode project**    | OpenCode bugs, updates, LLM integration                       |
-| Node.js / Bun runtime    | **Runtime project**     | Node.js or Bun bugs and updates                               |
-| Host environment         | **Organization / User** | OS, filesystem, network, permissions                          |
-| Policy configuration     | **Organization / User** | Choosing policy mode, profile, active checks                  |
-| Compliance assessment    | **Organization / User** | Mapping FlowGuard controls to regulatory requirements         |
-| Audit trail retention    | **Organization / User** | Storing, archiving, and managing session data                 |
-| Access control           | **Organization / User** | Who can run FlowGuard, who can review                         |
-| CI/CD integration        | **Organization / User** | Wrapping FlowGuard in pipeline scripts                        |
+| Area                             | Responsible Party       | Description                                                                                       |
+| -------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------- |
+| FlowGuard source code            | **Maintainer**          | V2 development, releases, and best-effort security triage                                         |
+| Installation and CLI             | **Maintainer**          | Installer, doctor, upgrade path                                                                   |
+| Documentation                    | **Maintainer**          | Accuracy of docs, guides, and references                                                          |
+| Security vulnerabilities         | **Maintainer**          | Triage and coordinated disclosure; remediation is best-effort                                     |
+| OpenCode integration             | **Maintainer**          | Tool bindings, plugin, command prompts                                                            |
+| Claude Code / Codex integrations | **Maintainer**          | Experimental installer and packaging surfaces; native end-to-end acceptance not in official scope |
+| OpenCode runtime                 | **OpenCode project**    | OpenCode bugs, updates, LLM integration                                                           |
+| Node.js / Bun runtime            | **Runtime project**     | Node.js or Bun bugs and updates                                                                   |
+| Host environment                 | **Organization / User** | OS, filesystem, network, permissions                                                              |
+| Policy configuration             | **Organization / User** | Choosing policy mode, profile, active checks                                                      |
+| Compliance assessment            | **Organization / User** | Mapping FlowGuard controls to regulatory requirements                                             |
+| Audit trail retention            | **Organization / User** | Storing, archiving, and managing session data                                                     |
+| Access control                   | **Organization / User** | Who can run FlowGuard, who can review                                                             |
+| CI/CD integration                | **Organization / User** | Wrapping FlowGuard in pipeline scripts                                                            |
 
 ---
 
@@ -169,4 +188,4 @@ development setup, code style, testing requirements, and the PR process.
 ---
 
 FlowGuard Version: 2.0.0-tp.2
-_Last Updated: 2026-04-15_
+_Last Updated: 2026-12-31_

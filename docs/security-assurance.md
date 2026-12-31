@@ -20,7 +20,11 @@ subject to triage under [SECURITY.md](../SECURITY.md).
 
 The `audit` job runs `scripts/security-audit.mjs`, not a blanket ignore. The
 script fails on every high or critical advisory except the active, expiring
-exceptions below. A critical advisory is never covered.
+exceptions below. A critical advisory is never covered. A green audit gate with
+an active exception is **not** a statement that the dependency tree is
+vulnerability-free; the exception is time-boxed to the named advisory set and
+recorded expiry, does not auto-renew, and must be explicitly reassessed when
+the expiry is reached.
 
 ### picomatch exception
 

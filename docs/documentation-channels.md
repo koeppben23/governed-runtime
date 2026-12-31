@@ -12,7 +12,8 @@ Releases page when operating, evaluating, or auditing a published artifact:
 - For the current published `v2.0.0-tp.3` artifact, use the
   [version-bound v2.0.0-tp.3 installation guide](./release-v2.0.0-tp.3.md).
   It describes the artifact's actual option set and safety boundaries without
-  modifying the immutable published tag.
+  modifying the immutable published tag. `v2.0.0-tp.3` is historical and not
+  recommended for new installations or rollback; see [Host Support Scope](./support-model.md).
 - The tag documentation is bound to the tagged source and the published
   `flowguard-core-{version}.tgz`, `checksums.sha256`, SBOM, and provenance
   attestation. A tag can retain pre-publication snapshot metadata, so use a

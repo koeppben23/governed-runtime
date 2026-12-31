@@ -57,7 +57,7 @@ companion artifacts alongside the tarball:
 
 ## Headless Operation
 
-FlowGuard operates within a supported host runtime. Headless modes are achieved via the selected host's native CLI interface:
+FlowGuard operates within the selected host runtime. Headless modes are achieved via the selected host's native CLI interface:
 
 ### Host Headless Modes
 
