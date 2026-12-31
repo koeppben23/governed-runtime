@@ -108,7 +108,7 @@ async function runInspect(
 interface ParsedReport {
   upgradeReady: boolean;
   workspaceFingerprint: string | null;
-  findings?: Array<{ code: string }>;
+  findings?: Array<{ code: string; recovery?: string[] }>;
   sessions?: Array<{ findings: Array<{ code: string }> }>;
 }
 
@@ -177,7 +177,55 @@ describe('inspect workspace identity resolution', () => {
     const report = parseReport(stdout);
     expect(report.upgradeReady).toBe(false);
     expect(reportCodes(report)).toContain('WORKSPACE_NOT_INITIALIZED');
+    const finding = report.findings?.[0];
+    expect(finding?.recovery?.join(' ')).toContain(
+      'do not activate a governance session solely to clear this diagnostic',
+    );
+    expect(stdout).not.toContain('/start');
   });
+
+  it('distinguishes a fresh uninstalled worktree from a damaged workspace without requesting governance activation', async () => {
+    await isolateConfigDir();
+    const root = await makeGitRepo();
+
+    const uninstalled = await runInspect(['--upgrade-check'], root);
+    expect(uninstalled.exit).toBe(1);
+    expect(uninstalled.stdout).toContain('WORKSPACE_NOT_INITIALIZED');
+    expect(uninstalled.stdout).toContain('[recovery]');
+    expect(uninstalled.stdout).toContain(
+      'do not activate a governance session solely to clear this diagnostic',
+    );
+    expect(uninstalled.stdout).not.toContain('/start');
+    expect(uninstalled.stdout).not.toContain('/hydrate');
+
+    await writeRepoConfig(root, DEFAULT_CONFIG);
+    const freshInstallWithoutSession = await runInspect(['--upgrade-check'], root);
+    expect(freshInstallWithoutSession.exit).toBe(0);
+    expect(freshInstallWithoutSession.stdout).toContain('Upgrade-ready');
+    expect(freshInstallWithoutSession.stdout).not.toContain('WORKSPACE_NOT_INITIALIZED');
+    expect(freshInstallWithoutSession.stdout).not.toContain('activate a governance session');
+  });
+
+  it.each([
+    ['opencode', ['.opencode', 'flowguard.json']],
+    ['claude-code', ['.claude', 'flowguard.json']],
+    ['codex', ['.agents', 'plugins', 'flowguard', 'flowguard.json']],
+  ] as const)(
+    'recognizes a repo-scoped %s configuration as a managed workspace',
+    async (_host, configParts) => {
+      await isolateConfigDir();
+      const root = await makeGitRepo();
+      const configPath = path.join(root, ...configParts);
+      await fs.mkdir(path.dirname(configPath), { recursive: true });
+      await fs.writeFile(configPath, JSON.stringify(DEFAULT_CONFIG), 'utf8');
+
+      const { exit, stdout } = await runInspect(['--upgrade-check', '--json'], root);
+      expect(exit).toBe(0);
+      const report = parseReport(stdout);
+      expect(report.upgradeReady).toBe(true);
+      expect(reportCodes(report)).not.toContain('WORKSPACE_NOT_INITIALIZED');
+    },
+  );
 
   it('treats a repo-scoped install without sessions as a valid empty workspace', async () => {
     await isolateConfigDir();

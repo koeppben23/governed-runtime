@@ -10,7 +10,7 @@ import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { CliInstallError } from './errors.js';
 import type { FileOp, InstallScope } from './install-types.js';
-import { writeIfAbsent } from './install-helpers.js';
+import { codexMarketplaceSourcePath, resolveTarget, writeIfAbsent } from './install-helpers.js';
 import type { InstallMutationSink } from './install-mutation-types.js';
 import { CODEX_PLUGIN_NAME, CODEX_PLUGIN_RELATIVE_FILES, codexPluginFiles } from './templates.js';
 
@@ -34,8 +34,7 @@ export type CodexInstallStatus =
   | 'MARKETPLACE_MALFORMED';
 
 export function resolveCodexPluginRoot(scope: InstallScope): string {
-  if (scope === 'global') return join(homedir(), '.codex', 'plugins', CODEX_PLUGIN_NAME);
-  return resolve('plugins', CODEX_PLUGIN_NAME);
+  return resolveTarget(scope, 'codex');
 }
 
 export function resolveCodexMarketplacePath(scope: InstallScope): string {
@@ -46,12 +45,6 @@ export function resolveCodexMarketplacePath(scope: InstallScope): string {
 export function resolveCodexMarketplaceRoot(scope: InstallScope): string {
   if (scope === 'global') return homedir();
   return resolve('.');
-}
-
-function codexMarketplaceSourcePath(scope: InstallScope): string {
-  return scope === 'global'
-    ? `./.codex/plugins/${CODEX_PLUGIN_NAME}`
-    : `./plugins/${CODEX_PLUGIN_NAME}`;
 }
 
 export function codexPluginSnapshotPaths(scope: InstallScope): string[] {

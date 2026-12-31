@@ -160,6 +160,17 @@ describe('buildProfileResolution', () => {
     );
     expect(resolution.activeChecks).toContain('config_check');
   });
+
+  it("records a custom profile's declared activeChecks as profile-resolution metadata", () => {
+    const resolution = buildProfileResolution(
+      detectionInput(),
+      profile({ id: 'custom', activeChecks: ['profile_declared_check'] }),
+      hydrateConfig(),
+      '2026-01-01T00:00:00.000Z',
+    );
+    expect(resolution.primary.id).toBe('custom');
+    expect(resolution.activeChecks).toEqual(['profile_declared_check']);
+  });
 });
 
 // ─── collectProfileCandidates ─────────────────────────────────────────────────

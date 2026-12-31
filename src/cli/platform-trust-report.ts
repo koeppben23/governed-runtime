@@ -133,6 +133,7 @@ export function buildPlatformTrustReport(
   target: string,
 ): DoctorCheck[] {
   const projection = HOST_TRUST[host];
+  const activationStatus = hostActivationStatus(host, scope, target);
   const checks: DoctorCheck[] = [
     {
       file: `trust://${host}/authority`,
@@ -152,7 +153,8 @@ export function buildPlatformTrustReport(
     },
     {
       file: `trust://${host}/activation`,
-      status: hostActivationStatus(host, scope, target),
+      status: activationStatus,
+      ...(activationStatus === 'warn' ? { category: 'operational' as const } : {}),
       detail: projection.activation,
     },
     {
@@ -182,9 +184,11 @@ export function buildPlatformTrustReport(
 
   if (host === 'codex') {
     const codexStatus = codexInstallStatus(scope);
+    const marketplaceStatus = codexMarketplaceDoctorStatus(codexStatus);
     checks.push({
       file: resolveCodexMarketplacePath(scope),
-      status: codexMarketplaceDoctorStatus(codexStatus),
+      status: marketplaceStatus,
+      ...(marketplaceStatus === 'warn' ? { category: 'operational' as const } : {}),
       detail: `Codex marketplace registration: ${codexStatus}; native load NOT_VERIFIED_NATIVE_LOAD`,
     });
   }

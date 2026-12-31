@@ -2,10 +2,19 @@
  * @module tsa
  * @description RFC 3161 Timestamp Authority subpath export.
  *
- * This module requires the optional `asn1js` and `pkijs` packages.
- * Import via: import { ... } from '@flowguard/core/tsa'
+ * This module requires the `asn1js` and `pkijs` packages.
  *
  * If these packages are not installed, importing this module will throw.
+ *
+ * ```ts flowguard-example
+ * import {
+ *   HttpTimestampAuthorityProvider,
+ *   PkijsTimestampVerifier,
+ * } from '@flowguard/core/tsa';
+ *
+ * const provider = new HttpTimestampAuthorityProvider();
+ * const verifier = new PkijsTimestampVerifier();
+ * ```
  *
  * @version v1
  */

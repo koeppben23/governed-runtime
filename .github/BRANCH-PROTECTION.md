@@ -32,7 +32,7 @@ names exactly in the `Protect main and develop` ruleset.
 
 From `.github/workflows/ci.yml`:
 
-- `ci-gate` (aggregates `unit` + `scripts-windows` + `critical-windows` + `coverage` + `integration-perf` + `provider-conformance` + `regulated-e2e` + `doc-drift`)
+- `ci-gate` (aggregates `unit` + `scripts-windows` + `critical-windows` + `coverage` + `integration-perf` + `provider-conformance` + `regulated-e2e` + `doc-drift` + `runtime-compat` + `onboarding-smoke` + `cross-version-rollback` + `smoke` + `public-api-examples`)
 - `typecheck`
 - `lint`
 - `format`
@@ -68,6 +68,17 @@ workflow tests. The job requires a new or revised nonempty Unreleased changelog
 entry relative to the PR merge base and checks generated documentation
 consistency. Semantic documentation review remains mandatory. Repository edits
 do not themselves change the live GitHub ruleset.
+
+`runtime-compat` verifies the packed `smoke-package` artifact on Node 22.19.0,
+22, 24.0.0 and 24 with `engine-strict=true`, covering the advertised Node/npm
+minimums and current majors; `onboarding-smoke` runs the documented fresh-clone
+`npm ci`/`npm run check`/`npm test` path with an isolated npm cache on Linux x64
+and macOS arm64 (macOS runner architecture asserted); `smoke` aggregates every
+native OpenCode smoke group, including `opencode-validation-resume`;
+`public-api-examples` compiles standalone and explicitly grouped documented
+public TypeScript examples, executes designated runnable examples against the
+checksum-bound packed artifact, and verifies the package export inventory. All
+are transitively merge-blocking through the required `ci-gate` aggregator.
 
 The `format` check is the merge-blocking Prettier gate for both protected
 branches. Mutation testing is deliberately NOT a PR gate: it runs on the
@@ -136,19 +147,24 @@ re-enable every control immediately after recovery.
 
 The following jobs run but are intentionally **not** required by the live ruleset:
 
-| Job                    | Why non-blocking                                                                                                                                                                                                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `unit`                 | Runs as a direct job, but the required `ci-gate` aggregator is the branch-protection check.                                                                                                                                                                         |
-| `coverage`             | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
-| `doc-drift`            | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
-| `integration-perf`     | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
-| `provider-conformance` | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
-| `regulated-e2e`        | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
-| `sdk-baseline`         | Snapshot comparison against upstream SDK/host baselines; drift is informational and acted on via a separate update workflow (`scripts/check-opencode-host-drift.mjs`).                                                                                              |
-| `unused-dependencies`  | `knip --dependencies`; a false positive should not block a release. Review the diff manually.                                                                                                                                                                       |
-| `fuzz`                 | `fast-check` property tests with a fixed seed. Deep fuzzing runs on the nightly schedule (`fuzz-nightly.yml`); regressions block via the nightly cadence, not the PR.                                                                                               |
-| `mutation`             | Stryker runs on the weekly/release cadence (Mondays 02:00 UTC, `mutation.yml`), not per-PR. A reliable per-PR incremental gate is not achievable with the current perTest + vitest-runner setup (see the workflow rationale); it is therefore not a required check. |
-| `dependency-review`    | `fail-on-severity: high` is configured; runs as advisory (`continue-on-error: true`) because Dependency Graph is not yet enabled for this repository. Will become a required check after the repo setting is toggled on.                                            |
+| Job                      | Why non-blocking                                                                                                                                                                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unit`                   | Runs as a direct job, but the required `ci-gate` aggregator is the branch-protection check.                                                                                                                                                                         |
+| `coverage`               | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
+| `doc-drift`              | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
+| `integration-perf`       | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
+| `provider-conformance`   | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
+| `regulated-e2e`          | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
+| `runtime-compat`         | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
+| `onboarding-smoke`       | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
+| `cross-version-rollback` | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
+| `smoke`                  | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
+| `public-api-examples`    | Not configured as a direct required check, but transitively merge-blocking through the required `ci-gate` aggregator.                                                                                                                                               |
+| `sdk-baseline`           | Snapshot comparison against upstream SDK/host baselines; drift is informational and acted on via a separate update workflow (`scripts/check-opencode-host-drift.mjs`).                                                                                              |
+| `unused-dependencies`    | `knip --dependencies`; a false positive should not block a release. Review the diff manually.                                                                                                                                                                       |
+| `fuzz`                   | `fast-check` property tests with a fixed seed. Deep fuzzing runs on the nightly schedule (`fuzz-nightly.yml`); regressions block via the nightly cadence, not the PR.                                                                                               |
+| `mutation`               | Stryker runs on the weekly/release cadence (Mondays 02:00 UTC, `mutation.yml`), not per-PR. A reliable per-PR incremental gate is not achievable with the current perTest + vitest-runner setup (see the workflow rationale); it is therefore not a required check. |
+| `dependency-review`      | `fail-on-severity: high` is configured; runs as advisory (`continue-on-error: true`) because Dependency Graph is not yet enabled for this repository. Will become a required check after the repo setting is toggled on.                                            |
 
 If any of these is promoted to merge-blocking, move it to the required list
 above in the same PR that flips the ruleset setting.

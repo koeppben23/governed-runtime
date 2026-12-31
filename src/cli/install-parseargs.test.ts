@@ -29,20 +29,61 @@ describe('cli/parseArgs', () => {
 
   // ─── HAPPY ─────────────────────────────────────────────────
   describe('HAPPY', () => {
-    it("parses 'install' with defaults", () => {
-      const args = okResult(parseArgs(['install']));
+    it("parses 'install --install-scope global' with defaults", () => {
+      const args = okResult(parseArgs(['install', '--install-scope', 'global']));
       expect(args).toEqual({
         action: 'install',
         installScope: 'global',
-        scopeSource: 'default',
+        scopeSource: 'cli',
         installPlatform: 'opencode',
         policyMode: 'team',
+        policyModeExplicit: false,
+        allowPolicyDowngrade: false,
+        dryRun: false,
         force: false,
-        coreTarball: undefined,
-        checksumsFile: undefined,
         allowUnverifiedTarball: false,
-        logMode: undefined,
       });
+    });
+
+    it('requires an explicit --install-scope for install', () => {
+      const result = parseArgs(['install']);
+      expect(result.kind).toBe('error');
+      if (result.kind === 'error') expect(result.error).toContain('--install-scope is required');
+    });
+
+    it('requires an explicit --install-scope for uninstall', () => {
+      const result = parseArgs(['uninstall']);
+      expect(result.kind).toBe('error');
+      if (result.kind === 'error') expect(result.error).toContain('--install-scope is required');
+    });
+
+    it('tracks explicit policy mode, downgrade authorization, and dry-run', () => {
+      const args = okResult(
+        parseArgs([
+          'install',
+          '--install-scope',
+          'repo',
+          '--policy-mode',
+          'team',
+          '--allow-policy-downgrade',
+          '--dry-run',
+        ]),
+      );
+      expect(args.policyModeExplicit).toBe(true);
+      expect(args.allowPolicyDowngrade).toBe(true);
+      expect(args.dryRun).toBe(true);
+    });
+
+    it('rejects --allow-policy-downgrade without an explicit --policy-mode', () => {
+      const result = parseArgs(['install', '--install-scope', 'repo', '--allow-policy-downgrade']);
+      expect(result.kind).toBe('error');
+      if (result.kind === 'error') expect(result.error).toContain('--policy-mode');
+    });
+
+    it('rejects --dry-run for non-install actions', () => {
+      const result = parseArgs(['doctor', '--dry-run']);
+      expect(result.kind).toBe('error');
+      if (result.kind === 'error') expect(result.error).toContain('--dry-run');
     });
 
     it("parses 'install --install-scope repo'", () => {
@@ -50,36 +91,50 @@ describe('cli/parseArgs', () => {
     });
 
     it("parses 'install --policy-mode team'", () => {
-      expect(okResult(parseArgs(['install', '--policy-mode', 'team'])).policyMode).toBe('team');
+      expect(
+        okResult(parseArgs(['install', '--install-scope', 'repo', '--policy-mode', 'team']))
+          .policyMode,
+      ).toBe('team');
     });
 
     it("parses 'install --platform claude-code'", () => {
-      expect(okResult(parseArgs(['install', '--platform', 'claude-code'])).installPlatform).toBe(
-        'claude-code',
-      );
+      expect(
+        okResult(parseArgs(['install', '--install-scope', 'repo', '--platform', 'claude-code']))
+          .installPlatform,
+      ).toBe('claude-code');
     });
 
     it("parses 'install --host claude-code' as the supported platform alias", () => {
-      expect(okResult(parseArgs(['install', '--host', 'claude-code'])).installPlatform).toBe(
-        'claude-code',
-      );
+      expect(
+        okResult(parseArgs(['install', '--install-scope', 'repo', '--host', 'claude-code']))
+          .installPlatform,
+      ).toBe('claude-code');
     });
 
     it("parses 'install --policy-mode regulated --force'", () => {
-      const args = okResult(parseArgs(['install', '--policy-mode', 'regulated', '--force']));
+      const args = okResult(
+        parseArgs(['install', '--install-scope', 'repo', '--policy-mode', 'regulated', '--force']),
+      );
       expect(args.policyMode).toBe('regulated');
       expect(args.force).toBe(true);
     });
 
     it("parses 'install --policy-mode team-ci'", () => {
-      expect(okResult(parseArgs(['install', '--policy-mode', 'team-ci'])).policyMode).toBe(
-        'team-ci',
-      );
+      expect(
+        okResult(parseArgs(['install', '--install-scope', 'repo', '--policy-mode', 'team-ci']))
+          .policyMode,
+      ).toBe('team-ci');
     });
 
     it("parses 'install --core-tarball <path>'", () => {
       const args = okResult(
-        parseArgs(['install', '--core-tarball', '/path/to/flowguard-core-${VERSION}.tgz']),
+        parseArgs([
+          'install',
+          '--install-scope',
+          'repo',
+          '--core-tarball',
+          '/path/to/flowguard-core-${VERSION}.tgz',
+        ]),
       );
       expect(args.coreTarball).toBe('/path/to/flowguard-core-${VERSION}.tgz');
     });
@@ -107,6 +162,8 @@ describe('cli/parseArgs', () => {
       const args = okResult(
         parseArgs([
           'install',
+          '--install-scope',
+          'repo',
           '--core-tarball',
           './flowguard-core-1.0.0.tgz',
           '--checksums-file',
@@ -117,11 +174,13 @@ describe('cli/parseArgs', () => {
     });
 
     it('parses --restart-host and --no-restart-host', () => {
-      const yes = okResult(parseArgs(['install', '--restart-host']));
-      const no = okResult(parseArgs(['install', '--no-restart-host']));
+      const yes = okResult(parseArgs(['install', '--install-scope', 'repo', '--restart-host']));
+      const no = okResult(parseArgs(['install', '--install-scope', 'repo', '--no-restart-host']));
       expect(yes.restartHost).toBe(true);
       expect(no.restartHost).toBe(false);
-      expect(okResult(parseArgs(['install'])).restartHost).toBeUndefined();
+      expect(
+        okResult(parseArgs(['install', '--install-scope', 'repo'])).restartHost,
+      ).toBeUndefined();
     });
 
     it('rejects ambiguous host restart flags', () => {
@@ -133,6 +192,8 @@ describe('cli/parseArgs', () => {
       const args = okResult(
         parseArgs([
           'install',
+          '--install-scope',
+          'repo',
           '--core-tarball',
           './flowguard-core-1.0.0.tgz',
           '--allow-unverified-tarball',
@@ -149,6 +210,8 @@ describe('cli/parseArgs', () => {
       errorResult(
         parseArgs([
           'install',
+          '--install-scope',
+          'repo',
           '--core-tarball',
           './flowguard-core-1.0.0.tgz',
           '--checksums-file',
@@ -165,7 +228,23 @@ describe('cli/parseArgs', () => {
     });
 
     it("parses 'doctor'", () => {
-      expect(okResult(parseArgs(['doctor'])).action).toBe('doctor');
+      const args = okResult(parseArgs(['doctor']));
+      expect(args.action).toBe('doctor');
+      expect(args.strict).toBeUndefined();
+    });
+
+    it("parses 'doctor --strict' as an explicit CI mode", () => {
+      expect(okResult(parseArgs(['doctor', '--strict'])).strict).toBe(true);
+    });
+
+    it.each([
+      ['install', ['install', '--install-scope', 'repo', '--strict']],
+      ['uninstall', ['uninstall', '--install-scope', 'repo', '--strict']],
+    ])('rejects --strict for %s', (_action, argv) => {
+      const result = parseArgs(argv);
+      expect(result.kind).toBe('error');
+      if (result.kind === 'error')
+        expect(result.error).toContain('only supported for flowguard doctor');
     });
 
     it("delegates 'run' arguments without install-parser rejection", () => {
@@ -244,6 +323,77 @@ describe('cli/parseArgs', () => {
       errorResult(parseArgs(['install', '--core-tarball']));
     });
 
+    it.each([
+      [
+        'install with conflicting scope flags',
+        ['install', '--install-scope', 'repo', '--install-scope', 'global'],
+      ],
+      [
+        'install with duplicate scope flags',
+        ['install', '--install-scope', 'repo', '--install-scope', 'repo'],
+      ],
+      [
+        'uninstall with conflicting scope flags',
+        ['uninstall', '--install-scope', 'repo', '--install-scope', 'global'],
+      ],
+      [
+        'install with conflicting host flags',
+        ['install', '--install-scope', 'repo', '--platform', 'opencode', '--host', 'claude-code'],
+      ],
+      [
+        'install with conflicting policy flags',
+        ['install', '--install-scope', 'repo', '--policy-mode', 'solo', '--policy-mode', 'team'],
+      ],
+      [
+        'install with duplicate policy flags',
+        ['install', '--install-scope', 'repo', '--policy-mode', 'team', '--policy-mode', 'team'],
+      ],
+      [
+        'install with duplicate log mode flags',
+        ['install', '--install-scope', 'repo', '--log-mode', 'console', '--log-mode', 'console'],
+      ],
+      [
+        'install with duplicate tarball flags',
+        [
+          'install',
+          '--install-scope',
+          'repo',
+          '--core-tarball',
+          'a.tgz',
+          '--core-tarball',
+          'b.tgz',
+        ],
+      ],
+    ])('rejects ambiguous duplicate flags (%s)', (_name, argv) => {
+      const result = parseArgs(argv);
+      expect(result.kind).toBe('error');
+      if (result.kind === 'error') expect(result.error).toMatch(/only be specified once/);
+    });
+
+    it.each(['file', 'file+console'])(
+      'rejects --dry-run with persistent log mode %s',
+      (logMode) => {
+        const result = parseArgs([
+          'install',
+          '--install-scope',
+          'repo',
+          '--dry-run',
+          '--log-mode',
+          logMode,
+        ]);
+        expect(result.kind).toBe('error');
+        if (result.kind === 'error') expect(result.error).toContain('persistent file logging');
+      },
+    );
+
+    it('accepts --dry-run with explicit console logging', () => {
+      expect(
+        okResult(
+          parseArgs(['install', '--install-scope', 'repo', '--dry-run', '--log-mode', 'console']),
+        ).dryRun,
+      ).toBe(true);
+    });
+
     it('returns error for no command', () => {
       expect(parseArgs([]).kind).toBe('error');
     });
@@ -253,7 +403,10 @@ describe('cli/parseArgs', () => {
   describe('CORNER', () => {
     it('all four policy modes are accepted via --policy-mode', () => {
       for (const mode of ['solo', 'team', 'team-ci', 'regulated'] as const) {
-        expect(okResult(parseArgs(['install', '--policy-mode', mode])).policyMode).toBe(mode);
+        expect(
+          okResult(parseArgs(['install', '--install-scope', 'repo', '--policy-mode', mode]))
+            .policyMode,
+        ).toBe(mode);
       }
     });
 
@@ -266,14 +419,14 @@ describe('cli/parseArgs', () => {
 
   // ─── EDGE ─────────────────────────────────────────────────
   describe('EDGE', () => {
-    it('all three install actions are accepted', () => {
-      for (const action of ['install', 'uninstall', 'doctor'] as const) {
-        expect(okResult(parseArgs([action])).action).toBe(action);
-      }
+    it('doctor remains valid without scope while install/uninstall require one', () => {
+      expect(okResult(parseArgs(['doctor'])).action).toBe('doctor');
+      expect(parseArgs(['install']).kind).toBe('error');
+      expect(parseArgs(['uninstall']).kind).toBe('error');
     });
 
     it('--force without --policy-mode defaults to team (human-gated)', () => {
-      const args = okResult(parseArgs(['install', '--force']));
+      const args = okResult(parseArgs(['install', '--install-scope', 'repo', '--force']));
       expect(args.policyMode).toBe('team');
       expect(args.force).toBe(true);
     });
@@ -319,7 +472,7 @@ describe('cli/resolveTarget', () => {
 
     it('repo resolves platform-specific roots for Claude and Codex', () => {
       expect(resolveTarget('repo', 'claude-code')).toBe(path.resolve('.claude'));
-      expect(resolveTarget('repo', 'codex')).toBe(path.resolve('plugins', 'flowguard'));
+      expect(resolveTarget('repo', 'codex')).toBe(path.resolve('.agents', 'plugins', 'flowguard'));
     });
   });
 

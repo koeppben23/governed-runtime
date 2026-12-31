@@ -659,10 +659,9 @@ describe('claim-control orchestration boundary', () => {
       ['empty claims', [], [workspace, 'plan']],
     ];
     for (const [label, first, rest] of cases) {
-      expect(
-        () => writePlanCandidateFiles(first as string, ...(rest as [string, unknown[]])),
-        label,
-      ).toThrow('plan candidate files require a workspace, plan text and claims');
+      expect(() => writePlanCandidateFiles(first, ...(rest as [string, unknown[]])), label).toThrow(
+        'plan candidate files require a workspace, plan text and claims',
+      );
     }
   });
 

@@ -2,7 +2,7 @@
 
 - **Status:** Accepted as architecture; runtime conformance **NOT_VERIFIED**
 - **Date:** 2026-10-31
-- **Scope revision:** 2026-11-02, explicit operator correction preserving V1 functional parity and authorized autonomous activation; 2026-11-03, native command channel as the operator decision source; see the amendments below.
+- **Scope revision:** 2026-11-02, explicit operator correction preserving V1 functional parity and authorized autonomous activation; 2026-11-03, native command channel as the operator decision source; 2026-11-06, R4 reviewer-input boundary; 2026-12-31, limited Technology Preview release scope for OpenCode CLI/Server 2.2.5 on macOS arm64; see the amendments below.
 - **Deciders:** FlowGuard operator
 - **Scope:** FlowGuard product semantics and future adapters; OpenCode V2 implementation tracked by [#1169](https://github.com/koeppben23/governed-runtime/issues/1169)
 - **Related:** [ADR-008](./008-reviewer-authority-boundaries.md), [ADR-009](./009-model-neutral-review-transport.md), [Phase-0 gates](../host-probes/opencode-v2/phase0-contract-gates.md)
@@ -154,6 +154,41 @@ FlowGuard tests cannot turn this host limit into host assurance.
    V2 model can ship. Historical R4 evidence remains unchanged and is not
    relabelled as PASS.
 
+## Limited Technology Preview release scope amendment (2026-12-31)
+
+This operator decision authorizes a deliberately bounded Technology Preview
+release scope for `2.0.0-tp.4`. It replaces only the release-gate interpretation
+that full installed Desktop/CLI acceptance for every host must pass before any
+V2 Technical Preview may ship. It does not rewrite earlier probes or convert
+historical NO-GO results into PASS.
+
+**Decision.**
+
+1. The official reference scope for `2.0.0-tp.4` is OpenCode CLI/Server `2.2.5`
+   on macOS arm64 (recorded reference environment Node.js `22.22.2`, npm
+   `10.9.7`). OpenCode is the primary reference integration. Claude Code and
+   Codex remain experimental and outside the official supported scope; their
+   native end-to-end acceptance remains `NOT_VERIFIED`.
+2. The practical native acceptance evidence recorded for
+   [PR #1319](https://github.com/koeppben23/governed-runtime/pull/1319) (full
+   governed OpenCode session with independent review, human gates, valid audit
+   chain and verified export) satisfies the native OpenCode reference gate for
+   this bounded scope. Publication of `2.0.0-tp.4` still requires the final
+   security/artifact recheck and a successful OpenCode acceptance session using
+   that exact distribution artifact.
+3. R2 (native process termination/reload at the post-commit projection
+   boundary) remains `NOT_VERIFIED`; this amendment does not waive R2 or claim
+   completed durable recovery for that case. R4 remains documented
+   `NOT_SUPPORTED` under the trusted-plugin model. Desktop GUI acceptance,
+   broader host/platform coverage and other unverified security/recovery
+   evidence limits remain `NOT_VERIFIED` and are not converted into supported
+   scope.
+4. The release remains a Technical Preview (`2.0.0-tp.4`) subject to separate
+   final authorization. This amendment creates no GA claim, no automatic
+   publication and no automatic extension of time-boxed security exceptions.
+   [Host Support Scope](../support-model.md) is the human-readable support-scope
+   projection; historical ADRs, probes and evidence remain historical records.
+
 ## Decision
 
 ### D1. One canonical product core, many host adapters
@@ -295,6 +330,6 @@ These references describe official **interfaces**, not FlowGuard-certified behav
   [implementation inventory](../host-probes/opencode-v2/implementation-inventory.md#native-entrypointclient-implementation-in-progress).
 - OpenCode V1 is not retained as a product path after the V2 breaking replacement; other host integrations retain their currently **verified** support rather than inferred parity.
 - Porting/simplification may proceed against the revised contract without a sandbox, second runtime or universal provider-prevention proof. Actual authority acceptance requires the appropriate demonstrated D3 path: the `host_command` channel with the canonically resolved actor, or explicitly authorized autonomous activation, never a fabricated human equivalence. Reviewer binding requires exact provenance and completion proof. No unresolved high-risk assumption may enter implementation.
-- Release still requires installed INACTIVE noninterference, explicit scope-bound activation/decisions, deterministic gates, controlled-path negative tests, reviewer/evidence/audit integrity within the trusted-plugin model, native model/effort fidelity, durable recovery, conformance, simplification and full installed Desktop/CLI acceptance. These remain NOT_VERIFIED, so supported ACTIVE V2 governance and merge remain NO-GO. Missing out-of-scope containment alone is no longer a release blocker. R4 is not a merge gate under the trusted-plugin model; it remains a documented `NOT_SUPPORTED` host limitation and is never reported as `PASS`.
+- Release still requires installed INACTIVE noninterference, explicit scope-bound activation/decisions, deterministic gates, controlled-path negative tests, reviewer/evidence/audit integrity within the trusted-plugin model, native model/effort fidelity, durable recovery, conformance, simplification and full installed Desktop/CLI acceptance for a general supported scope. Those full-scope gates remain `NOT_VERIFIED`, so general supported ACTIVE V2 governance and merge remain NO-GO. The [2026-12-31 limited Technology Preview release scope amendment](#limited-technology-preview-release-scope-amendment-2026-12-31) authorizes only the bounded `2.0.0-tp.4` OpenCode CLI/Server `2.2.5` macOS arm64 release after the final security/artifact checks and exact-artifact acceptance; R2 remains `NOT_VERIFIED`, Desktop acceptance is not extended, and R4 remains a documented `NOT_SUPPORTED` host limitation, never reported as `PASS`. Missing out-of-scope containment alone is no longer a release blocker.
 - [Phase-0 test plan](../host-probes/opencode-v2/phase0-contract-gates.md) is the executable gate; it does not assert that any unrun test passed.
 - Scope, historical proof artifacts, evidence generations and migration decisions must be truthful. Existing ADRs/probe reports remain historical records, not silently rewritten claims.

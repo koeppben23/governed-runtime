@@ -57,12 +57,20 @@ export async function verifyTarballChecksum(
     );
   }
 
-  const lines = content.split('\n');
+  const lines = content.split(/\r?\n/);
   let matchedHash: string | undefined;
 
-  for (const line of lines) {
-    const entry = parseChecksumEntry(line.trim());
-    if (entry === null) continue;
+  for (const [index, line] of lines.entries()) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) continue;
+    const entry = parseChecksumEntry(trimmed);
+    if (entry === null) {
+      throw new InstallError(
+        'TARBALL_INTEGRITY_FAILED',
+        `Malformed checksum entry at line ${String(index + 1)} in "${checksumsFilePath}". ` +
+          'The checksum manifest must contain only SHA-256 entries.',
+      );
+    }
 
     if (basename(entry.filename) === tarballName) {
       if (matchedHash !== undefined) {

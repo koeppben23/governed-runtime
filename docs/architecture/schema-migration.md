@@ -19,17 +19,17 @@ The former proposal for version registries, chained migrations, and
 version-aware historical audit readers is retained only in repository history.
 It is not a current implementation plan or product contract.
 
-Explicitly defined current product behavior (operator decision 2026-11-02, #1190):
+Current product behavior:
 
-- **User configuration (`flowguard.json`).** Configuration is user-owned input,
-  not a FlowGuard evidence artifact. A retired key whose value equals the
-  default an earlier installer wrote has unchanged meaning and is dropped at
-  read time; any other value of a retired key fails with a concrete reason.
-  The earlier `presentation.opencode.glyphProfile` key is still read with
-  unchanged meaning into the neutral `presentation.glyphProfile` shape;
-  conflicting values fail validation.
-  Owner: `src/config/flowguard-config.ts`. This does not apply to session
-  state, evidence or audit.
+- **User configuration (`flowguard.json`).** Configuration is a strict,
+  user-owned input contract. Unknown or retired keys are never dropped,
+  normalized or migrated at read time; they fail closed with an exact key path
+  and a documented manual recovery path (`docs/configuration.md`). Valid
+  existing configurations remain usable unchanged. This applies to the
+  top-level object and every declared nested section (including policy,
+  logging, profile, host, reviewer, archive, presentation, governance and
+  telemetry); it does not apply to session state, evidence or audit.
+  Owner: `src/config/flowguard-config.ts`.
 
 Current authorities:
 

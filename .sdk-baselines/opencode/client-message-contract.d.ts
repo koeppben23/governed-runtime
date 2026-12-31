@@ -20,6 +20,7 @@ export type SessionMessageAssistant = {
     type: "assistant";
     agent: AgentID;
     model: ModelRef;
+    credentialID?: CredentialID;
     content: Array<SessionMessageAssistantText | SessionMessageAssistantReasoning | SessionMessageAssistantTool>;
     snapshot?: {
         start?: SnapshotID;
@@ -62,6 +63,7 @@ export type SessionMessageToolStateRunning = {
     metadata: {
         [x: string]: JsonValue;
     };
+    data?: JsonValue;
 };
 
 export type SessionMessageToolStateCompleted = {

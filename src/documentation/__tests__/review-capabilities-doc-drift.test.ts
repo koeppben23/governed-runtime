@@ -177,7 +177,9 @@ describe('documentation/review-capabilities-doc-drift', () => {
       expect(op).toContain('same-child JSON serialization');
       expect(op).toContain('`format`');
       expect(op).toContain('forced tool');
-      expect(op).toContain('Other supported hosts have platform-specific transport');
+      expect(op).toContain(
+        'experimental Claude Code and Codex integrations have platform-specific transport',
+      );
       expect(op).toContain('[Independent Review](./docs/independent-review.md)');
       expect(op).not.toMatch(/hidden\s+`?flowguard-reviewer/i);
       expect(op).not.toContain('json_schema');

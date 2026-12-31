@@ -4,9 +4,13 @@
 
 **AI-assisted engineering with deterministic workflow control, fail-closed enforcement, and audit evidence.**
 
-FlowGuard is a host-aware governance runtime. OpenCode currently provides the
-strongest synchronous enforcement path; Claude Code and Codex are supported via
-MCP, hooks, and native packaging with hook-gated, platform-limited guarantees.
+FlowGuard is a host-aware governance runtime. OpenCode is the official primary
+reference integration and provides the strongest synchronous enforcement path,
+with recorded native end-to-end acceptance scoped to OpenCode CLI/Server `2.2.5`
+on macOS arm64. Claude Code and Codex are experimental integrations using MCP,
+hooks, and native packaging with hook-gated, platform-limited guarantees; their
+native end-to-end acceptance remains `NOT_VERIFIED` and they are not part of the
+official supported scope. See [Host Support Scope](./docs/support-model.md).
 This is a technical preview, not a GA release.
 
 **Four product pillars:** Deterministic Governance · Independent Review ·
@@ -47,7 +51,7 @@ FlowGuard governs the engineering process _around_ AI-assisted development — i
 ### Independent Review
 
 - Regulated mode enforces initiator/reviewer separation
-- On OpenCode V2, independent review uses a visible native `flowguard-reviewer` child session with obligation-bound authorization and a same-child JSON serialization window. It requires no `format` or forced tool. Other supported hosts have platform-specific transport and enforcement boundaries. See [Independent Review](./docs/independent-review.md) for current guarantees, known limitations, and installed acceptance
+- On OpenCode V2, independent review uses a visible native `flowguard-reviewer` child session with obligation-bound authorization and a same-child JSON serialization window. It requires no `format` or forced tool. The experimental Claude Code and Codex integrations have platform-specific transport and enforcement boundaries. See [Independent Review](./docs/independent-review.md) for current guarantees, known limitations, and installed acceptance
 - Independent review is wired for **all three** review-loop tools — `/plan`, `/architecture`, and `/implement` — sharing one orchestration pipeline, one ReviewFindings schema, and one fail-closed strict-enforcement model
 - Standalone `/review` creates obligation-bound content-review evidence with `review` obligations, strict attestation validation, and explicit host-orchestrated vs agent-submitted evidence source marking
 - Reviewer's `unable_to_review` third verdict consumes the obligation and BLOCKS via `SUBAGENT_UNABLE_TO_REVIEW` instead of fabricating an `approve` or `changes_requested`
@@ -111,9 +115,9 @@ FlowGuard is a host-aware governance runtime. It runs locally within the selecte
 
 For technical evaluation or pilot discussions, contact the FlowGuard project owner.
 
-**Released Technical Preview:** [2.0.0-tp.2](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.2) (2026-10-04)
+**Released Technical Preview:** [2.0.0-tp.3](https://github.com/koeppben23/governed-runtime/releases/tag/v2.0.0-tp.3) (2026-11-26)
 
-**Current snapshot: 2.0.0-tp.3** — `develop` integration state prepared for the next Technical Preview; not published until the protected tag workflow completes.
+**Current snapshot: 2.0.0-tp.2** — `develop` source metadata (not the published artifact); `develop` contains changes after the released artifact. See [Documentation Channels](./docs/documentation-channels.md).
 
 **Installed host acceptance:** version-bound; tracked in #1196.
 

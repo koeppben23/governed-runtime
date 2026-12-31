@@ -1,11 +1,11 @@
 /**
  * @module integration/policy-central-repo-drift.test
- * @description Attacker-negative test: the central policy minimum decides the
- * governed mode even when the repository config is weaker, and a repository
- * config drift after hydrate cannot weaken the frozen session snapshot. The
- * control run proves that a solo configuration behaves observably differently,
- * so the assertion is carried by the central minimum and the frozen snapshot,
- * not by an unrelated phase or subagent blocker.
+ * @description Attacker-negative test: a weaker configured repository policy is
+ * rejected against the central minimum, an implicit default may only uplift to
+ * a compliant frozen snapshot, and repository config drift after hydrate cannot
+ * weaken that snapshot. The control run proves that a solo configuration
+ * behaves observably differently, so the assertion is carried by the central
+ * minimum and the frozen snapshot, not by an unrelated phase or blocker.
  *
  * @test-policy BAD, CORNER
  */
@@ -97,7 +97,7 @@ async function driveToPlan(): Promise<Record<string, unknown>> {
 }
 
 describe('central policy vs repository config drift', () => {
-  it('BAD: the central team minimum governs over an initially weaker repository config', async () => {
+  it('BAD: rejects a configured repository policy weaker than the central team minimum', async () => {
     await setupWorkspace();
     const centralPath = join(ws.tmpDir, 'central-policy.json');
     await fs.writeFile(
@@ -109,22 +109,27 @@ describe('central policy vs repository config drift', () => {
 
     await repoConfigWithMode('solo');
     const hydrated = parseToolResult(await hydrate.execute({ profileId: 'baseline' }, ctx));
-    expect(hydrated.error).toBeUndefined();
-    expect((await sessionState())?.policySnapshot.mode).toBe('team');
+    expect(hydrated.error).toBe(true);
+    expect(hydrated.code).toBe('POLICY_BELOW_CENTRAL_MINIMUM');
+    expect(await sessionState()).toBeNull();
+  });
 
-    const planned = await driveToPlan();
-    expect(planned.reviewDispatch).toMatchObject({ required: true });
-
-    const fp = await computeFingerprint(ws.tmpDir);
-    const sessDir = sessionDir(fp.fingerprint, ctx.sessionID);
-    const accepted = parseToolResult(
-      await plan.execute(await withStrictReviewFindings(sessDir, { reviewVerdict: 'accept' }), ctx),
+  it('CORNER: an implicit default may uplift to a compliant frozen regulated snapshot', async () => {
+    await setupWorkspace();
+    const centralPath = join(ws.tmpDir, 'central-policy.json');
+    await fs.writeFile(
+      centralPath,
+      JSON.stringify({ schemaVersion: 'v1', minimumMode: 'regulated', version: '2026.04' }),
+      'utf-8',
     );
-    expect(accepted.error).toBeUndefined();
+    cleanups.push(withTestEnv({ FLOWGUARD_POLICY_PATH: centralPath }));
 
+    const hydrated = parseToolResult(await hydrate.execute({ profileId: 'baseline' }, ctx));
+    expect(hydrated.error).toBeUndefined();
     const state = await sessionState();
-    expect(state?.policySnapshot.mode).toBe('team');
-    expect(state?.phase).toBe('PLAN_REVIEW');
+    expect(state?.policySnapshot.mode).toBe('regulated');
+    expect(state?.policySnapshot.source).toBe('central');
+    expect(state?.policySnapshot.resolutionReason).toBe('default_weaker_than_central');
   });
 
   it('BAD: a repository config drift after hydrate cannot weaken the frozen snapshot', async () => {

@@ -16,8 +16,10 @@ import { ensureDir } from '../adapters/persistence.js';
 import { join, resolve, dirname, relative as relativePath } from 'node:path';
 import { homedir } from 'node:os';
 import { hashText } from '../shared/hashing.js';
+import { HOST_IDS } from '../shared/hosts.js';
 import {
   CLAUDE_REVIEWER_AGENT,
+  CODEX_PLUGIN_NAME,
   CODEX_REVIEWER_SUBAGENT,
   REVIEWER_AGENT_FILENAME,
   REVIEWER_AGENT,
@@ -52,16 +54,30 @@ import type {
 
 // ---- Path Resolution ----
 
-export function resolveTarget(scope: InstallScope, platform: InstallPlatform = 'opencode'): string {
+export function codexMarketplaceSourcePath(scope: InstallScope): string {
+  const directory = scope === 'global' ? '.codex' : '.agents';
+  return `./${directory}/plugins/${CODEX_PLUGIN_NAME}`;
+}
+
+export function resolveTarget(
+  scope: InstallScope,
+  platform: InstallPlatform = 'opencode',
+  worktreeRoot: string = resolve('.'),
+): string {
   if (scope === 'global') {
     if (platform === 'claude-code')
       return process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
-    if (platform === 'codex') return join(homedir(), '.codex', 'plugins', 'flowguard');
+    if (platform === 'codex') return resolve(homedir(), codexMarketplaceSourcePath(scope));
     return process.env.OPENCODE_CONFIG_DIR || join(homedir(), '.config', 'opencode');
   }
-  if (platform === 'claude-code') return resolve('.claude');
-  if (platform === 'codex') return resolve('plugins', 'flowguard');
-  return resolve('.opencode');
+  if (platform === 'claude-code') return resolve(worktreeRoot, '.claude');
+  if (platform === 'codex') return resolve(worktreeRoot, codexMarketplaceSourcePath(scope));
+  return resolve(worktreeRoot, '.opencode');
+}
+
+/** All supported repository-scoped host configuration paths for a worktree. */
+export function repoHostConfigPaths(worktreeRoot: string): readonly string[] {
+  return HOST_IDS.map((host) => join(resolveTarget('repo', host, worktreeRoot), 'flowguard.json'));
 }
 
 export function formatTargetPath(target: string, scope: InstallScope, cwd: string): string {

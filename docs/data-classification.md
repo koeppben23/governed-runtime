@@ -91,7 +91,7 @@ External references recorded on `/ticket`, including URLs, tracker IDs, and bran
 
 **Currently Delivered:**
 
-- Configuration stored in `flowguard.json` (materialized by flowguard install as a required artifact)
+- Configuration stored in `flowguard.json` (materialized by the FlowGuard installer as a required artifact)
 - Profile auto-detection from repository signals
 
 ### Installation Artifacts
@@ -222,5 +222,5 @@ User Input → OpenCode → FlowGuard Tools → Session State → Audit Trail �
 
 ---
 
-FlowGuard Version: 2.0.0-tp.3
+FlowGuard Version: 2.0.0-tp.2
 _Last Updated: 2026-04-15_

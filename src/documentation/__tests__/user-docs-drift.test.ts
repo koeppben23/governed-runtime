@@ -181,6 +181,30 @@ function extractJsonExample(content: string, sectionHeading: string): unknown {
   }
 }
 
+describe('usability readiness and recovery documentation', () => {
+  it('documents the four doctor readiness levels and no artificial governance activation', () => {
+    for (const file of ['docs/quick-start.md', 'docs/installation.md']) {
+      const content = readDoc(file);
+      for (const level of [
+        'Installed',
+        'Configured',
+        'Native host loaded',
+        'Operational readiness',
+      ]) {
+        expect(content, `${file} missing readiness level ${level}`).toContain(level);
+      }
+      expect(content, file).toMatch(/installed repository without a session is valid/i);
+      expect(content.replace(/\s+/g, ' '), file).toMatch(
+        /do not start governance solely to clear a diagnostic/i,
+      );
+    }
+    const rollback = readDoc('docs/upgrade-rollback.md');
+    expect(rollback).toContain('freshly installed repo-scoped configuration without sessions');
+    expect(rollback).toContain('do not activate a governance session solely to clear this');
+    expect(rollback).toContain('INVENTORY_UNREADABLE');
+  });
+});
+
 describe('documentation/user-docs-drift', () => {
   describe('HAPPY — docs/commands.md command surface', () => {
     it('advanced command headings match installed core command templates', () => {
@@ -313,7 +337,7 @@ describe('documentation/user-docs-drift', () => {
 
       // Each host documents its activation boundary, not governance activation
       expect(content).toMatch(
-        /Verifies\/restarts the running service when provable; not governance activation/,
+        /Installer verifies\/restarts the running host; not governance activation/,
       );
       expect(content).toContain('Installed INACTIVE parity');
       expect(content).toMatch(/Restart Claude/);
@@ -322,6 +346,57 @@ describe('documentation/user-docs-drift', () => {
       // Key limitations present
       expect(content).toContain('Hook timeout');
       expect(content).toContain('NOT_VERIFIED_NATIVE_LOAD');
+    });
+  });
+
+  describe('EDGE — upgrade/recovery docs match the installer CLI contract', () => {
+    it('uses supported inspect flags and repo-isolated non-production install commands', () => {
+      const content = readDoc('docs/upgrade-rollback.md');
+      expect(content).toContain(
+        'npx --package ./flowguard-core-{current}.tgz flowguard inspect --upgrade-check',
+      );
+      expect(content).not.toContain('inspect --install-scope');
+      const nonProduction = content.slice(
+        content.indexOf('### Non-Production Testing'),
+        content.indexOf('### Post-Upgrade Verification'),
+      );
+      expect(nonProduction).toContain('--install-scope repo');
+      expect(nonProduction).not.toContain('--install-scope global');
+      expect(nonProduction).toContain(
+        'npx --package /path/to/new/flowguard-core-{new}.tgz flowguard install',
+      );
+      expect(nonProduction).toContain('--host opencode --install-scope repo');
+      expect(nonProduction).toContain('--core-tarball /path/to/new/flowguard-core-{new}.tgz');
+      expect(nonProduction).toContain('--checksums-file /path/to/new/checksums.sha256');
+    });
+
+    it('binds rollback checksums to the executed artifact, preserves scope/no-restart, and keeps strict version-aware', () => {
+      const content = readDoc('docs/upgrade-rollback.md');
+      const rollbackStart = content.indexOf('### Standard Rollback');
+      const rollbackEnd = content.indexOf('\n## Artifact Management');
+      expect(rollbackStart).toBeGreaterThan(-1);
+      expect(rollbackEnd).toBeGreaterThan(rollbackStart);
+      const rollback = content.slice(rollbackStart, rollbackEnd);
+
+      expect(rollback).toContain('inspect --rollback-preflight');
+      expect(rollback).toContain('EXPECTED_SHA256');
+      expect(rollback).toContain('--policy-mode "$ROLLBACK_POLICY_MODE"');
+      expect(rollback).toContain('--no-restart-host');
+      expect(rollback).toContain('RESTORE_TMP="${CONFIG}.restore.$$"');
+      for (const block of [...rollback.matchAll(/```(?:bash|powershell)\n([\s\S]*?)```/g)].map(
+        (match) => match[1] ?? '',
+      )) {
+        expect(block).not.toContain('--install-scope global');
+        expect(block).not.toContain('--strict');
+        if (block.includes('flowguard install')) {
+          expect(block).toContain('--no-restart-host');
+        }
+      }
+
+      expect(rollback).toMatch(/Use `--strict` only with rollback artifacts that support it/i);
+      expect(rollback).toContain('Wave 2B or later');
+      expect(rollback).toContain('Artifacts from before Wave 2B reject unknown options');
+      expect(rollback).toContain('flowguard doctor');
     });
   });
 

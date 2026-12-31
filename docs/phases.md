@@ -104,7 +104,7 @@ stateDiagram-v2
 
 | Symbol                    | Meaning                                                                              |
 | ------------------------- | ------------------------------------------------------------------------------------ |
-| `■`                       | Terminal phase (session complete, `/archive` available)                              |
+| `■`                       | Terminal phase (`/archive` available for non-aborted terminal phases)                |
 | `◄` / `►`                 | Backward transition (changes_requested / reject / CHECK_FAILED)                      |
 | `independent review loop` | Separate reviewer subagent reviews output iteratively (digest-stop / max iterations) |
 | `auto`                    | Automatic transition without user intervention                                       |
@@ -345,7 +345,8 @@ reviewed ADR digest.
 **Entry:** Automatic after ARCH_REVIEW approval
 **Exit:** Terminal
 
-Architecture flow complete. ADR is accepted. MADR artifact is written. Can be archived with `/archive`.
+Architecture flow complete. ADR is accepted. MADR artifact is written. Can be
+archived with `/archive`.
 
 ### PEER_REVIEW
 
@@ -363,3 +364,19 @@ workflow instruction.
 **Exit:** Terminal
 
 Peer review complete. Report delivered. Can be archived with `/archive`.
+
+### REJECTED
+
+**Entry:** Rejection at a user gate (`PLAN_REVIEW`, `EVIDENCE_REVIEW`, or `ARCH_REVIEW`)
+**Exit:** Terminal
+
+The rejected decision and reviewed evidence remain available for audit. The
+session can be archived with `/archive`.
+
+### ABORTED
+
+**Entry:** `/abort` from any non-terminal phase
+**Exit:** Terminal; irreversible, preserves state and `error.code = 'ABORTED'`
+
+Aborted sessions are preserved for post-mortem analysis but are not eligible
+for `/archive` as a verifiable audit package.

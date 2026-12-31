@@ -27,8 +27,10 @@ binding, retry, closure and quarantine checks run at canonical owners through
 semantic fixtures. Read-only rich results remain intact with diagnostic-only
 cached scope; authoritative completions and before-hooks retain fresh lookup.
 Regular V2 edit-error history does not yet prove completion and leaves mutations
-unresolved. Operator UI origin, reviewer assurance and installed INACTIVE parity
-remain **NOT_VERIFIED**; supported ACTIVE V2 and merge remain **NO-GO**.
+unresolved. At the time of this pass, operator UI origin, reviewer assurance and
+installed INACTIVE parity remained **NOT_VERIFIED**, and supported ACTIVE V2 and
+merge were **NO-GO**. This historical ledger does not itself extend the current
+[Host Support Scope](./support-model.md).
 
 The matrix treats the OpenCode host as an external, adversarial protocol
 boundary: the host may drop hooks, redeliver calls, emit different payloads,
@@ -296,8 +298,8 @@ repeated failed boots cannot leak listeners or timers.
 **Severity:** P1. **Status:** Fixed — contract pinned in `src/integration/plugin-events.ts`, verified by `src/integration/sdk-contract-events.test.ts`. **Scenarios:** SL-01, SL-02, SL-03, HD-02.
 
 Original defect: production handled `session.delete` and read
-`properties.sessionID`. The pinned SDK 1.18.29 event union defines
-`EventSessionDeleted` with `type: "session.deleted"` and
+`properties.sessionID`. The historical V1 SDK baseline (1.18.29 at the time of
+this finding) defines `EventSessionDeleted` with `type: "session.deleted"` and
 `properties.info: Session` (`id`), and `EventSessionError` with
 `properties.error` as an object union. Existing tests replicated the wrong event
 name and payload shape, so the suite stayed green while the handler was
@@ -347,11 +349,12 @@ certify V2 reviewer/runtime capabilities; those remain separate migration work.
 
 ### F-05 — Host compatibility is open-world (deny-list only)
 
-**Severity:** P1/P2. **Status:** Partial — explicit `verified`/`compatible-unverified`/`known-incompatible` classification and doctor reporting exist, and only the exact CI baseline `1.18.29` is `verified`; the fail-closed policy for unknown host contracts is still an explicit product decision. **Scenarios:** HD-06.
+**Severity:** P1/P2. **Status:** Historical V1 finding; partial — the V1 host-contract classifier distinguished the exact tested OpenCode host from unverified and positively incompatible versions, with only the exact V1 CI baseline `1.18.29` marked `verified` at that time. Current V2 baseline authorities are consolidated in [Native OpenCode Host Baseline](./native-host-baseline.md); the fail-closed policy for unknown host contracts remains an explicit product decision. **Scenarios:** HD-06.
 
-The host-contract classifier now distinguishes the exact tested OpenCode host
-from unverified and positively incompatible versions. No surrounding 1.18.x
-patch, prerelease, or nightly build inherits `verified` status from 1.18.29.
+No surrounding 1.18.x patch, prerelease, or nightly build inherited `verified`
+status from the historical V1 baseline `1.18.29`. The current V2 API package
+baseline is `.sdk-baselines/opencode/version.json`, and the exact CLI smoke
+candidate is `.sdk-baselines/opencode/cli-candidate.json`.
 
 Unknown versions currently remain `compatible-unverified` and produce diagnostic
 warning rather than a governance-mode hard block. This is intentional and

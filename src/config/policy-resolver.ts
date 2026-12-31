@@ -20,9 +20,14 @@ import type {
 } from './policy-types.js';
 import { PolicyConfigurationError } from './policy-errors.js';
 import { detectCiContext } from './policy-ci.js';
-import { loadCentralPolicyEvidence, modeStrength } from './policy-central.js';
+import {
+  centralMinimumViolations,
+  classifyPolicyProtectionChange,
+  loadCentralPolicyEvidence,
+} from './policy-central.js';
 import { getPolicyPreset, TEAM_POLICY } from './policy-presets.js';
 import { normalizePolicyMode } from './policy-presets.js';
+import type { FlowGuardConfig } from './flowguard-config.js';
 
 /** Detailed policy resolution result (requested vs effective). */
 export interface PolicyResolution {
@@ -168,6 +173,20 @@ function hydrateFromRequested(ctx: RequestedPolicyContext): HydratePolicyResolut
   };
 }
 
+function assertMeetsCentralMinimum(
+  policy: FlowGuardPolicy,
+  minimumMode: CentralPolicyEvidence['minimumMode'],
+  code: 'EXPLICIT_WEAKER_THAN_CENTRAL' | 'POLICY_BELOW_CENTRAL_MINIMUM',
+  label: string,
+): void {
+  const violations = centralMinimumViolations(policy, minimumMode);
+  if (violations.length === 0) return;
+  throw new PolicyConfigurationError(
+    code,
+    `${label} '${policy.mode}' is weaker than central minimum '${minimumMode}' (${violations.join(', ')})`,
+  );
+}
+
 async function resolveCentralPolicyForHydrate(
   opts: HydratePolicyOptions & { centralPolicyPath: string },
   ctx: RequestedPolicyContext,
@@ -177,47 +196,63 @@ async function resolveCentralPolicyForHydrate(
     opts.digestFn,
     opts.readFileFn,
   );
-  const requestedStrength = modeStrength(ctx.requestedResolution.effectiveMode);
-  const centralStrength = modeStrength(centralEvidence.minimumMode);
+  const minimumMode = centralEvidence.minimumMode;
 
-  if (ctx.requestedSource === 'explicit' && requestedStrength < centralStrength) {
-    throw new PolicyConfigurationError(
+  if (ctx.requestedSource === 'explicit') {
+    assertMeetsCentralMinimum(
+      ctx.policyWithOverrides,
+      minimumMode,
       'EXPLICIT_WEAKER_THAN_CENTRAL',
-      `Explicit policy mode '${ctx.requestedResolution.effectiveMode}' is weaker than centrally required minimum '${centralEvidence.minimumMode}'`,
+      'Explicit policy mode',
     );
-  }
-
-  if (requestedStrength >= centralStrength) {
+    const stronger =
+      classifyPolicyProtectionChange(getPolicyPreset(minimumMode), ctx.policyWithOverrides) ===
+      'stronger';
     return {
       ...hydrateFromRequested(ctx),
-      ...(ctx.requestedSource === 'explicit' && requestedStrength > centralStrength
-        ? { resolutionReason: 'explicit_stronger_than_central' as const }
-        : {}),
+      ...(stronger ? { resolutionReason: 'explicit_stronger_than_central' as const } : {}),
       centralEvidence,
     };
   }
 
-  return resolveCentralUplift(opts, ctx, requestedStrength, centralStrength, centralEvidence);
+  if (ctx.requestedSource === 'repo') {
+    // A persisted local policy selection is not an implicit default: it must
+    // itself satisfy every central protection requirement after overrides.
+    assertMeetsCentralMinimum(
+      ctx.policyWithOverrides,
+      minimumMode,
+      'POLICY_BELOW_CENTRAL_MINIMUM',
+      'Configured policy mode',
+    );
+    return { ...hydrateFromRequested(ctx), centralEvidence };
+  }
+
+  if (centralMinimumViolations(ctx.policyWithOverrides, minimumMode).length === 0) {
+    return { ...hydrateFromRequested(ctx), centralEvidence };
+  }
+
+  return resolveCentralUplift(opts, ctx, centralEvidence);
 }
 
 function resolveCentralUplift(
   opts: HydratePolicyOptions,
   ctx: RequestedPolicyContext,
-  requestedStrength: number,
-  centralStrength: number,
   centralEvidence: CentralPolicyEvidence,
 ): HydratePolicyResolution {
   const centralResolution = resolvePolicyWithContext(centralEvidence.minimumMode, opts.ciContext);
+  const centralPolicyWithOverrides = applyConfigOverrides(centralResolution.policy, opts);
   getAdapterLogger().warn('policy', 'Policy uplifted to central minimum', {
     requestedMode: ctx.requestedMode,
     requestedSource: ctx.requestedSource,
-    requestedStrength: requestedStrength,
     centralMinimum: centralEvidence.minimumMode,
-    centralStrength,
-    resolutionReason:
-      ctx.requestedSource === 'repo' ? 'repo_weaker_than_central' : 'default_weaker_than_central',
+    resolutionReason: 'default_weaker_than_central',
   });
-  const centralPolicyWithOverrides = applyConfigOverrides(centralResolution.policy, opts);
+  assertMeetsCentralMinimum(
+    centralPolicyWithOverrides,
+    centralEvidence.minimumMode,
+    'POLICY_BELOW_CENTRAL_MINIMUM',
+    'Central uplift with configured overrides',
+  );
   return {
     requestedMode: ctx.requestedMode,
     requestedSource: ctx.requestedSource,
@@ -228,9 +263,122 @@ function resolveCentralUplift(
       ? { degradedReason: centralResolution.degradedReason }
       : {}),
     policy: centralPolicyWithOverrides,
-    resolutionReason:
-      ctx.requestedSource === 'repo' ? 'repo_weaker_than_central' : 'default_weaker_than_central',
+    resolutionReason: 'default_weaker_than_central',
     centralEvidence,
+  };
+}
+
+function compactReviewBudgetConfig(
+  budget: NonNullable<FlowGuardConfig['policy']['reviewBudget']>,
+): Partial<ReviewBudget> {
+  return {
+    ...(budget.plan !== undefined ? { plan: budget.plan } : {}),
+    ...(budget.architecture !== undefined ? { architecture: budget.architecture } : {}),
+    ...(budget.implementation !== undefined ? { implementation: budget.implementation } : {}),
+  };
+}
+
+function compactDiscoveryHealthConfig(
+  health: NonNullable<FlowGuardConfig['policy']['discoveryHealth']>,
+): Partial<DiscoveryHealthPolicy> {
+  return {
+    ...(health.enforcement !== undefined ? { enforcement: health.enforcement } : {}),
+    ...(health.onDegraded !== undefined ? { onDegraded: health.onDegraded } : {}),
+    ...(health.onDrift !== undefined ? { onDrift: health.onDrift } : {}),
+  };
+}
+
+function compactValidationEvidenceConfig(
+  policy: NonNullable<FlowGuardConfig['policy']['validationEvidence']>,
+): Partial<ValidationEvidencePolicy> {
+  return {
+    ...(policy.enforcement !== undefined ? { enforcement: policy.enforcement } : {}),
+    ...(policy.allowNoCommands !== undefined ? { allowNoCommands: policy.allowNoCommands } : {}),
+  };
+}
+
+/**
+ * Build canonical hydrate-policy options from a validated FlowGuard config.
+ * Shared by hydrate tooling and read-only doctor policy projection.
+ */
+function configLimitsOptions(config: FlowGuardConfig): Partial<HydratePolicyOptions> {
+  return {
+    ...(config.policy.reviewBudget !== undefined
+      ? { configReviewBudget: compactReviewBudgetConfig(config.policy.reviewBudget) }
+      : {}),
+    ...(config.policy.maxIncoherentReviewerCaptureRetries !== undefined
+      ? {
+          configMaxIncoherentReviewerCaptureRetries:
+            config.policy.maxIncoherentReviewerCaptureRetries,
+        }
+      : {}),
+    ...(config.policy.maxReviewerAttempts !== undefined
+      ? { configMaxReviewerOutputRepairAttempts: config.policy.maxReviewerAttempts }
+      : {}),
+  };
+}
+
+function configGovernanceOptions(config: FlowGuardConfig): Partial<HydratePolicyOptions> {
+  return {
+    ...(config.policy.riskTriggerPaths !== undefined
+      ? { configRiskTriggerPaths: config.policy.riskTriggerPaths }
+      : {}),
+    ...(config.policy.minimumActorAssuranceForApproval !== undefined
+      ? {
+          configMinimumActorAssuranceForApproval: config.policy.minimumActorAssuranceForApproval,
+        }
+      : {}),
+    ...(config.policy.identityProvider !== undefined
+      ? { configIdentityProvider: config.policy.identityProvider }
+      : {}),
+    ...(config.policy.identityProviderMode !== undefined
+      ? { configIdentityProviderMode: config.policy.identityProviderMode }
+      : {}),
+    ...(config.policy.enforceRiskClassification !== undefined
+      ? { configEnforceRiskClassification: config.policy.enforceRiskClassification }
+      : {}),
+    ...(config.policy.allowReducedCeremony !== undefined
+      ? { configAllowReducedCeremony: config.policy.allowReducedCeremony }
+      : {}),
+    ...(config.policy.discoveryHealth !== undefined
+      ? { configDiscoveryHealth: compactDiscoveryHealthConfig(config.policy.discoveryHealth) }
+      : {}),
+    ...(config.policy.validationEvidence !== undefined
+      ? {
+          configValidationEvidence: compactValidationEvidenceConfig(
+            config.policy.validationEvidence,
+          ),
+        }
+      : {}),
+  };
+}
+
+/**
+ * Build canonical hydrate-policy options from a validated FlowGuard config.
+ * Shared by hydrate tooling and read-only doctor policy projection.
+ */
+export function buildHydratePolicyOptionsFromConfig(
+  config: FlowGuardConfig,
+  options: {
+    readonly defaultMode: PolicyMode;
+    readonly repoMode?: PolicyMode;
+    readonly explicitMode?: PolicyMode;
+    readonly ciContext: boolean;
+    readonly centralPolicyPath?: string;
+    readonly digestFn: (text: string) => string;
+  },
+): HydratePolicyOptions {
+  return {
+    ...(options.explicitMode !== undefined ? { explicitMode: options.explicitMode } : {}),
+    ...(options.repoMode !== undefined ? { repoMode: options.repoMode } : {}),
+    defaultMode: options.defaultMode,
+    ciContext: options.ciContext,
+    ...(options.centralPolicyPath !== undefined
+      ? { centralPolicyPath: options.centralPolicyPath }
+      : {}),
+    digestFn: options.digestFn,
+    ...configLimitsOptions(config),
+    ...configGovernanceOptions(config),
   };
 }
 

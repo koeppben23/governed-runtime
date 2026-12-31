@@ -643,7 +643,7 @@ path. The separate MCP surface is not proof of native V2 plugin enforcement.
 
 ## OpenCode Configuration
 
-The installer (`flowguard install`) automatically deploys all required artifacts.
+The FlowGuard installer automatically deploys all required artifacts.
 
 ### 1. Review Subagent Definition (auto-deployed)
 
@@ -689,7 +689,7 @@ Independent subagent review is mandatory in every policy mode. It is not configu
 
 ## ReviewFindings Schema
 
-```typescript
+```typescript flowguard-illustrative
 {
   iteration:            number    // 0-based, must match expected iteration
   planVersion:          number    // positive integer, must match current plan version
@@ -867,7 +867,7 @@ the projection is read-only and cannot be resubmitted as `reviewFindings`.
 
 ## Installed Artifacts
 
-The `flowguard install` command deploys:
+The FlowGuard installer command deploys:
 
 | Artifact        | Path                                                        | Purpose                                                                       |
 | --------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -915,11 +915,14 @@ For strict Independent Review enforcement in CI, the following checks must be **
 
 ## Current Status
 
-**Native V2 remains incomplete / ACTIVE NO-GO.** Canonical validation remains
+**Native OpenCode reference acceptance is version- and platform-bound.** The
+recorded end-to-end acceptance is scoped to OpenCode CLI/Server `2.2.5` on macOS
+arm64 (see [Host Support Scope](./support-model.md)). Other OpenCode
+versions/platforms and the experimental Claude Code and Codex integrations remain
+`NOT_VERIFIED` for native end-to-end acceptance. Canonical validation remains
 fail-closed; dispatch, evidence generation 6 and unknown-outcome recovery are
-connected; installed-host acceptance and R2 remain open. R4 is the accepted
-documented host limitation under the trusted-plugin model. The retained
-architecture requires:
+connected; R2 remains unverified. R4 is the accepted documented host limitation
+under the trusted-plugin model. The retained architecture requires:
 
 1. **Structural validation** — FlowGuard tools validate ReviewFindings schema, review mode vs. policy, plan-version binding, and iteration binding. Invalid findings are BLOCKED.
 2. **Deterministic dispatch authority** — The parent invokes native `subagent`; the plugin durably authorizes its exact operation, binds the actual Child, and captures one exclusive terminal JSON window as evidence generation 6. Unknown outcomes are recovered only through the proven settlement above. There is no second runtime or text fallback.
@@ -936,5 +939,5 @@ as valid review evidence; no obsolete snapshot is normalized into acceptance.
 
 ---
 
-FlowGuard Version: 2.0.0-tp.3
+FlowGuard Version: 2.0.0-tp.2
 _Last Updated: 2026-04-24_

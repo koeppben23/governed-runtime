@@ -8,9 +8,10 @@ verification. After this hardening release v11 is frozen. Further ProofGraph
 architecture changes require a concrete, reproducible finding.
 
 A release may contain at most one state-contract hard cut. The preceding released
-artifact must already provide `flowguard inspect --upgrade-check`; the release
-checklist must record the writing release and recovery path before publishing a
-cut. An integrity mismatch is corruption/tampering, not evidence that an older
+artifact must already provide
+`npx --package ./flowguard-core-{version}.tgz flowguard inspect --upgrade-check`;
+the release checklist must record the writing release and recovery path before
+publishing a cut. An integrity mismatch is corruption/tampering, not evidence that an older
 runtime will make the state compatible. Preserve suspect evidence unchanged.
 
 This document describes how FlowGuard releases are produced, distributed, and supported.
@@ -21,6 +22,14 @@ This document describes how FlowGuard releases are produced, distributed, and su
 
 FlowGuard uses semantic versioning and distributes pre-built proprietary artifacts via GitHub Releases.
 Release publication is tag-driven (`v*`): if no release tag has been published yet, the Releases page can be empty for that repository snapshot.
+
+Documentation follows the release boundary: published release artifacts use
+their version-bound release guide and release tag, while `develop`
+documentation describes the post-release development snapshot. See
+[Documentation Channels](./documentation-channels.md) for the selection guide;
+the published historical artifact guide is
+[FlowGuard v2.0.0-tp.3](./release-v2.0.0-tp.3.md), which is not recommended for
+new installations or rollback.
 
 ---
 
@@ -87,7 +96,9 @@ runs this verification in strict mode and requires the read-only
 
 After a release, `main` and `develop` remain genealogically divergent by design;
 release metadata is synced back to `develop` through a protected PR instead of
-merging the branch histories.
+merging the branch histories. Until that sync, `develop` keeps its own snapshot
+metadata and must not be presented as the published release; see
+[Documentation Channels](./documentation-channels.md).
 
 ### Artifact Creation
 
@@ -126,13 +137,13 @@ merging the branch histories.
 
 All FlowGuard releases are distributed via GitHub Releases (or an approved internal mirror):
 
-| Asset                          | Purpose                                                          |
-| ------------------------------ | ---------------------------------------------------------------- |
-| `flowguard-core-{version}.tgz` | Pre-built npm package                                            |
-| `checksums.sha256`             | Checksum file for verification (consumed by `flowguard install`) |
-| `sbom.cdx.json`                | CycloneDX 1.6 software bill of materials                         |
-| Build provenance attestation   | SLSA-style provenance (verifiable with `gh attestation verify`)  |
-| `LICENSE`                      | Plain-text copy of the FlowGuard license                         |
+| Asset                          | Purpose                                                              |
+| ------------------------------ | -------------------------------------------------------------------- |
+| `flowguard-core-{version}.tgz` | Pre-built npm package                                                |
+| `checksums.sha256`             | Checksum file for verification (consumed by the FlowGuard installer) |
+| `sbom.cdx.json`                | CycloneDX 1.6 software bill of materials                             |
+| Build provenance attestation   | SLSA-style provenance (verifiable with `gh attestation verify`)      |
+| `LICENSE`                      | Plain-text copy of the FlowGuard license                             |
 
 ### Release Announcements
 
@@ -229,5 +240,5 @@ For release-related questions:
 
 ---
 
-FlowGuard Version: 2.0.0-tp.3
+FlowGuard Version: 2.0.0-tp.2
 _Last Updated: 2026-04-15_

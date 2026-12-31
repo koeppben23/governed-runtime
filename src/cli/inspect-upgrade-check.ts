@@ -12,6 +12,7 @@
  * @version v2
  */
 
+import { repoHostConfigPaths } from './install-helpers.js';
 import {
   runUpgradePreflight,
   type UpgradeCheckReport,
@@ -24,6 +25,26 @@ export type { UpgradeCheckReport } from '../adapters/workspace/upgrade-preflight
  * Emit the structured fail-closed report for a workspace that cannot be
  * resolved at all. `--json` must stay machine-readable on this path too.
  */
+const RECOVERY_UNRESOLVED = [
+  'Run the preflight from inside the repository git worktree.',
+  'No governance session is required to clear this diagnostic.',
+] as const;
+
+const RECOVERY_NOT_INITIALIZED = [
+  'Install FlowGuard for this worktree with the matching --host and --install-scope repo, then re-run this preflight.',
+  'A freshly configured workspace without sessions is upgrade-ready; do not activate a governance session solely to clear this diagnostic.',
+] as const;
+
+const RECOVERY_IDENTITY_CHANGED = [
+  'Resolve or repair the prior workspace sessions with the release that wrote them, then re-run this preflight.',
+  'Preserve all session and archive evidence; do not delete prior evidence or create a new governance session solely to clear this diagnostic.',
+] as const;
+
+const RECOVERY_INVENTORY_UNREADABLE = [
+  'Check filesystem permissions and re-run the preflight.',
+  'Preserve all session and archive evidence; do not delete directories or activate a governance session solely to clear this diagnostic.',
+] as const;
+
 export function reportWorkspaceUnresolved(json: boolean, message: string): number {
   if (json) {
     const payload: UpgradeCheckReport = {
@@ -38,12 +59,14 @@ export function reportWorkspaceUnresolved(json: boolean, message: string): numbe
           severity: 'blocker',
           code: 'WORKSPACE_UNRESOLVED',
           message: `Cannot resolve the workspace for the upgrade preflight: ${message}`,
+          recovery: RECOVERY_UNRESOLVED,
         },
       ],
     };
     console.log(JSON.stringify(payload));
   } else {
     console.log(`[blocker] WORKSPACE_UNRESOLVED: cannot resolve the workspace (${message}).`);
+    for (const line of RECOVERY_UNRESOLVED) console.log(`[recovery] ${line}`);
   }
   return 1;
 }
@@ -54,6 +77,7 @@ function emitStandaloneBlocker(
   json: boolean,
   code: string,
   message: string,
+  recovery: readonly string[],
 ): number {
   if (json) {
     const payload: UpgradeCheckReport = {
@@ -63,24 +87,28 @@ function emitStandaloneBlocker(
       summary: { sessions: 0, archives: 0, blockers: 1, warnings: 0 },
       sessions: [],
       archives: [],
-      findings: [{ severity: 'blocker', code, message }],
+      findings: [{ severity: 'blocker', code, message, recovery }],
     };
     console.log(JSON.stringify(payload));
   } else {
     console.log(`[blocker] ${code}: ${message}`);
+    for (const line of recovery) console.log(`[recovery] ${line}`);
   }
   return 1;
 }
 
 /** Run the workspace upgrade preflight. Returns the process exit code. */
 export async function runUpgradeCheck(identity: WorkspaceIdentity, json: boolean): Promise<number> {
-  const result = await runUpgradePreflight(identity);
+  const result = await runUpgradePreflight(identity, {
+    repoConfigPaths: repoHostConfigPaths(identity.worktreeRoot),
+  });
   if (result.kind === 'workspace-not-initialized') {
     return emitStandaloneBlocker(
       identity,
       json,
       'WORKSPACE_NOT_INITIALIZED',
-      `No initialized FlowGuard workspace for this worktree (${result.detail}).`,
+      `No FlowGuard installation or initialized workspace was found for this worktree (${result.detail}).`,
+      RECOVERY_NOT_INITIALIZED,
     );
   }
   if (result.kind === 'workspace-identity-changed') {
@@ -89,6 +117,7 @@ export async function runUpgradeCheck(identity: WorkspaceIdentity, json: boolean
       json,
       'WORKSPACE_IDENTITY_CHANGED',
       `The worktree workspace identity changed after sessions existed (${result.detail}). Resolve the previous workspace before upgrading.`,
+      RECOVERY_IDENTITY_CHANGED,
     );
   }
   if (result.kind === 'inventory-unreadable') {
@@ -97,6 +126,7 @@ export async function runUpgradeCheck(identity: WorkspaceIdentity, json: boolean
       json,
       'INVENTORY_UNREADABLE',
       `Workspace session/archive inventory cannot be determined (${result.detail}).`,
+      RECOVERY_INVENTORY_UNREADABLE,
     );
   }
 

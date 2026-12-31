@@ -9,7 +9,7 @@ This document describes how FlowGuard is deployed, where it runs, and how it int
 | Aspect                  | Value                                                                                                                                                              |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Deployment Type**     | Self-hosted, locally installed                                                                                                                                     |
-| **Runtime Environment** | Supported host runtime; OpenCode is the strongest synchronous enforcement path                                                                                     |
+| **Runtime Environment** | OpenCode is the official primary reference integration (CLI/Server `2.2.5`, macOS arm64); Claude Code and Codex are experimental and not in official scope         |
 | **Installation Target** | Host-specific install roots; see installation docs for OpenCode `.opencode` / `~/.config/opencode`, Claude plugin/config paths, and Codex marketplace/plugin paths |
 | **Network Behavior**    | Offline-capable by default; optional features may use HTTPS or localhost hooks                                                                                     |
 | **Multi-Instance**      | Not supported (single-machine, no built-in multi-user coordination)                                                                                                |
@@ -86,11 +86,11 @@ parity, operator UI and reviewer acceptance remain NOT_VERIFIED. See
 
 ### Prerequisites
 
-| Component         | Requirement                                 | Status                  |
-| ----------------- | ------------------------------------------- | ----------------------- |
-| **Runtime**       | Supported host runtime                      | Customer Responsibility |
-| **Node.js / Bun** | Node.js 20+ or Bun                          | Customer Responsibility |
-| **Filesystem**    | Read/write access to installation directory | Customer Responsibility |
+| Component      | Requirement                                                  | Status                  |
+| -------------- | ------------------------------------------------------------ | ----------------------- |
+| **Runtime**    | Selected host runtime                                        | Customer Responsibility |
+| **Node.js**    | `^22.19.0 \|\| ^24.0.0` (Node 20, 23, 25 and 26 unsupported) | Customer Responsibility |
+| **Filesystem** | Read/write access to installation directory                  | Customer Responsibility |
 
 ### Runtime Characteristics
 
@@ -105,9 +105,11 @@ parity, operator UI and reviewer acceptance remain NOT_VERIFIED. See
 
 ## Integration Architecture
 
-FlowGuard is host-aware. OpenCode uses the strongest synchronous plugin path;
-Claude Code and Codex use MCP, hooks, and native packaging with hook-gated,
-platform-limited guarantees.
+FlowGuard is host-aware. OpenCode is the official primary reference integration
+and uses the strongest synchronous plugin path. Claude Code and Codex are
+experimental integrations using MCP, hooks, and native packaging with
+hook-gated, platform-limited guarantees; their native end-to-end acceptance
+remains `NOT_VERIFIED`. See [Host Support Scope](./support-model.md).
 
 ### OpenCode Integration
 
@@ -115,10 +117,10 @@ FlowGuard integrates with OpenCode via:
 
 | Component           | Purpose                              | Installed By        |
 | ------------------- | ------------------------------------ | ------------------- |
-| **Custom Tools**    | Bridge between LLM and state machine | `flowguard install` |
-| **Command Prompts** | Phase-specific behavioral guidance   | `flowguard install` |
-| **Audit Plugin**    | Automatic event recording            | `flowguard install` |
-| **Mandates**        | FlowGuard rules for LLM              | `flowguard install` |
+| **Custom Tools**    | Bridge between LLM and state machine | FlowGuard installer |
+| **Command Prompts** | Phase-specific behavioral guidance   | FlowGuard installer |
+| **Audit Plugin**    | Automatic event recording            | FlowGuard installer |
+| **Mandates**        | FlowGuard rules for LLM              | FlowGuard installer |
 
 ### Adapter Layer
 
@@ -201,5 +203,5 @@ FlowGuard integrates with OpenCode via:
 
 ---
 
-FlowGuard Version: 2.0.0-tp.3
+FlowGuard Version: 2.0.0-tp.2
 _Last Updated: 2026-04-15_

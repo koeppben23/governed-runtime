@@ -32,6 +32,14 @@ export interface CliArgs {
   installPlatform?: InstallPlatform;
   policyMode: PolicyMode;
   force: boolean;
+  /** True only when the caller explicitly supplied --policy-mode. */
+  policyModeExplicit?: boolean;
+  /** Explicit authorization for an evidenced policy-protection downgrade. */
+  allowPolicyDowngrade?: boolean;
+  /** Zero-side-effect installer preview; never touches the target or host. */
+  dryRun?: boolean;
+  /** Doctor CI mode: treat warning checks as failures while preserving the status contract. */
+  strict?: boolean;
   coreTarball?: string;
   checksumsFile?: string;
   allowUnverifiedTarball?: boolean;
@@ -41,14 +49,19 @@ export interface CliArgs {
 
 export interface FileOp {
   path: string;
-  action: 'written' | 'skipped' | 'merged' | 'removed' | 'not_found';
+  action: 'written' | 'skipped' | 'merged' | 'removed' | 'not_found' | 'planned';
   reason?: string;
 }
 
 export interface CliError {
   code?: CliErrorCode;
   message: string;
-  recoveryContext?: { path?: string; target?: string };
+  recoveryContext?: {
+    path?: string;
+    target?: string;
+    host?: InstallPlatform;
+    scope?: InstallScope;
+  };
 }
 
 export interface CliNotice {
@@ -65,6 +78,17 @@ export interface CliResult {
   notices?: CliNotice[];
 }
 
+export interface InstallContext {
+  installPlatform: InstallPlatform;
+  target: string;
+  ops: FileOp[];
+  errors: string[];
+  errorDetails: CliError[];
+  warnings: string[];
+  notices: CliNotice[];
+  args: CliArgs;
+}
+
 export interface ArtifactDetection {
   found: boolean;
   artifacts: string[];
@@ -73,15 +97,46 @@ export interface ArtifactDetection {
 export type DoctorStatus =
   'ok' | 'missing' | 'modified' | 'unmanaged' | 'version_mismatch' | 'error' | 'warn' | 'info';
 
+export type DoctorCheckCategory = 'installation' | 'operational';
+
+/**
+ * Readiness level a doctor check contributes evidence to. The levels are
+ * intentionally separate: installed files never prove configuration, native
+ * host load, or operational readiness.
+ */
+export type DoctorReadinessStage = 'installed' | 'configured' | 'native-load' | 'operational';
+
 export interface DoctorCheck {
   file: string;
   status: DoctorStatus;
   detail?: string;
   check?: string;
+  /**
+   * Criterion group. Omitted means installation/configuration (fail-closed
+   * default). Operational checks describe runtime, trust, or session readiness
+   * that cannot be proven by installed files; their warnings stay visible and
+   * honest as NOT_VERIFIED without failing the strict installation gate.
+   */
+  category?: DoctorCheckCategory;
+  /**
+   * Explicit readiness level for the doctor summary. Omitted checks default to
+   * installation evidence; operational checks inherit their category.
+   */
+  readiness?: DoctorReadinessStage;
+  /**
+   * Additional readiness levels affected by the same finding. A missing
+   * required plugin file, for example, makes both installation incomplete and
+   * native load blocked without creating a second check or authority.
+   */
+  alsoAffects?: readonly DoctorReadinessStage[];
 }
 
 export const SHIPPED_EXECUTABLE_CHECK = 'shipped-executable';
 export const BUILD_INFO_CHECK = 'build-info';
+
+/** Canonical non-PATH CLI invocation model for user-facing recovery guidance. */
+export const FLOWGUARD_TARBALL_PLACEHOLDER = '<flowguard-core-tarball>';
+export const CLI_INVOCATION_PREFIX = `npx --package ${FLOWGUARD_TARBALL_PLACEHOLDER} flowguard`;
 
 export const FLOWGUARD_OWNED_FILES = [
   MANDATES_FILENAME,
@@ -123,9 +178,14 @@ export type InstallErrorCode =
   | 'TARBALL_VERSION_MISMATCH'
   | 'TARBALL_INTEGRITY_FAILED'
   | 'MISSING_CORE_TARBALL'
+  | 'INSTALL_SCOPE_REQUIRED'
+  | 'POLICY_DOWNGRADE_REQUIRES_AUTHORIZATION'
+  | 'POLICY_BELOW_CENTRAL_MINIMUM'
+  | 'POLICY_CONFIGURATION_INVALID'
   | 'CONFIG_INCOMPATIBLE_FLAGS'
   | 'ALREADY_INSTALLED'
   | 'MANAGED_ARTIFACT_CONFLICT'
+  | 'TRANSACTION_RECOVERY_REQUIRED'
   | 'PARTIAL_INSTALL_CONFLICT'
   | 'OPENCODE_FRESH_INSTALL_REQUIRED'
   | 'OPENCODE_CONFIG_INVALID'

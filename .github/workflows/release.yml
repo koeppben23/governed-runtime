@@ -28,7 +28,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # actions/setup-node v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # actions/setup-node v7.2.0
         with:
           node-version-file: .node-version
 
@@ -51,7 +51,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # actions/setup-node v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # actions/setup-node v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -123,10 +123,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['20', '22', '24']
+        node: ['22.19.0', '22', '24.0.0', '24']
     steps:
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # actions/setup-node v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # actions/setup-node v7.2.0
         with:
           node-version: ${{ matrix.node }}
 
@@ -142,8 +142,9 @@ jobs:
       - name: Verify ESM imports
         run: |
           mkdir /tmp/runtime-test && cd /tmp/runtime-test
-          npm init -y >/dev/null 2>&1
-          npm install "$GITHUB_WORKSPACE/flowguard-core-"*.tgz >/dev/null 2>&1
+          npm init -y
+          npm config set engine-strict true
+          npm install "$GITHUB_WORKSPACE/flowguard-core-"*.tgz
           node --input-type=module -e "
             await import('@flowguard/core');
             await import('@flowguard/core/integration');
@@ -155,7 +156,7 @@ jobs:
       - name: Verify CLI
         run: |
           cd /tmp/runtime-test
-          npx flowguard --help >/dev/null 2>&1
+          npx flowguard --help
 
   release-smoke:
     name: release-smoke (${{ matrix.os }})
@@ -170,7 +171,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # actions/setup-node v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # actions/setup-node v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -204,30 +205,96 @@ jobs:
         env:
           FORCE_COLOR: 0
 
-  mutation:
-    name: mutation
+  mutation-shards:
+    name: mutation-shard (${{ matrix.shard }})
     needs: verify
     runs-on: ubuntu-latest
-    # Measured release-candidate run reached 93% at 3h55m with ~15m remaining;
-    # 300 minutes provides margin without changing mutants, scope or thresholds.
-    timeout-minutes: 360
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    env:
+      MUTATION_SHARD_COUNT: 8
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # actions/setup-node v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # actions/setup-node v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
           cache-dependency-path: package-lock.json
       - name: Install dependencies
         run: npm ci
-      - name: Run mutation tests
-        run: npm run mutation
+      - name: Prepare mutation shard
+        run: |
+          node scripts/mutation-shard.mjs --profile base \
+            --shard-index "${{ matrix.shard }}" --shard-count "$MUTATION_SHARD_COUNT" \
+            --config-out "stryker-shard-${{ matrix.shard }}.conf.json"
+      - name: Run mutation shard
+        run: npx --no-install stryker run "stryker-shard-${{ matrix.shard }}.conf.json"
+      - name: Collect shard report
+        if: always()
+        run: |
+          mkdir -p reports/mutation/shards
+          if [ -f reports/mutation/mutation.json ]; then
+            cp reports/mutation/mutation.json "reports/mutation/shards/shard-${{ matrix.shard }}.json"
+          fi
+      - name: Upload shard report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2
+        with:
+          name: mutation-shard-${{ matrix.shard }}
+          path: reports/mutation/shards/shard-${{ matrix.shard }}.json
+          if-no-files-found: warn
+          retention-days: 1
+
+  mutation:
+    name: mutation
+    needs: mutation-shards
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MUTATION_SHARD_COUNT: 8
+    steps:
+      - name: Require all mutation shards
+        if: needs.mutation-shards.result != 'success'
+        run: |
+          echo "mutation shards did not all succeed: ${{ needs.mutation-shards.result }}"
+          exit 1
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # actions/setup-node v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Download shard reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # actions/download-artifact v8.0.2
+        with:
+          pattern: mutation-shard-*
+          path: reports/mutation/shards
+          merge-multiple: true
+      - name: Merge shard reports
+        run: |
+          node scripts/merge-mutation-reports.mjs --profile base \
+            --shard-count "$MUTATION_SHARD_COUNT" --input-dir reports/mutation/shards \
+            --output reports/mutation/mutation.json
       - name: Write and verify mutation admission manifest
         run: |
           node scripts/verify-mutation-admission.mjs --profile base --write-profile-manifest
           node scripts/verify-mutation-admission.mjs --profile base --verify-profile-manifest --require-admitted
+      - name: Upload merged mutation report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2
+        with:
+          name: mutation-report
+          path: |
+            reports/mutation/mutation.json
+            reports/mutation/admission-manifest-base.json
+          if-no-files-found: warn
+          retention-days: 7
 
   release:
     name: release

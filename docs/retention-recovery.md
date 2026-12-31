@@ -43,12 +43,13 @@ FlowGuard manages several types of data with different retention requirements. T
 
 ### Retention Triggers
 
-| Event                | FlowGuard Action      | Customer Action                                                                                    |
-| -------------------- | --------------------- | -------------------------------------------------------------------------------------------------- |
-| **Session complete** | Preserves state       | Archive recommended                                                                                |
-| **Session abort**    | Preserves state       | Preserve evidence for analysis; an aborted session is not exportable as a verifiable audit package |
-| **Workspace change** | Marks session invalid | Complete the session before the change; archive it once terminal                                   |
-| **Version upgrade**  | Installs new version  | Complete active sessions (archive terminal ones) with the previous artifact                        |
+| Event                                | FlowGuard Action      | Customer Action                                                                                                                                         |
+| ------------------------------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Session reaches `EXPORT_READY`**   | Preserves state       | Run `/export`; export is admissible only in `EXPORT_READY`                                                                                              |
+| **Session reaches a terminal phase** | Preserves state       | Run `/archive` only in terminal, non-aborted phases (`COMPLETE`, `ARCH_COMPLETE`, `PEER_REVIEW_COMPLETE`, `REJECTED`); active phases cannot be archived |
+| **Session abort**                    | Preserves state       | Preserve evidence for analysis only; an aborted session is not exportable as a verifiable audit package and cannot be archived                          |
+| **Workspace change**                 | Marks session invalid | Complete the session before the change; archive it once terminal and non-aborted                                                                        |
+| **Version upgrade**                  | Installs new version  | Complete active sessions (archive terminal ones) with the previous artifact                                                                             |
 
 ---
 
@@ -56,12 +57,19 @@ FlowGuard manages several types of data with different retention requirements. T
 
 ### Archive Creation
 
-| Step | Command    | Description                    |
-| ---- | ---------- | ------------------------------ |
-| 1    | `/review`  | Verify session completeness    |
-| 2    | `/archive` | Create `.tar.gz` with manifest |
-| 3    | Verify     | Run integrity checks           |
-| 4    | Store      | Move to archival storage       |
+`/export` is admissible only in `EXPORT_READY` and creates the completion
+package. `/archive` requires a terminal, non-aborted session (`COMPLETE`,
+`ARCH_COMPLETE`, `PEER_REVIEW_COMPLETE`, or `REJECTED`). Active sessions block
+with `COMMAND_NOT_ALLOWED`; aborted sessions are retained for analysis only,
+block, and are not exportable as verifiable audit packages or archivable. See
+[Archive](./archive.md#archive-process).
+
+| Step | Command               | Description                            |
+| ---- | --------------------- | -------------------------------------- |
+| 1    | Complete the workflow | Reach an eligible terminal phase       |
+| 2    | `/archive`            | Create `.tar.gz` with current manifest |
+| 3    | Verify                | Run integrity checks                   |
+| 4    | Store                 | Move to archival storage               |
 
 **Currently Delivered:**
 
@@ -125,18 +133,21 @@ shown above.
 
 ### Session Recovery
 
-| Scenario         | Recovery Method                 | Notes                       |
-| ---------------- | ------------------------------- | --------------------------- |
-| **State lost**   | Extract from archive            | Verify hash chain integrity |
-| **Audit lost**   | Extract from archive            | Verify hash chain integrity |
-| **Disk failure** | Fresh install + archive extract | Restore session files       |
+| Scenario         | Recovery Method                 | Notes                                                      |
+| ---------------- | ------------------------------- | ---------------------------------------------------------- |
+| **State lost**   | Extract from archive            | Verify archive and hash-chain integrity first              |
+| **Audit lost**   | Extract from archive            | Verify archive and hash-chain integrity first              |
+| **Disk failure** | Fresh install + archive extract | Verify schema compatibility before restoring session files |
 
 **Procedure:**
 
-1. Install FlowGuard on new machine
-2. Extract archive: `tar -xzf session-{id}.tar.gz`
-3. Verify archive integrity
-4. Review state in OpenCode using `/review`
+1. Install FlowGuard on the new machine (with the matching release for the
+   archived schema contract).
+2. Verify the archive integrity with the archive verifier or the offline
+   verifier documented in [Archive](./archive.md#verification).
+3. Extract the archive: `tar -xzf {sessionId}.tar.gz`.
+4. Preserve the extracted evidence and inspect reasons with `/status`; do not
+   mutate persisted state to force cross-schema compatibility.
 
 **Version scope:** archive restore re-creates evidence at the schema version
 that wrote it. A pre-hard-cut session stays unreadable after restore; use the
@@ -145,12 +156,12 @@ instead of restoring session files across a schema boundary.
 
 ### Disaster Recovery
 
-| Step | Action                                                                         | Owner         |
-| ---- | ------------------------------------------------------------------------------ | ------------- |
-| 1    | Restore `.opencode/` directory                                                 | Customer      |
-| 2    | Verify installation: `flowguard doctor`                                        | Customer      |
-| 3    | Verify archives                                                                | Customer      |
-| 4    | Preserve evidence of incomplete sessions (running sessions cannot be archived) | Session owner |
+| Step | Action                                                                                                            | Owner         |
+| ---- | ----------------------------------------------------------------------------------------------------------------- | ------------- |
+| 1    | Restore `.opencode/` directory                                                                                    | Customer      |
+| 2    | Verify installation: `npx --package <flowguard-core-tarball> flowguard doctor --host <host> --install-scope repo` | Customer      |
+| 3    | Verify archives                                                                                                   | Customer      |
+| 4    | Preserve evidence of incomplete sessions (running sessions cannot be archived)                                    | Session owner |
 
 ### Backup Recommendations
 
@@ -183,11 +194,11 @@ instead of restoring session files across a schema boundary.
 
 ### Installation Data Disposal
 
-| Data              | Disposal Method         | Notes                                                                                         |
-| ----------------- | ----------------------- | --------------------------------------------------------------------------------------------- |
-| **CLI**           | `flowguard uninstall`   | Removes installed files                                                                       |
-| **Configuration** | Delete `flowguard.json` | Must be re-created via flowguard install; doctor reports missing config as an integrity error |
-| **Mandates**      | Overwritten on update   | Content-digested                                                                              |
+| Data              | Disposal Method                                                                                                                          | Notes                                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| **CLI**           | `npx --package ./flowguard-core-{version}.tgz flowguard uninstall --host <host> --install-scope repo` (or `global` for a global install) | Removes installed files                                                                             |
+| **Configuration** | Delete `flowguard.json`                                                                                                                  | Must be re-created via the FlowGuard installer; doctor reports missing config as an integrity error |
+| **Mandates**      | Overwritten on update                                                                                                                    | Content-digested                                                                                    |
 
 ### Secure Disposal
 
@@ -244,5 +255,5 @@ instead of restoring session files across a schema boundary.
 
 ---
 
-FlowGuard Version: 2.0.0-tp.3
+FlowGuard Version: 2.0.0-tp.2
 _Last Updated: 2026-04-15_

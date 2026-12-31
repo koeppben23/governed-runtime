@@ -1,10 +1,14 @@
 # Multi-Platform Deployment Guide
 
-FlowGuard supports three host platforms with different integration mechanisms.
-This guide covers installation and configuration for each. OpenCode is the
-strongest synchronous-enforcement host; Claude Code and Codex are hook-gated
-and platform-limited (see `docs/platform-limitations.md` for the boundary
-conditions).
+FlowGuard includes three host integration mechanisms. This guide covers
+installation and configuration for each. OpenCode is the official primary
+reference integration and the only host in the official supported scope;
+recorded native end-to-end acceptance is bound to OpenCode CLI/Server `2.2.5` on
+macOS arm64. Claude Code and Codex are experimental, hook-gated integrations:
+native end-to-end governance acceptance remains `NOT_VERIFIED` and they are not
+part of the official supported scope. See
+[Host Support Scope](./support-model.md) and
+[Platform Limitations](./platform-limitations.md) for the boundary conditions.
 
 ## Platform Comparison
 
@@ -22,21 +26,34 @@ conditions).
 FlowGuard is **not** published to the npm registry and does **not** ship as
 an OpenCode plugin-registry entry. The only supported install source is a
 GitHub Release tarball named `flowguard-core-{version}.tgz`, consumed by the
-`flowguard install` CLI. See `docs/distribution-model.md` for the full
+FlowGuard installer CLI. See `docs/distribution-model.md` for the full
 contract. All install commands in this guide use that tarball-driven flow.
 
 ## OpenCode Plugin (Primary)
 
 ### Installation
 
-Download `flowguard-core-{version}.tgz` (and `checksums.sha256`) from
-the [GitHub Releases page](https://github.com/koeppben23/governed-runtime/releases),
-then run:
+Download `flowguard-core-{version}.tgz` and `checksums.sha256` from
+the [GitHub Releases page](https://github.com/koeppben23/governed-runtime/releases)
+into the working directory (or pass absolute paths), then run from the target
+repository root for repository scope or any directory for global scope. Invoke
+FlowGuard through `npx --package <tarball>`; installation does not add
+`flowguard` to PATH. Verify the checksum before the first `npx` execution.
 
 ```bash
+# Required before any package code executes. The strict manifest check rejects
+# malformed lines and requires exactly one entry for the executed tarball.
+TARBALL=./flowguard-core-{version}.tgz
+CHECKSUMS=./checksums.sha256
+EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
+test "$ACTUAL_SHA256" = "$EXPECTED_SHA256" &&
+
 # Install FlowGuard into the global OpenCode user-config
 npx --package ./flowguard-core-{version}.tgz flowguard install \
+  --host opencode \
   --core-tarball ./flowguard-core-{version}.tgz \
+  --checksums-file ./checksums.sha256 \
   --install-scope global \
   --force
 ```
@@ -56,29 +73,41 @@ server is required.
 
 ```bash
 # FlowGuard's own doctor reports the installed assets and computed config.
-flowguard doctor --install-scope global
+npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+  --host opencode --install-scope global
 ```
 
 Expected output (truncated):
 
 ```
-  [ok] ~/.config/opencode/flowguard-mandates.md
-  [ok] ~/.config/opencode/plugins/flowguard/index.ts
-  [ok] ~/.config/opencode/agents/flowguard-reviewer.md
-  [ok] ~/.config/opencode/commands/hydrate.md
-  ... (installed command files)
-  [ok] ~/.config/opencode/package.json
-  [warn] Native V2 runtime load, INACTIVE parity, operator UI and reviewer assurance NOT_VERIFIED
-  [ok] flowguard.json — config valid
-  N/N checks passed
+  Installation and configuration checks:
+    [ok] ~/.config/opencode/flowguard-mandates.md
+    [ok] ~/.config/opencode/plugins/flowguard/index.ts
+    [ok] ~/.config/opencode/agents/flowguard-reviewer.md
+    [ok] ~/.config/opencode/commands/hydrate.md
+    ... (installed command files)
+    [ok] ~/.config/opencode/package.json
+    [ok] flowguard.json — config valid
+  Host registration, capabilities, and trust projection:
+    [NOTE] ... configured / NOT_VERIFIED_NATIVE_LOAD / NOT_VERIFIED_RUNTIME
+  Operational readiness checks:
+    [warn] Native V2 runtime load, INACTIVE parity, operator UI and reviewer assurance NOT_VERIFIED
+  Policy resolution:
+    [NOTE] policy.configured — defaultMode=... configScope=... file=...
+    [NOTE] policy.resolved — requested=... effective=... resolutionSource=... gate=... configScope=... file=...
+    [NOTE] policy.session — ...
+  Status: HEALTHY_WITH_WARNINGS
+  M/N actionable checks passed
+  Readiness: installation/configuration checks do not prove native host registration, plugin load, or governance activation.
 ```
 
 OpenCode's own diagnostics do not emit a FlowGuard-specific status line —
-rely on `flowguard doctor` for FlowGuard-side verification.
+rely on `npx --package ./flowguard-core-{version}.tgz flowguard doctor` for
+FlowGuard-side verification.
 
 ---
 
-## Claude Code
+## Claude Code (Experimental)
 
 Claude Code reads `.claude/hooks.json` and `.claude/mcp.json` from the
 workspace root. After installing FlowGuard via the OpenCode-global install
@@ -248,7 +277,7 @@ echo '{"jsonrpc":"2.0","method":"tools/list","id":1}' | flowguard-mcp
 
 ---
 
-## Codex (Local)
+## Codex (Local, Experimental)
 
 ### Installation
 
@@ -257,10 +286,9 @@ Codex host integration when `--host codex` is selected:
 
 ```bash
 npx --package ./flowguard-core-{version}.tgz flowguard install \
+  --host codex --install-scope global \
   --core-tarball ./flowguard-core-{version}.tgz \
-  --host codex \
-  --install-scope global \
-  --force
+  --checksums-file ./checksums.sha256 --force
 ```
 
 `npm install -g flowguard` is **not** supported — there is no `flowguard`
@@ -333,22 +361,25 @@ Place in `.codex/mcp.json`:
 which flowguard-mcp
 
 # Confirm the installed CLI version via doctor / the shipped VERSION file
-flowguard doctor --install-scope global
-# Or, without running the CLI:
-cat "$(npm root -g)/@flowguard/core/VERSION"
+npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+  --host opencode --install-scope global
+# Or, without running the CLI (OpenCode global scope):
+cat ~/.config/opencode/node_modules/@flowguard/core/VERSION
 
 # Test phase gate (should deny in investigation phases)
 echo '{"tool_name":"Bash","tool_input":{},"session_id":"s","cwd":"/project"}' \
   | flowguard-hook-pre
 ```
 
-Codex runtime support is **NOT_VERIFIED** end-to-end in CI. See
+Codex is an experimental integration and is not part of the official supported
+scope. Native end-to-end runtime support is **NOT_VERIFIED** in CI. See
+[Host Support Scope](./support-model.md) and
 `docs/platform-limitations.md` Gap 7 for the current scope of verified Codex
 behavior.
 
 ---
 
-## Codex (Cloud)
+## Codex (Cloud, Experimental)
 
 Codex cloud tasks run in isolated containers. FlowGuard must be pre-installed
 via the environment setup script.
@@ -357,31 +388,43 @@ via the environment setup script.
 
 ```bash
 # In your Codex cloud environment setup:
-FLOWGUARD_VERSION=1.2.0-tp.1 bash scripts/codex-cloud-setup.sh
+FLOWGUARD_VERSION=2.0.0-tp.3 bash scripts/codex-cloud-setup.sh
 ```
 
-The script downloads `flowguard-core-${FLOWGUARD_VERSION}.tgz` (and
-`checksums.sha256`) from GitHub Releases, installs it into
+The script downloads `flowguard-core-${FLOWGUARD_VERSION}.tgz` and
+`checksums.sha256` from GitHub Releases, strictly verifies the exact tarball
+before executing any package code, installs that verified artifact into
 `FLOWGUARD_DIR`, symlinks the `flowguard*` and `flowguard-hook-*` binaries
-into `FLOWGUARD_BIN`, and runs `flowguard install --host codex` to wire host
-config. Pass `FLOWGUARD_TARBALL=/path/to/local.tgz` to skip the download for
-fully air-gapped images.
+into `FLOWGUARD_BIN`, and passes the same versioned tarball and checksum
+manifest unchanged to the installer's host-wiring step (host `codex`, scope
+`global`, with explicit `--core-tarball` and `--checksums-file` arguments).
+Pass `FLOWGUARD_TARBALL=/path/to/flowguard-core-{version}.tgz` for a pre-staged image; a sibling
+`checksums.sha256` (or `FLOWGUARD_CHECKSUMS`) is then mandatory. The tarball
+filename must be `flowguard-core-<version>.tgz`, its embedded package version
+must match that filename, and a set `FLOWGUARD_VERSION` must agree as well.
+Remote tarball and checksum references must use HTTPS from the approved release
+or internal artifact channel; insecure HTTP is rejected before download.
+Missing, malformed, duplicate, version-mismatched or checksum-mismatched
+evidence stops setup before `npm install` or the FlowGuard CLI runs.
 
 ### Environment Variables
 
-| Variable                      | Default                       | Description                                                                                  |
-| ----------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------- |
-| `FLOWGUARD_VERSION`           | (required if no tarball)      | Release tag to install (e.g. `1.2.0-tp.1`)                                                   |
-| `FLOWGUARD_TARBALL`           | (unset)                       | Local path or URL to a pre-staged tarball; overrides `FLOWGUARD_VERSION`                     |
-| `FLOWGUARD_REPO`              | `koeppben23/governed-runtime` | GitHub repo to download from                                                                 |
-| `FLOWGUARD_DIR`               | `/usr/local/lib/flowguard`    | Installation directory                                                                       |
-| `FLOWGUARD_BIN`               | `/usr/local/bin`              | Binary symlink location                                                                      |
-| `FLOWGUARD_SKIP_INSTALL_HOST` | `0`                           | If `1`, skip `flowguard install --host codex` (use when host config is mounted from outside) |
+| Variable                      | Default                       | Description                                                                                                                                                                                                                |
+| ----------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FLOWGUARD_VERSION`           | (required if no tarball)      | Release version to install (e.g. `2.0.0-tp.3`)                                                                                                                                                                             |
+| `FLOWGUARD_TARBALL`           | (unset)                       | Local path or HTTPS URL to a pre-staged tarball named `flowguard-core-<version>.tgz`; if `FLOWGUARD_VERSION` is also set the versions must match; requires matching checksum evidence and package version before execution |
+| `FLOWGUARD_CHECKSUMS`         | (unset)                       | Local path or HTTPS URL to the checksum manifest. Local tarballs default to a sibling `checksums.sha256`; URL/pre-staged tarballs require this or an adjacent HTTPS manifest URL                                           |
+| `FLOWGUARD_REPO`              | `koeppben23/governed-runtime` | GitHub repo to download from                                                                                                                                                                                               |
+| `FLOWGUARD_DIR`               | `/usr/local/lib/flowguard`    | Installation directory                                                                                                                                                                                                     |
+| `FLOWGUARD_BIN`               | `/usr/local/bin`              | Binary symlink location                                                                                                                                                                                                    |
+| `FLOWGUARD_SKIP_INSTALL_HOST` | `0`                           | If `1`, skip `npx --package <flowguard-core-tarball> flowguard install --host codex --install-scope global --core-tarball <flowguard-core-tarball>` (use when host config is mounted from outside)                         |
 
 ### Requirements
 
-- Node.js >= 20 (pre-installed in Codex containers)
-- `curl` (pre-installed in Codex containers)
+- Node.js `^22.19.0 || ^24.0.0` (22.19+ within 22.x, or 24.x); Node 20, 23, 25 and 26 are rejected
+- `curl` for release/URL downloads (pre-installed in Codex containers)
+- `npm` for local installation
+- Mandatory SHA-256 manifest for every install path
 - Write access to `FLOWGUARD_DIR` and `FLOWGUARD_BIN`
 - Network access to GitHub Releases during setup, unless `FLOWGUARD_TARBALL` is
   set to a pre-staged path
@@ -389,12 +432,13 @@ fully air-gapped images.
 ### Verification
 
 The setup script runs verification automatically (presence of all installed
-binaries and a `flowguard doctor` run when host wiring is enabled). Manual
+binaries and a FlowGuard doctor run when host wiring is enabled). Manual
 re-check:
 
 ```bash
 which flowguard-mcp
-flowguard doctor --install-scope global
+npx --package ./flowguard-core-{version}.tgz flowguard doctor \
+  --host codex --install-scope global
 cat .codex/mcp.json
 ```
 

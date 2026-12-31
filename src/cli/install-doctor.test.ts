@@ -37,6 +37,9 @@ import {
   setupCliTestEnvironment,
 } from './install-test-helpers.test.js';
 import { withTestEnv } from '../integration/test-helpers.js';
+import { FIXED_TIME, makeState, PLAN_REVIEW_ASSURANCE } from '../fixtures.js';
+import { writeState } from '../adapters/persistence.js';
+import { initWorkspace, writeSessionPointer } from '../adapters/workspace/init.js';
 
 // ─── Mock: child_process ──────────────────────────────────────────────────────
 vi.mock('node:child_process', async (importOriginal) => {
@@ -97,6 +100,7 @@ describe('cli/doctor', () => {
           !c.file.startsWith('trust://') &&
           c.check !== SHIPPED_EXECUTABLE_CHECK &&
           c.check !== 'opencode-native-v2-installation' &&
+          !c.check?.startsWith('policy-') &&
           !c.file.includes('build-info.json'),
       );
       const allOk = fileChecks.every((c) => c.status === 'ok');
@@ -172,7 +176,7 @@ describe('cli/doctor', () => {
       const executableChecks = checkShippedExecutables().length;
       const buildInfoChecks = checkBuildInfo().length;
       const expectedChecks =
-        Object.keys(COMMANDS).length + 10 + 12 + 1 + executableChecks + buildInfoChecks;
+        Object.keys(COMMANDS).length + 10 + 12 + 1 + executableChecks + buildInfoChecks + 3;
       expect(checks.length).toBe(expectedChecks);
     });
   });
@@ -359,39 +363,51 @@ describe('cli/doctor', () => {
       expect(pluginCheck?.status).toBe('missing');
     });
 
+    async function initGitRoot(): Promise<string> {
+      const root = await fs.realpath(await fs.mkdtemp(path.join(tmpDir, 'handshake-root-')));
+      const actual =
+        await vi.importActual<typeof import('node:child_process')>('node:child_process');
+      actual.execFileSync('git', ['init', '-q'], { cwd: root });
+      return root;
+    }
+
     it('P12: pending obligation without handshake reports error', async () => {
       const configDir = path.join(tmpDir, '.config', 'opencode');
       await fs.mkdir(configDir, { recursive: true });
       const restoreEnv = withTestEnv({ OPENCODE_CONFIG_DIR: configDir });
-
       try {
-        const { computeFingerprint } = await import('../adapters/workspace/fingerprint.js');
-        const fp = await computeFingerprint(path.resolve(tmpDir));
-        const sessionId = 'aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee';
-        const sessionPath = path.join(
-          configDir,
-          'workspaces',
-          fp.fingerprint,
-          'sessions',
-          sessionId,
-        );
-        await fs.mkdir(sessionPath, { recursive: true });
-
-        await fs.writeFile(
-          path.join(sessionPath, 'session-state.json'),
-          JSON.stringify({
+        const root = await initGitRoot();
+        const sessionId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+        const workspace = await initWorkspace(root, sessionId);
+        const baseObligation = PLAN_REVIEW_ASSURANCE.obligations[0];
+        if (!baseObligation) throw new TypeError('missing fixture obligation');
+        await writeState(
+          workspace.sessionDir,
+          makeState('READY', {
+            id: sessionId,
+            flowguardSessionId: sessionId,
+            binding: {
+              hostSessionId: sessionId,
+              worktree: root,
+              fingerprint: workspace.fingerprint,
+              resolvedAt: FIXED_TIME,
+            },
             reviewAssurance: {
-              obligations: [{ status: 'pending' }],
+              ...PLAN_REVIEW_ASSURANCE,
+              obligations: [
+                {
+                  ...baseObligation,
+                  status: 'pending',
+                  pluginHandshakeAt: null,
+                  invocationId: null,
+                  fulfilledAt: null,
+                  consumedAt: null,
+                },
+              ],
             },
           }),
-          'utf-8',
         );
-
-        await fs.writeFile(
-          path.join(configDir, 'SESSION_POINTER.json'),
-          JSON.stringify({ sessionId, worktree: path.resolve(tmpDir) }),
-          'utf-8',
-        );
+        await writeSessionPointer(workspace.fingerprint, sessionId, workspace.sessionDir);
 
         const checks = await checkLastSessionHandshake('global');
         expect(checks.length).toBeGreaterThan(0);
@@ -409,7 +425,7 @@ describe('cli/doctor', () => {
       expect(checks).toEqual([]);
     });
 
-    it('P12: invalid pointer (missing sessionId) reports warn', async () => {
+    it('P12: invalid pointer (missing canonical fields) reports warn', async () => {
       const configDir = path.join(tmpDir, '.config', 'opencode');
       await fs.mkdir(configDir, { recursive: true });
       const restoreEnv = withTestEnv({ OPENCODE_CONFIG_DIR: configDir });
@@ -425,7 +441,7 @@ describe('cli/doctor', () => {
         const [check] = checks;
         if (!check) throw new TypeError('expected handshake check');
         expect(check.status).toBe('warn');
-        expect(check.detail).toContain('sessionId');
+        expect(check.detail).toContain('canonical pointer');
       } finally {
         restoreEnv();
       }
@@ -437,12 +453,10 @@ describe('cli/doctor', () => {
       const restoreEnv = withTestEnv({ OPENCODE_CONFIG_DIR: configDir });
 
       try {
-        const sessionId = 'aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee';
-        await fs.writeFile(
-          path.join(configDir, 'SESSION_POINTER.json'),
-          JSON.stringify({ sessionId, worktree: path.resolve(tmpDir) }),
-          'utf-8',
-        );
+        const root = await initGitRoot();
+        const sessionId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+        const workspace = await initWorkspace(root, sessionId);
+        await writeSessionPointer(workspace.fingerprint, sessionId, workspace.sessionDir);
 
         const checks = await checkLastSessionHandshake('global');
         expect(checks.length).toBe(1);
@@ -853,6 +867,7 @@ describe('cli/doctor', () => {
               !c.file.startsWith('trust://') &&
               c.check !== SHIPPED_EXECUTABLE_CHECK &&
               c.check !== 'opencode-native-v2-installation' &&
+              !c.check?.startsWith('policy-') &&
               !c.file.includes('build-info.json'),
           )
           .every((c) => c.status === 'ok'),
@@ -874,6 +889,7 @@ describe('cli/doctor', () => {
               !c.file.startsWith('trust://') &&
               c.check !== SHIPPED_EXECUTABLE_CHECK &&
               c.check !== 'opencode-native-v2-installation' &&
+              !c.check?.startsWith('policy-') &&
               !c.file.includes('build-info.json'),
           )
           .every((c) => c.status === 'ok'),

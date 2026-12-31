@@ -79,6 +79,43 @@ describe('validateTarball', () => {
     expect(result!.valid).toBe(true);
     expect(result!.name).toContain(`flowguard-core-${VERSION}`);
     expect(result!.version).toBe(VERSION);
+    expect(result!.integrity).toBe('verified');
+  });
+
+  it('records explicit integrity skip without claiming verification', async () => {
+    const tarballPath = await createTarballFixture(testDir, { writeChecksum: false });
+    const ctx = initInstallContext(
+      repoArgs({ coreTarball: tarballPath, allowUnverifiedTarball: true }),
+    );
+    const result = await validateTarball(ctx);
+    expect(result).not.toBeNull();
+    expect(result!.integrity).toBe('skipped');
+    expect(ctx.warnings.join('\n')).toContain('explicitly skipped via --allow-unverified-tarball');
+  });
+
+  it('reports a missing core tarball from the actual host, scope, preview, and flag context', async () => {
+    const ctx = initInstallContext(
+      globalArgs({
+        installPlatform: 'codex',
+        dryRun: true,
+        checksumsFile: '/tmp/checksums with space.sha256',
+        policyMode: 'team',
+        policyModeExplicit: false,
+      }),
+    );
+    const result = await validateTarball(ctx);
+    expect(result).toBeNull();
+    const message = ctx.errors.join('\n');
+    expect(message).toContain(
+      `npx --package FLOWGUARD_INSTALLER_ARTIFACT flowguard install --host codex --install-scope global --core-tarball ./flowguard-core-${VERSION}.tgz`,
+    );
+    expect(message).toContain("--checksums-file '/tmp/checksums with space.sha256'");
+    expect(message).toContain('--dry-run');
+    expect(message).toContain('only the target artifact');
+    expect(message).not.toContain('--host opencode');
+    expect(message).not.toContain('--install-scope repo');
+    expect(message).not.toContain('--force');
+    expect(message).not.toContain('--policy-mode');
   });
 
   it('returns null when tarball does not exist', async () => {

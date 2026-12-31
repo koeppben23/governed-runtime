@@ -1,6 +1,6 @@
 # Platform Limitations
 
-FlowGuard's governance model was designed for in-process enforcement within the OpenCode plugin SDK. When running on out-of-process hook platforms (Claude Code, Codex), certain architectural gaps exist due to fundamental platform constraints.
+FlowGuard's governance model was designed for in-process enforcement within the OpenCode plugin SDK. OpenCode is the official primary reference integration, with recorded native end-to-end acceptance scoped to OpenCode CLI/Server `2.2.5` on macOS arm64 (see [Host Support Scope](./support-model.md)). When running on out-of-process hook platforms (Claude Code, Codex), certain architectural gaps exist due to fundamental platform constraints. Claude Code and Codex are experimental integrations; native end-to-end governance acceptance remains `NOT_VERIFIED` and they are not part of the official supported scope.
 
 This document enumerates each gap with its impact assessment, mitigation strategy, and residual risk classification.
 
@@ -8,8 +8,9 @@ This document enumerates each gap with its impact assessment, mitigation strateg
 
 Terminals or fonts that cannot display FlowGuard's canonical Unicode status
 markers can set `presentation.glyphProfile` to `ascii` in `flowguard.json`. The
-earlier `presentation.opencode.glyphProfile` key keeps its meaning and remains
-readable. This affects only transient `presentation.markdown` markers;
+retired `presentation.opencode.glyphProfile` key is rejected fail-closed, like
+other unknown configuration keys; manual recovery is documented in
+`docs/configuration.md`. This affects only transient `presentation.markdown` markers;
 canonical Unicode `reviewCard` artifacts and arbitrary content are unchanged.
 See [Configuration](./configuration.md#presentationglyphprofile).
 
@@ -35,18 +36,22 @@ FlowGuard operates at different enforcement levels depending on the host platfor
 | `hook_gated`  | Claude Code, Codex  | Out-of-process hook evaluation. Best-effort fail-closed — platform may proceed on hook failure.                           |
 | `advisory`    | Any (MCP-only)      | Governance decisions returned as tool output. LLM must comply voluntarily.                                                |
 
-For OpenCode V2.2.4/2.2.5, synchronous denial is not a universal host/OS
-containment guarantee. Native pre-prompt shell and other unobservable host paths
-are outside that claim. The later 2.2.7 API baseline refresh does not re-certify
-this boundary; installed-host evidence remains version-bound. Under the untrusted co-installed plugins contract, the
+For the OpenCode V2.2.4/2.2.5 evidence line, synchronous denial is not a
+universal host/OS containment guarantee. Native pre-prompt shell and other
+unobservable host paths are outside that claim. Later API baseline refreshes do
+not re-certify this boundary; installed-host evidence remains version-bound.
+Current baseline authorities are consolidated in
+[Native OpenCode Host Baseline](./native-host-baseline.md). Under the untrusted co-installed plugins contract, the
 public APIs cannot guarantee final reviewer-input integrity: R4 is `NOT_SUPPORTED`.
 The 2026-11-06 operator decision accepts this as a documented host limitation
 under the trusted-plugin operating model; untrusted co-installed plugins are
 outside the supported V2 security boundary. This is not a `PASS` and no receipt
 claims tool-result-byte attestation. CLI/server parity does not certify Desktop
-or the full ACTIVE workflow. The [current contract gates](./host-probes/opencode-v2/phase0-contract-gates.md)
-own these acceptance boundaries and link the retained counterexamples; no
-supported ACTIVE V2 release follows from the enforcement-level label.
+or the full ACTIVE workflow. The [historical contract gates](./host-probes/opencode-v2/phase0-contract-gates.md)
+retain the dated decisions and counterexamples. The current accepted reference
+scope and its limits are defined in
+[Host Support Scope](./support-model.md), and neither that
+scope nor a label replaces missing host/OS evidence.
 
 ---
 
@@ -180,7 +185,7 @@ Additional HTTP-mode residual risks that the server cannot eliminate from the in
 
 **Mitigation implemented**:
 
-1. **Self-documenting tool output**: All 14 FlowGuard MCP tools return `phase` in their response. Governance state is embedded in every tool interaction.
+1. **Self-documenting tool output**: All 18 registered FlowGuard MCP tools return `phase` in their response. Governance state is embedded in every tool interaction.
 2. **AGENTS.md instructions**: Document `flowguard_status` as the re-orientation command after compaction.
 3. **Status tool**: `flowguard_status` returns comprehensive governance state (phase, policy mode, obligations, completeness matrix).
 
@@ -213,7 +218,7 @@ Additional HTTP-mode residual risks that the server cannot eliminate from the in
 
 **Code reference**: `scripts/codex-cloud-setup.sh`
 
-**Residual Risk**: LOW — Standard Codex cloud deployment pattern. Requires Node.js >= 20 (available in Codex containers).
+**Residual Risk**: LOW — Standard Codex cloud deployment pattern. Requires Node.js >= 22.19 (available in Codex containers).
 
 ---
 

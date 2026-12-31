@@ -12,30 +12,25 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { getAdapterLogger } from '../logging/adapter-logger.js';
 import { CliInstallError } from './errors.js';
-import type { CliArgs, CliError, CliResult, FileOp } from './install-types.js';
+import type { CliArgs, CliError, CliResult, FileOp, InstallContext } from './install-types.js';
 import type { RollbackEntry as InstallRollbackEntry } from './install-helpers-rollback.js';
 import { rollbackArtifacts, snapshotForRollback } from './install-helpers-rollback.js';
-import { InstallError, toCliError } from './install-helpers.js';
+import { previewInstall } from './install-preview.js';
+import { planInstall, preflightPolicy } from './install-preflight.js';
+import { toCliError } from './install-helpers.js';
 import {
   assertManagedMandatesOwnership,
-  assertNativeOpenCodeInstallTarget,
   deriveInstallOwnershipManifest,
   ownershipManifestPath,
-  readInstallOwnershipManifest,
-  type InstallOwnershipManifest,
   writeInstallOwnershipManifest,
+  type InstallOwnershipManifest,
 } from './install-ownership.js';
-import { claudeCodePluginFilePaths } from './claude-code-plugin-install.js';
-import { codexPluginFilePaths } from './codex-plugin-install.js';
-import type { InstallContext, SnapshotResult } from './install-steps.js';
+import { emitPolicyUpdateNotice, writeConfigFiles, type SnapshotResult } from './install-config.js';
 import {
   buildRollbackSnapshot,
   emitPostInstallWarnings,
   initInstallContext,
-  resolveConfigTargetDir,
-  validateTarball,
   writeArtifacts,
-  writeConfigFiles,
   publishOpencodePlugin,
 } from './install-steps.js';
 import {
@@ -152,7 +147,10 @@ function formatInstallError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-async function runInstallPreflight(ctx: InstallContext, configTargetDir: string): Promise<void> {
+async function runWritabilityPreflight(
+  ctx: InstallContext,
+  configTargetDir: string,
+): Promise<void> {
   const parents = new Set<string>();
   const targetParent = dirname(ctx.target);
   if (existsSync(targetParent)) parents.add(targetParent);
@@ -218,50 +216,33 @@ function alreadyInstalledResult(ctx: InstallContext): CliResult {
   };
 }
 
-/**
- * Fail closed before any mutation when a non-OpenCode target already carries
- * any plugin artifact the installer would write via writeIfAbsent but no
- * flowguard.json — i.e. a partial or unproven install. Checking every artifact
- * (not only the plugin manifest) is required because a stale hooks/hooks.json,
- * .mcp.json, or dist hook would otherwise be silently skipped while the rest
- * of the install reports success. A valid ownership manifest for the same
- * host/scope proves this is an incomplete FlowGuard install; otherwise the
- * material is unproven and may be customer-owned. `--force` is the explicit
- * repair path.
- */
-async function assertNoPartialNonOpencodeInstall(ctx: InstallContext): Promise<void> {
-  if (ctx.installPlatform === 'opencode' || ctx.args.force) return;
-
-  const artifactPaths =
-    ctx.installPlatform === 'claude-code'
-      ? claudeCodePluginFilePaths(ctx.target)
-      : codexPluginFilePaths(ctx.args.installScope);
-  const present = artifactPaths.filter((candidate) => existsSync(candidate));
-  if (present.length === 0) return;
-
-  const preview =
-    present.length > 3
-      ? `${present.slice(0, 3).join(', ')} (+${present.length - 3} more)`
-      : present.join(', ');
-
-  const ownership = await readInstallOwnershipManifest(ctx.target);
-  if (
-    ownership !== null &&
-    ownership.platform === ctx.installPlatform &&
-    ownership.scope === ctx.args.installScope
-  ) {
-    throw new InstallError(
-      'PARTIAL_INSTALL_CONFLICT',
-      `An incomplete FlowGuard install was detected at ${ctx.target}: ${preview} exist but the FlowGuard config is missing. Re-run with --force to repair it, or run uninstall first.`,
-    );
-  }
-  throw new InstallError(
-    'MANAGED_ARTIFACT_CONFLICT',
-    `${preview} exist but are not proven FlowGuard-managed artifacts; refusing to merge into customer-owned material. Move or rename them, then retry.`,
-  );
+function scopeRequiredResult(args: CliArgs): CliResult {
+  const message =
+    `--install-scope is required for ${args.action}: ` +
+    'choose --install-scope repo (project-local) or --install-scope global deliberately.';
+  return {
+    target: '',
+    ops: [],
+    errors: [message],
+    errorDetails: [{ code: 'INSTALL_SCOPE_REQUIRED', message }],
+    warnings: [],
+    notices: [],
+  };
 }
 
 export async function install(args: CliArgs): Promise<CliResult> {
+  if (args.scopeSource !== 'cli') return scopeRequiredResult(args);
+  if (args.dryRun === true) return previewInstall(args);
+  const preflightCtx = initInstallContext(args);
+  try {
+    await preflightPolicy(preflightCtx);
+  } catch (error) {
+    const formattedError = formatInstallError(error);
+    preflightCtx.errors.push(formattedError);
+    preflightCtx.errorDetails.push(toCliError(error));
+    getAdapterLogger().error('cli', 'install command failed', { error: formattedError });
+    return resultFromContext(preflightCtx);
+  }
   let lock: { release(): void } | null = null;
   try {
     lock = await acquireInstallLock();
@@ -322,42 +303,16 @@ async function doInstall(args: CliArgs): Promise<CliResult> {
   const ctx = initInstallContext(args);
 
   try {
-    const configTargetDir = resolveConfigTargetDir(ctx);
-    await recoverOrAbort(configTargetDir);
-    if (ctx.installPlatform === 'opencode') {
-      await assertNativeOpenCodeInstallTarget(ctx.target, [
-        ctx.target,
-        ...(args.installScope === 'repo' ? [process.cwd()] : []),
-      ]);
-    }
-    if (existsSync(ownershipManifestPath(ctx.target))) {
-      const ownership = await readInstallOwnershipManifest(ctx.target);
-      if (!ownership) {
-        throw new CliInstallError(
-          'OWNERSHIP_MANIFEST_INVALID',
-          'Unsupported installer ownership format; archive the old installation and evidence byte-for-byte before a fresh installation. --force does not migrate provenance.',
-        );
-      }
-      if (ownership.platform !== ctx.installPlatform || ownership.scope !== args.installScope) {
-        throw new CliInstallError(
-          'OWNERSHIP_MANIFEST_SCOPE_MISMATCH',
-          'Existing installer provenance belongs to another host/scope; preserving it.',
-        );
-      }
-    }
+    const plan = await planInstall(ctx);
+    if (plan === null) return resultFromContext(ctx);
+    if (plan.transactionRecoveryRequired) await recoverOrAbort(plan.configTargetDir);
+    if (plan.kind === 'already-installed') return alreadyInstalledResult(ctx);
 
-    const cfgPath = join(configTargetDir, 'flowguard.json');
-    if (existsSync(cfgPath) && !args.force) return alreadyInstalledResult(ctx);
-    await assertNoPartialNonOpencodeInstall(ctx);
-
-    await runInstallPreflight(ctx, configTargetDir);
-    const tarball = await validateTarball(ctx);
-    if (!tarball) return resultFromContext(ctx);
-
-    snapshot = await buildRollbackSnapshot(ctx, tarball.name);
+    await runWritabilityPreflight(ctx, plan.configTargetDir);
+    snapshot = await buildRollbackSnapshot(ctx, plan.tarball.name);
     await assertManagedMandatesOwnership(snapshot.mandatesPath);
-    await writeArtifacts(ctx, tarball, snapshot);
-    await writeConfigFiles(ctx, snapshot);
+    await writeArtifacts(ctx, plan.tarball, snapshot);
+    const policyUpdate = await writeConfigFiles(ctx, snapshot, plan.policyPlan);
     const ownership = deriveOwnership(ctx, snapshot);
 
     tx = await createDependencyTransaction(snapshot, snapshot.vendorTarballPath);
@@ -365,6 +320,7 @@ async function doInstall(args: CliArgs): Promise<CliResult> {
     await persistOwnership(ctx, snapshot, ownership);
     if (ctx.installPlatform === 'opencode') await publishOpencodePlugin(ctx, snapshot);
     await commitDependencyTransaction(tx, ctx);
+    emitPolicyUpdateNotice(ctx, policyUpdate);
 
     emitPostInstallWarnings(ctx);
     return resultFromContext(ctx);

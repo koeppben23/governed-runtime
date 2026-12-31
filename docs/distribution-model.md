@@ -24,7 +24,7 @@ FlowGuard uses **Option A1: Pre-built proprietary GitHub Release distribution** 
 | --------------------------- | --------------------------------------- | ----------------------------------------------------- |
 | **Technically Enforced**    | Properties guaranteed by implementation | Fail-closed, Hash-Chain integrity, Phase gates        |
 | **Currently Delivered**     | Available in current release            | 18 phases (3 flows), 4 profiles, archive verification |
-| **Optional**                | Can be enabled, not default             | Regulated mode, custom profiles                       |
+| **Optional**                | Can be enabled, not default             | Regulated mode, in-process custom profiles            |
 | **Not Covered**             | Intentionally not implemented           | Multi-user, CI-native, compliance certification       |
 | **Customer Responsibility** | Customer must handle                    | Backup, network segmentation, compliance mapping      |
 
@@ -46,44 +46,45 @@ The `flowguard-core-{version}.tgz` contains:
 Each tagged release on GitHub Releases additionally publishes the following
 companion artifacts alongside the tarball:
 
-| Companion artifact | Purpose                                                                    |
-| ------------------ | -------------------------------------------------------------------------- |
-| `checksums.sha256` | SHA-256 of `flowguard-core-{version}.tgz`; consumed by `flowguard install` |
-| `sbom.cdx.json`    | CycloneDX 1.6 SBOM enumerating runtime dependencies                        |
-| Build provenance   | SLSA-style provenance attestation via `actions/attest-build-provenance`    |
-| `LICENSE`          | Plain-text copy of the FlowGuard license accompanying the release          |
+| Companion artifact | Purpose                                                                        |
+| ------------------ | ------------------------------------------------------------------------------ |
+| `checksums.sha256` | SHA-256 of `flowguard-core-{version}.tgz`; consumed by the FlowGuard installer |
+| `sbom.cdx.json`    | CycloneDX 1.6 SBOM enumerating runtime dependencies                            |
+| Build provenance   | SLSA-style provenance attestation via `actions/attest-build-provenance`        |
+| `LICENSE`          | Plain-text copy of the FlowGuard license accompanying the release              |
 
 ---
 
 ## Headless Operation
 
-FlowGuard operates within a supported host runtime. Headless modes are achieved via the selected host's native CLI interface:
+FlowGuard operates within the selected host runtime. Headless modes are achieved via the selected host's native CLI interface:
 
 ### Host Headless Modes
 
-| Host            | Non-interactive command                          | Serve support                          |
-| --------------- | ------------------------------------------------ | -------------------------------------- |
-| **OpenCode**    | `opencode run "prompt"`                          | `opencode serve --port 4096`           |
-| **Claude Code** | `claude -p "prompt" --output-format stream-json` | Not verified; `flowguard serve` blocks |
-| **Codex**       | `codex --non-interactive --prompt "prompt"`      | Not verified; `flowguard serve` blocks |
+| Host            | Non-interactive command                          | Serve support                                                                                          |
+| --------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| **OpenCode**    | `opencode run "prompt"`                          | `opencode serve --port 4096`                                                                           |
+| **Claude Code** | `claude -p "prompt" --output-format stream-json` | Not verified; `npx --package ./flowguard-core-{version}.tgz flowguard serve --host claude-code` blocks |
+| **Codex**       | `codex --non-interactive --prompt "prompt"`      | Not verified; `npx --package ./flowguard-core-{version}.tgz flowguard serve --host codex` blocks       |
 
 ### FlowGuard Headless Wrapper (EXPERIMENTAL)
 
-FlowGuard provides a CLI wrapper for headless operation:
+FlowGuard provides a CLI wrapper for headless operation. Run it through the
+verified tarball rather than relying on a PATH-installed `flowguard` binary:
 
 ```bash
 # Execute FlowGuard commands non-interactively (EXPERIMENTAL)
-flowguard run --host opencode -- "Inspect the project without activating FlowGuard"
-flowguard run --host claude-code -- "Run /validate"
-flowguard run --host codex -- "Run /status"
+npx --package ./flowguard-core-{version}.tgz flowguard run --host opencode -- "Inspect the project without activating FlowGuard"
+npx --package ./flowguard-core-{version}.tgz flowguard run --host claude-code -- "Run /validate"
+npx --package ./flowguard-core-{version}.tgz flowguard run --host codex -- "Run /status"
 
 # Start a verified native server (OpenCode only)
-flowguard serve --host opencode --port 4096
+npx --package ./flowguard-core-{version}.tgz flowguard serve --host opencode --port 4096
 ```
 
 Host resolution is strict: CLI `--host` overrides `host.defaultHost` in `.opencode/flowguard.json`, which overrides the built-in default `opencode`. Invalid config and missing host binaries fail explicitly; FlowGuard never falls back to another host.
 
-`flowguard serve --host claude-code` and `flowguard serve --host codex` fail closed with `HOST_SERVE_UNSUPPORTED` until a verified native long-running serve/session mode exists for those hosts.
+`npx --package ./flowguard-core-{version}.tgz flowguard serve --host claude-code` and `npx --package ./flowguard-core-{version}.tgz flowguard serve --host codex` fail closed with `HOST_SERVE_UNSUPPORTED` until a verified native long-running serve/session mode exists for those hosts.
 
 **Status:** This feature is being refined. For production CI, use the official host commands directly:
 
@@ -162,37 +163,57 @@ See [docs/experimental-acp.md](./experimental-acp.md) for research findings.
 # Download from your approved release source
 #    (e.g., GitHub Releases, internal artifact store)
 
-# Verify checksum manually, or keep checksums.sha256 next to the tarball so
-# flowguard install verifies it by default.
-sha256sum -c checksums.sha256
+# Required before the first npx execution. The strict manifest check rejects
+# malformed lines and requires exactly one entry for the executed tarball.
+TARBALL=./flowguard-core-{version}.tgz
+CHECKSUMS=./checksums.sha256
+EXPECTED_SHA256="$(node -e 'const fs=require("fs"),path=require("path");const [t,m]=process.argv.slice(1);const name=path.basename(t);const lines=fs.readFileSync(m,"utf8").split(/\r?\n/).filter(l=>l.trim().length>0);const entries=lines.map(l=>{const x=/^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(l.trim());return x?{hash:x[1].toLowerCase(),file:x[2]}:null});if(entries.some(e=>e===null))process.exit(1);const target=entries.filter(e=>path.basename(e.file)===name);if(target.length!==1)process.exit(1);process.stdout.write(target[0].hash);' "$TARBALL" "$CHECKSUMS")" &&
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | cut -d' ' -f1)" &&
+test "$ACTUAL_SHA256" = "$EXPECTED_SHA256"
 ```
 
 ### 2. Initialize OpenCode Integration (Standard)
 
-The approved local tarball is the authoritative package source. No global installation is required.
+Run repository-scoped commands from the target repository root; relative target
+and artifact paths resolve against the current working directory. The approved
+local tarball is the authoritative package source. No global installation is
+required, and `flowguard` is invoked through `npx --package <tarball>` rather
+than PATH.
 
 ```bash
 npx --package ./flowguard-core-{version}.tgz flowguard install \
-  --core-tarball ./flowguard-core-{version}.tgz
+  --host opencode --install-scope repo \
+  --core-tarball ./flowguard-core-{version}.tgz \
+  --checksums-file ./checksums.sha256 --no-restart-host
 ```
 
 By default the installer verifies the tarball against `checksums.sha256` in the
 same directory as the tarball. Use `--checksums-file <path>` for a non-adjacent
 checksum file. Missing or mismatched checksum evidence blocks installation.
 
+**Trust basis:** `checksums.sha256` is an integrity manifest published alongside
+the exact release artifact. Obtain both from the same approved release source
+(such as the matching GitHub Release, internal artifact store, or an approved
+mirror) and verify the source itself against the release record, tag, and
+provenance attestation when available. A manifest from an untrusted mirror only
+proves consistency with that mirror; it does not independently establish
+authenticity. FlowGuard binds verification to the exact filename and SHA-256
+entry before package execution, but does not replace release-signature or
+distribution-channel trust.
+
 The installer:
 
-1. Creates `.opencode/` directory structure
+1. Requires an explicit `--install-scope repo|global`; missing scope fails before any change
 2. Materializes the release artifact into `vendor/flowguard-core-{version}.tgz`
 3. Writes `package.json` with `file:`-based dependency
-4. Installs OpenCode tools, commands, and plugin
-5. Creates `flowguard-mandates.md` with content digest
+4. Installs the native OpenCode plugin, commands, reviewer agent, and passive mandates
+5. Validates `flowguard.json` strictly; reinstall preserves existing settings/policy unless an explicit authorized change is requested
 
-OpenCode merges configuration files from multiple sources (global, project,
-managed) — later configs override earlier ones only for conflicting keys,
-non-conflicting settings are preserved. FlowGuard's installer follows this
-merge semantics: it merges (never replaces) its instruction entry and task
-permission into the existing config.
+Existing OpenCode JSON/JSONC, comments, instructions, model/variant selection and
+permissions are preserved byte-for-byte. `flowguard-mandates.md` is passive and
+is not registered in `instructions[]`. `--dry-run` previews operations without
+changing files, configuration, dependencies, or host processes; any npm/npx
+cache activity before the CLI starts is outside that installer guarantee.
 
 ---
 
@@ -238,9 +259,11 @@ configures one of the following network-dependent surfaces:
 # Acquire the artifact from your organization's approved release distribution point.
 # Verify the SHA-256 checksum against the published release record before installation.
 
-# Reinstall with new tarball
-npx --package ./flowguard-core-{version}.tgz flowguard install \
-  --core-tarball ./flowguard-core-{version}.tgz --force
+# Reinstall with new tarball from the target repository root (use original host/scope)
+npx --package ./flowguard-core-{new}.tgz flowguard install \
+  --host opencode --install-scope repo \
+  --core-tarball ./flowguard-core-{new}.tgz \
+  --checksums-file ./checksums.sha256 --no-restart-host --force
 ```
 
 Keep the matching release `checksums.sha256` next to the new tarball, or pass it
@@ -249,9 +272,11 @@ with `--checksums-file <path>`.
 ### Rollback
 
 ```bash
-# Reinstall with previous tarball
+# Reinstall with previous tarball (use original host/scope)
 npx --package ./flowguard-core-{old}.tgz flowguard install \
-  --core-tarball ./flowguard-core-{old}.tgz --force
+  --host opencode --install-scope repo \
+  --core-tarball ./flowguard-core-{old}.tgz \
+  --checksums-file ./checksums.sha256 --force
 ```
 
 Rollback requires the checksum evidence for the previous tarball as well.
@@ -266,7 +291,7 @@ To remove FlowGuard from an environment:
 
 ```bash
 # Remove OpenCode integration
-npx --package ./flowguard-core-{version}.tgz flowguard uninstall
+npx --package ./flowguard-core-{version}.tgz flowguard uninstall --host opencode --install-scope repo
 ```
 
 The uninstall command removes all FlowGuard-owned files from `~/.config/opencode/` (or `./.opencode/` for repo scope) and cleans up the `opencode.jsonc` instruction entries. `flowguard-mandates.md` is also removed. Your `AGENTS.md` is never touched.
@@ -279,7 +304,7 @@ FlowGuard is designed for air-gapped deployment:
 
 1. Download `flowguard-core-{version}.tgz` and `checksums.sha256` on a connected machine
 2. Transfer both files to air-gapped environment (USB, internal artifact store)
-3. Install: `npx --package ./flowguard-core-{version}.tgz flowguard install --core-tarball ./flowguard-core-{version}.tgz`
+3. Install from the target repository root: `npx --package ./flowguard-core-{version}.tgz flowguard install --host opencode --install-scope repo --core-tarball ./flowguard-core-{version}.tgz --checksums-file ./checksums.sha256 --no-restart-host`
 
 No network access is required during installation or default runtime workflows
 when local artifacts are used and network-dependent features are not configured
@@ -314,5 +339,5 @@ or invoked.
 
 ---
 
-FlowGuard Version: 2.0.0-tp.3
+FlowGuard Version: 2.0.0-tp.2
 _Last Updated: 2026-04-15_

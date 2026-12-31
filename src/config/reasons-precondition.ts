@@ -15,8 +15,8 @@ export const PRECONDITION_REASONS: readonly BlockedReason[] = [
     category: 'precondition',
     messageTemplate: 'Config file is missing: {message}',
     recoverySteps: [
-      'Run flowguard install to create the default config',
-      'If it still fails, run flowguard install --force and retry',
+      'Run flowguard install --install-scope <repo|global> --core-tarball <path> to create the default config',
+      'If it still fails, run flowguard install --install-scope <repo|global> --core-tarball <path> --force and retry',
     ],
   },
 
@@ -58,6 +58,17 @@ export const PRECONDITION_REASONS: readonly BlockedReason[] = [
     recoverySteps: [
       'Resume the session without FLOWGUARD_POLICY_PATH or with a compatible central minimum',
       'Or start a new session at a compliant policy mode',
+    ],
+  },
+
+  {
+    code: 'POLICY_BELOW_CENTRAL_MINIMUM',
+    category: 'precondition',
+    messageTemplate: 'Configured policy violates central minimum: {message}',
+    recoverySteps: [
+      'Select a policy mode whose effective protection satisfies the central minimum',
+      'Remove or strengthen config.policy overrides that weaken required protection dimensions',
+      'For an existing session, keep its immutable snapshot and restore a compatible central policy before resuming',
     ],
   },
 
