@@ -471,7 +471,27 @@ describe('cli/uninstall', () => {
       expect(await fs.readFile(foreignPath, 'utf-8')).toBe('{"theme":"dark"}\n');
     });
 
-    // Codex assurance is intentionally deferred while OpenCode is the product merge scope.
+    it.each([
+      './plugins/flowguard',
+      './customer/plugin',
+      CODEX_MARKETPLACE_ENTRY_GLOBAL.source.path,
+    ])('preserves a same-name Codex registration at %s on repo uninstall', async (foreignPath) => {
+      const file = path.join(tmpDir, '.agents', 'plugins', 'marketplace.json');
+      const entry = {
+        ...CODEX_MARKETPLACE_ENTRY_REPO,
+        source: { source: 'local', path: foreignPath },
+      };
+      const original = JSON.stringify({ name: 'local-dev', plugins: [entry] });
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, original);
+
+      const result = await uninstall(repoArgs({ action: 'uninstall', installPlatform: 'codex' }));
+
+      expect(result.errors).toEqual([]);
+      expect(await fs.readFile(file, 'utf8')).toBe(original);
+      expect(await findBackupFor(file)).toBeNull();
+    });
+
     it('removes Codex plugin tree and only the FlowGuard marketplace entry', async () => {
       const customer = path.join(tmpDir, 'plugins', 'flowguard', 'index.js');
       await fs.mkdir(path.dirname(customer), { recursive: true });
